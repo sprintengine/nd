@@ -266,15 +266,22 @@ export function fakePayments() {
     charge: { status: "ok" } as
       | { status: "ok" }
       | { status: "processing" }
+      | { status: "requires_action" }
       | { status: "failed"; reason: string }
       | { status: "error" }
       | { status: "rejected"; code: string },
-    capture: "ok" as "ok" | "lapsed" | "error",
+    /** When a hold placed now lapses; null when Stripe does not say. */
+    holdExpiresAt: null as Date | null,
+    capture: "ok" as "ok" | "lapsed" | "error" | "rejected",
     release: "ok" as "ok" | "error",
     refund: "succeeded" as "succeeded" | "pending" | "error" | "rejected",
     /** What Stripe says about a PaymentIntent it was asked about later. */
     retrievedCharge: { status: "paid" } as
-      { status: "paid" } | { status: "pending" } | { status: "failed"; reason: string },
+      | { status: "paid" }
+      | { status: "authorised" }
+      | { status: "pending" }
+      | { status: "requires_action" }
+      | { status: "failed"; reason: string },
     /** What Stripe says about a refund it was asked about later. */
     retrievedRefund: "succeeded" as "succeeded" | "pending" | "failed",
     deleteCustomer: "ok" as "ok" | "error",
@@ -320,22 +327,46 @@ export function fakePayments() {
       if (outcome.status === "processing") {
         return Promise.resolve({ status: "pending", paymentIntentId });
       }
+      if (outcome.status === "requires_action") {
+        return Promise.resolve({
+          status: "requires_action",
+          paymentIntentId,
+          clientSecret: `${paymentIntentId}_secret_x`,
+        });
+      }
       return Promise.resolve(
         input.captureMethod === "manual"
-          ? { status: "authorised", paymentIntentId }
+          ? { status: "authorised", paymentIntentId, holdExpiresAt: state.holdExpiresAt }
           : { status: "paid", paymentIntentId, chargeId: `ch_${paymentIntentId}` },
       );
     },
     retrieveCharge: (paymentIntentId) => {
       record("retrieveCharge", paymentIntentId);
       const found = state.retrievedCharge;
-      return Promise.resolve(
-        found.status === "paid"
-          ? { status: "paid", paymentIntentId, chargeId: `ch_${paymentIntentId}` }
-          : found.status === "pending"
-            ? { status: "pending", paymentIntentId }
-            : { status: "failed", paymentIntentId, reason: found.reason },
-      );
+      switch (found.status) {
+        case "paid":
+          return Promise.resolve({
+            status: "paid",
+            paymentIntentId,
+            chargeId: `ch_${paymentIntentId}`,
+          });
+        case "authorised":
+          return Promise.resolve({
+            status: "authorised",
+            paymentIntentId,
+            holdExpiresAt: state.holdExpiresAt,
+          });
+        case "pending":
+          return Promise.resolve({ status: "pending", paymentIntentId });
+        case "requires_action":
+          return Promise.resolve({
+            status: "requires_action",
+            paymentIntentId,
+            clientSecret: `${paymentIntentId}_secret_x`,
+          });
+        case "failed":
+          return Promise.resolve({ status: "failed", paymentIntentId, reason: found.reason });
+      }
     },
     cancelAuthorisation: (input) => {
       record("cancelAuthorisation", input);
@@ -346,6 +377,9 @@ export function fakePayments() {
     capture: (input) => {
       record("capture", input);
       if (state.capture === "error") return Promise.reject(new Error("network down"));
+      if (state.capture === "rejected") {
+        return Promise.reject(new PaymentRejectedError("account_invalid", "refused"));
+      }
       if (state.capture === "lapsed") {
         return Promise.resolve({ status: "failed", reason: "authorisation_expired" });
       }

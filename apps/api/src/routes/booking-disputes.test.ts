@@ -8,8 +8,10 @@ import { SESSION_COOKIE, signInAs, startUnitApp, USER_ID } from "../../test/unit
 import * as bookingData from "../data/bookings.ts";
 import * as disputeData from "../data/disputes.ts";
 import * as hostData from "../data/hosts.ts";
+import * as paymentData from "../data/payments.ts";
 
 vi.mock("../data/bookings.ts");
+vi.mock("../data/payments.ts");
 vi.mock("../data/disputes.ts");
 vi.mock("../data/hosts.ts");
 vi.mock("@nd/db", async (importOriginal) => ({
@@ -110,11 +112,29 @@ describe("POST /hosts/chargers/:id/stop", () => {
     ]);
   });
 
+  it("counts as the host cancelling: the driver's hold is to be released, decided before the stop", async () => {
+    vi.mocked(hostData.findOwnedCharger).mockResolvedValue(owned);
+    vi.mocked(openTransactionForCharger).mockResolvedValue(charging);
+    vi.mocked(paymentData.decideBookingHold).mockImplementation(() => {
+      // Decided before the charger is asked to stop.
+      expect(control.callsTo("remoteStop")).toEqual([]);
+      return Promise.resolve(true);
+    });
+    expect((await post(url)).statusCode).toBe(202);
+    expect(paymentData.decideBookingHold).toHaveBeenCalledWith(
+      expect.anything(),
+      BOOKING_ID,
+      "release",
+    );
+    expect(control.callsTo("remoteStop")).toHaveLength(1);
+  });
+
   it("is 404 for anyone but the charger's host", async () => {
     vi.mocked(hostData.findOwnedCharger).mockResolvedValue(undefined);
     vi.mocked(openTransactionForCharger).mockResolvedValue(charging);
     expect((await post(url)).json()).toMatchObject({ status: 404, code: "charger-not-found" });
     expect(control.calls).toEqual([]);
+    expect(paymentData.decideBookingHold).not.toHaveBeenCalled();
   });
 
   it("is 409 with nothing charging, and maps the charger's answer", async () => {
@@ -126,6 +146,7 @@ describe("POST /hosts/chargers/:id/stop", () => {
       session: { ocppTransactionId: null },
     } as NdDb.OpenTransaction);
     expect((await post(url)).json()).toMatchObject({ status: 409, code: "nothing-charging" });
+    expect(paymentData.decideBookingHold).not.toHaveBeenCalled();
 
     vi.mocked(openTransactionForCharger).mockResolvedValue(charging);
     control.answer(

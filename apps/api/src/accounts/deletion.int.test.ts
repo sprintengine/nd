@@ -128,7 +128,7 @@ async function hostWithCharger(db: Executor, userId: string) {
 }
 
 let slotDay = 0;
-/** A booking in `status`, paid upfront: `cents`, of which 1.5 % + 25 cents is the card fee. */
+/** A booking in `status`, charged: `cents`, of which 1.5 % + 25 cents is the card fee. */
 async function paidBooking(
   db: Executor,
   chargerId: string,

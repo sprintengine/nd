@@ -70,9 +70,12 @@ describe("GET /bookings/:id/receipt", () => {
     vi.mocked(data.meterSamples).mockResolvedValue([]);
   });
 
-  it("shows the driver the price paid upfront, refunds, the card and the session as evidence", async () => {
+  it("shows the driver the price held then charged, refunds, the card and the session as evidence", async () => {
     vi.mocked(bookingData.findBookingDetail).mockResolvedValue(
-      bookingDetail(USER_ID, { booking: { status: "completed" } }),
+      bookingDetail(USER_ID, {
+        booking: { status: "completed" },
+        payment: { status: "paid", holdAction: "capture" },
+      }),
     );
     vi.mocked(data.billedSessionOf).mockResolvedValue(
       sessionRow({
@@ -96,7 +99,10 @@ describe("GET /bookings/:id/receipt", () => {
       bookingStatus: "completed",
       bookedMinutes: 240,
       pricePerHourCents: 250,
-      paidCents: 1000,
+      heldCents: 1000,
+      chargedCents: 1000,
+      paymentOutcome: "charged",
+      paymentSummary: "Held €10.00 at booking · Charged €10.00 after your session",
       refundedCents: 250,
       totalCents: 750,
       refunds: [
@@ -124,7 +130,10 @@ describe("GET /bookings/:id/receipt", () => {
 
   it("shows the host the card fee passed on and what they keep, without the card", async () => {
     vi.mocked(bookingData.findBookingDetail).mockResolvedValue({
-      ...bookingDetail("user-cian", { booking: { status: "completed" } }),
+      ...bookingDetail("user-cian", {
+        booking: { status: "completed" },
+        payment: { status: "paid" },
+      }),
       host: {
         id: "host-1",
         userId: USER_ID,
@@ -155,13 +164,18 @@ describe("GET /bookings/:id/receipt", () => {
 
   it("is ready for a finished booking with no session, even when the card cannot be read", async () => {
     vi.mocked(bookingData.findBookingDetail).mockResolvedValue(
-      bookingDetail(USER_ID, { booking: { status: "no_show" } }),
+      bookingDetail(USER_ID, { booking: { status: "no_show" }, payment: { status: "paid" } }),
     );
     vi.mocked(data.billedSessionOf).mockResolvedValue(undefined);
     vi.spyOn(unit.payments.payments, "findCard").mockRejectedValue(new Error("stripe down"));
     const response = await inject("GET", `/bookings/${BOOKING_ID}/receipt`);
     expect(response.statusCode).toBe(200);
-    expect(response.json()).toMatchObject({ session: null, card: null, canReview: false });
+    expect(response.json()).toMatchObject({
+      session: null,
+      card: null,
+      canReview: false,
+      paymentSummary: "Held €10.00 at booking · Charged €10.00: no-show",
+    });
     expect(data.meterSamples).not.toHaveBeenCalled();
     vi.mocked(bookingData.findBookingDetail).mockResolvedValue(
       bookingDetail(USER_ID, {
@@ -174,7 +188,89 @@ describe("GET /bookings/:id/receipt", () => {
     });
   });
 
-  it("is 404 for anyone else and 409 until a paid booking has finished", async () => {
+  it.each([
+    [
+      "released",
+      {
+        booking: { status: "cancelled" as const },
+        payment: { status: "cancelled" as const, holdAction: "release" as const },
+      },
+      { chargedCents: 0, totalCents: 0, paymentSummary: "Held €10.00 at booking · Released" },
+    ],
+    [
+      "held",
+      { booking: { status: "completed" as const }, payment: { status: "authorised" as const } },
+      {
+        chargedCents: 0,
+        paymentSummary: "Held €10.00 at booking · To be charged after your session",
+      },
+    ],
+    [
+      "unpaid",
+      { booking: { status: "completed" as const }, payment: { status: "unpaid" as const } },
+      {
+        chargedCents: 0,
+        paymentSummary: "Held €10.00 at booking · Not charged yet: we will be in touch",
+      },
+    ],
+    [
+      "charged",
+      {
+        booking: { status: "cancelled" as const },
+        payment: { status: "paid" as const, holdAction: "capture" as const },
+      },
+      {
+        chargedCents: 1000,
+        paymentSummary: "Held €10.00 at booking · Charged €10.00: cancelled after the cutoff",
+      },
+    ],
+  ])("shows a hold that was %s", async (outcome, overrides, expected) => {
+    vi.mocked(bookingData.findBookingDetail).mockResolvedValue(bookingDetail(USER_ID, overrides));
+    vi.mocked(data.billedSessionOf).mockResolvedValue(undefined);
+    const response = await inject("GET", `/bookings/${BOOKING_ID}/receipt`);
+    expect(response.statusCode, response.body).toBe(200);
+    expect(response.json()).toMatchObject({
+      heldCents: 1000,
+      paymentOutcome: outcome,
+      ...expected,
+    });
+  });
+
+  it("gives the host nothing of a released hold, and shows pounds for a UK booking", async () => {
+    vi.mocked(bookingData.findBookingDetail).mockResolvedValue({
+      ...bookingDetail("user-cian", {
+        booking: { status: "cancelled", currency: "GBP" },
+        payment: { status: "cancelled", holdAction: "release", currency: "GBP" },
+      }),
+      host: {
+        id: "host-1",
+        userId: USER_ID,
+        cancellationCutoffMinutes: 120,
+        stripeAccountId: "acct_host",
+      },
+    });
+    vi.mocked(data.billedSessionOf).mockResolvedValue(undefined);
+    expect((await inject("GET", `/bookings/${BOOKING_ID}/receipt`)).json()).toMatchObject({
+      paymentSummary: "Held £10.00 at booking · Released",
+      hostEarnings: { grossCents: 0, cardFeeCents: 0, platformFeeCents: 0, netCents: 0 },
+    });
+  });
+
+  it("says a booking charged upfront before holds was charged at booking", async () => {
+    vi.mocked(bookingData.findBookingDetail).mockResolvedValue(
+      bookingDetail(USER_ID, {
+        booking: { status: "completed" },
+        payment: { status: "paid", captureMethod: "automatic" },
+      }),
+    );
+    vi.mocked(data.billedSessionOf).mockResolvedValue(undefined);
+    expect((await inject("GET", `/bookings/${BOOKING_ID}/receipt`)).json()).toMatchObject({
+      paymentSummary: "Charged €10.00 at booking",
+      chargedCents: 1000,
+    });
+  });
+
+  it("is 404 for anyone else and 409 until a held booking has finished", async () => {
     vi.mocked(bookingData.findBookingDetail).mockResolvedValue(bookingDetail("user-cian"));
     expect((await inject("GET", `/bookings/${BOOKING_ID}/receipt`)).statusCode).toBe(404);
     vi.mocked(bookingData.findBookingDetail).mockResolvedValue(undefined);
@@ -192,6 +288,11 @@ describe("GET /bookings/:id/receipt", () => {
         booking: { status: "cancelled" },
         payment: { status: "cancelled" },
       }),
+    );
+    // Cancelled without a release on record: the hold never went through.
+    expect((await inject("GET", `/bookings/${BOOKING_ID}/receipt`)).statusCode).toBe(409);
+    vi.mocked(bookingData.findBookingDetail).mockResolvedValue(
+      bookingDetail(USER_ID, { booking: { status: "cancelled" }, payment: { status: "failed" } }),
     );
     expect((await inject("GET", `/bookings/${BOOKING_ID}/receipt`)).statusCode).toBe(409);
   });
@@ -255,7 +356,9 @@ describe("POST /admin/bookings/:id/refund", () => {
   const url = `/admin/bookings/${BOOKING_ID}/refund`;
 
   beforeEach(() => {
-    vi.mocked(bookingData.findBookingDetail).mockResolvedValue(bookingDetail("user-cian"));
+    vi.mocked(bookingData.findBookingDetail).mockResolvedValue(
+      bookingDetail("user-cian", { payment: { status: "paid" } }),
+    );
     vi.mocked(paymentData.insertRefund).mockImplementation((_db, input) =>
       Promise.resolve(
         refundRow({
@@ -341,7 +444,7 @@ describe("POST /admin/bookings/:id/refund", () => {
     expect(paymentData.insertRefund).not.toHaveBeenCalled();
   });
 
-  it("is 404 for no booking and 409 for one not paid", async () => {
+  it("is 404 for no booking and 409 for one not charged", async () => {
     vi.mocked(bookingData.findBookingDetail).mockResolvedValue(undefined);
     expect((await inject("POST", url, { note: "x", operationId: "op-12345670" })).statusCode).toBe(
       404,
@@ -349,6 +452,11 @@ describe("POST /admin/bookings/:id/refund", () => {
     vi.mocked(bookingData.findBookingDetail).mockResolvedValue(
       bookingDetail("user-cian", { payment: { status: "cancelled" } }),
     );
+    expect(
+      (await inject("POST", url, { note: "x", operationId: "op-12345670" })).json(),
+    ).toMatchObject({ code: "not-paid" });
+    // A hold not yet captured cannot be refunded: it is released instead.
+    vi.mocked(bookingData.findBookingDetail).mockResolvedValue(bookingDetail("user-cian"));
     expect(
       (await inject("POST", url, { note: "x", operationId: "op-12345670" })).json(),
     ).toMatchObject({ code: "not-paid" });

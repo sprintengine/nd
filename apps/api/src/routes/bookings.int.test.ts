@@ -31,13 +31,24 @@ let hostCookie: string;
 let hostUserId: string;
 let services: Services;
 
-/** 22:00 UTC (22:00 in Dublin in winter), `days` days from the real date. */
+/**
+ * 22:00 UTC (22:00 in Dublin in winter), `days` days from the real date. A
+ * slot must end within 6 days of booking, so tests book 1 to 4 nights ahead.
+ */
 function nightIn(days: number): Date {
+  return at(days, 22);
+}
+
+/** `hour`:00 UTC, `days` days from the real date. */
+function at(days: number, hour: number): Date {
   const date = new Date();
   date.setUTCDate(date.getUTCDate() + days);
-  date.setUTCHours(22, 0, 0, 0);
+  date.setUTCHours(hour, 0, 0, 0);
   return date;
 }
+
+/** The test host's daily cap: high, so tests sharing a night do not run into it. */
+const HOST_DAILY_CAP = 50;
 
 const call = (
   method: "GET" | "POST" | "PATCH",
@@ -61,7 +72,7 @@ async function listCharger({ instantBook = true } = {}): Promise<string> {
       payoutStatus: "enabled",
       stripeAccountId: "acct_host_1",
       taxDetailsComplete: true,
-      maxSessionsPerDay: 10,
+      maxSessionsPerDay: HOST_DAILY_CAP,
     })
     .onConflictDoUpdate({ target: hosts.userId, set: { payoutStatus: "enabled" } })
     .returning({ id: hosts.id });
@@ -252,14 +263,15 @@ describe("payment methods", () => {
 });
 
 describe("POST /bookings", () => {
-  it("prices 4 hours at €2.50 at 1000 cents and charges it upfront to the host's account", async () => {
+  it("prices 4 hours at €2.50 at 1000 cents and holds it on the card for the host's account", async () => {
     const chargerId = await listCharger();
     const before = h.stripeMock.created.length;
     const body = await booked(chargerId, nightIn(2), 4);
     expect(body).toMatchObject({
       status: "confirmed",
       quotedAmountCents: 1000,
-      payment: { status: "paid", amountCents: 1000 },
+      payment: { status: "authorised", amountCents: 1000 },
+      paymentAction: null,
       addressVisible: true,
       address: "7 Test Row, Dublin 6",
     });
@@ -268,23 +280,32 @@ describe("POST /bookings", () => {
     expect(params).toMatchObject({
       amount: 1000,
       currency: "eur",
-      capture_method: "automatic",
+      capture_method: "manual",
       confirm: true,
-      off_session: true,
+      expand: ["latest_charge"],
       payment_method: "pm_card_driver",
       // A destination charge: the card fee estimate (1.5 % + 25 cents) is passed on to the host.
       transfer_data: { destination: "acct_host_1" },
       application_fee_amount: 40,
       transfer_group: body.id,
     });
+    // Confirmed with the driver present: a customer-initiated hold, which lasts 7 days.
+    expect(params).not.toHaveProperty("off_session");
     const payment = await paymentOf(body.id);
     expect(payment).toMatchObject({
+      status: "authorised",
       amountCents: 1000,
       cardFeeCents: 40,
       platformFeeCents: 0,
-      captureMethod: "automatic",
+      captureMethod: "manual",
+      holdAction: null,
     });
-    expect(h.stripeMock.intents.get(payment.stripePaymentIntentId ?? "")?.status).toBe("succeeded");
+    // stripe-mock's hold lapses 7 days on, as Stripe's does: recorded from the charge.
+    expect(payment.holdExpiresAt?.getTime()).toBeGreaterThan(Date.now() + 6 * 24 * HOUR);
+    expect(h.stripeMock.intents.get(payment.stripePaymentIntentId ?? "")?.status).toBe(
+      "requires_capture",
+    );
+    expect(h.stripeMock.captures).toEqual([]);
     const row = await bookingRow(body.id);
     expect(row.idTag).toMatch(/^[A-Z2-9]{20}$/);
     expect(row.pricePerHourCents).toBe(250);
@@ -302,10 +323,98 @@ describe("POST /bookings", () => {
     expect(h.stripeMock.created.length).toBe(before);
   });
 
-  it("charges a slot weeks away upfront as well", async () => {
+  it("refuses a slot ending more than 6 days ahead, before any call to Stripe", async () => {
     const chargerId = await listCharger();
-    const body = await booked(chargerId, nightIn(30), 4);
-    expect(body.payment).toEqual({ status: "paid", amountCents: 1000 });
+    const before = h.stripeMock.created.length;
+    const response = await book(chargerId, nightIn(7), 4);
+    expect(response.statusCode).toBe(422);
+    expect(response.json()).toMatchObject({ code: "beyond-booking-horizon" });
+    expect(h.stripeMock.created.length).toBe(before);
+    const rows = await h.database.db
+      .select({ id: bookings.id })
+      .from(bookings)
+      .where(eq(bookings.chargerId, chargerId));
+    expect(rows).toEqual([]);
+  });
+
+  it("refuses, and releases, a hold the card's bank would let lapse before the slot can be charged", async () => {
+    const chargerId = await listCharger();
+    // This card's holds last a day; the slot ends three nights on.
+    h.stripeMock.holdFor(24 * 3600);
+    try {
+      const response = await book(chargerId, nightIn(3), 2);
+      expect(response.statusCode, response.body).toBe(422);
+      expect(response.json()).toMatchObject({ code: "hold-too-short" });
+    } finally {
+      h.stripeMock.holdFor(7 * 24 * 3600);
+    }
+    const [row] = await h.database.db
+      .select({ id: bookings.id })
+      .from(bookings)
+      .where(eq(bookings.chargerId, chargerId));
+    expect(await bookingRow(row?.id ?? "")).toMatchObject({
+      status: "cancelled",
+      cancelledBy: "system",
+      cancellationReason: "hold_too_short",
+    });
+    const payment = await paymentOf(row?.id ?? "");
+    expect(payment).toMatchObject({ status: "cancelled", holdAction: "release" });
+    expect(h.stripeMock.intents.get(payment.stripePaymentIntentId ?? "")?.status).toBe("canceled");
+  });
+
+  it("returns the client secret when the bank wants authentication, and records the hold once it is done", async () => {
+    const chargerId = await listCharger();
+    h.stripeMock.authenticateNext();
+    const response = await book(chargerId, nightIn(1), 2);
+    expect(response.statusCode, response.body).toBe(201);
+    const body = response.json<BookingBody & { paymentAction: { clientSecret: string } | null }>();
+    expect(body.payment.status).toBe("pending");
+    expect(body.paymentAction?.clientSecret).toMatch(/_secret_/);
+    const payment = await paymentOf(body.id);
+    expect(payment.failureReason).toBe("requires_action");
+    // Not completed yet: the resume job waits rather than giving up.
+    await expect(h.jobs.runNow(resumePaymentJob, { paymentId: payment.id })).rejects.toThrow(
+      /waiting for authentication/,
+    );
+    // The driver completes 3-D Secure in the app; Stripe reports the hold.
+    h.stripeMock.completeAuthentication(payment.stripePaymentIntentId ?? "");
+    const { payload, signature } = signed({
+      id: `evt_${randomBytes(6).toString("hex")}`,
+      object: "event",
+      type: "payment_intent.amount_capturable_updated",
+      data: {
+        object: {
+          id: payment.stripePaymentIntentId,
+          object: "payment_intent",
+          amount_capturable: 500,
+          metadata: { bookingId: body.id },
+        },
+      },
+    });
+    expect((await postWebhook(payload, signature)).json()).toMatchObject({ outcome: "processed" });
+    expect(await paymentOf(body.id)).toMatchObject({ status: "authorised", failureReason: null });
+  });
+
+  it("drops a hold whose authentication was never completed, and cancels the booking", async () => {
+    const chargerId = await listCharger();
+    h.stripeMock.authenticateNext();
+    const body = await booked(chargerId, nightIn(2), 2);
+    const payment = await paymentOf(body.id);
+    clock.current = new Date(payment.createdAt.getTime() + 16 * 60_000);
+    try {
+      await h.jobs.runNow(resumePaymentJob, { paymentId: payment.id });
+    } finally {
+      clock.current = new Date();
+    }
+    expect(await paymentOf(body.id)).toMatchObject({
+      status: "failed",
+      failureReason: "authentication_not_completed",
+    });
+    expect(h.stripeMock.intents.get(payment.stripePaymentIntentId ?? "")?.status).toBe("canceled");
+    expect(await bookingRow(body.id)).toMatchObject({
+      status: "cancelled",
+      cancellationReason: "payment_failed: authentication_not_completed",
+    });
   });
 
   it("answers 402 and cancels the booking when the card is declined", async () => {
@@ -343,7 +452,8 @@ describe("POST /bookings", () => {
       .set({ maxSessionsPerDay: 1 })
       .where(eq(hosts.userId, hostUserId));
     try {
-      const start = nightIn(13);
+      // A night of its own: no other test books a slot starting on day 5.
+      const start = at(5, 3);
       // Two drivers book two of the host's chargers for the same night at the same moment.
       const [first, second] = await Promise.all([
         createBooking(services, {
@@ -371,7 +481,7 @@ describe("POST /bookings", () => {
     } finally {
       await h.database.db
         .update(hosts)
-        .set({ maxSessionsPerDay: 10 })
+        .set({ maxSessionsPerDay: HOST_DAILY_CAP })
         .where(eq(hosts.userId, hostUserId));
     }
   });
@@ -389,10 +499,10 @@ describe("POST /bookings", () => {
       .from(users)
       .where(eq(users.id, askerUser?.id ?? ""));
     h.stripeMock.saveCard(row?.customerId ?? "", "pm_card_fionn");
-    for (const days of [20, 21, 22]) {
-      expect((await book(chargerId, nightIn(days), 1, asker)).statusCode).toBe(201);
+    for (const days of [1, 2, 3]) {
+      expect((await book(chargerId, at(days, 4), 1, asker)).statusCode).toBe(201);
     }
-    const fourth = await book(chargerId, nightIn(23), 1, asker);
+    const fourth = await book(chargerId, at(4, 4), 1, asker);
     expect(fourth.statusCode).toBe(409);
     expect(fourth.json()).toMatchObject({ code: "too-many-requests" });
   });
@@ -411,8 +521,8 @@ describe("POST /bookings", () => {
     h.stripeMock.saveCard(row?.customerId ?? "", "pm_card_una");
     // Two waiting already; two more race for the last place, at two different hosts' chargers.
     const first = await listCharger({ instantBook: false });
-    for (const days of [24, 25]) {
-      expect((await book(first, nightIn(days), 1, asker)).statusCode).toBe(201);
+    for (const days of [1, 2]) {
+      expect((await book(first, at(days, 5), 1, asker)).statusCode).toBe(201);
     }
     const others = [
       await listCharger({ instantBook: false }),
@@ -423,7 +533,7 @@ describe("POST /bookings", () => {
         createBooking(services, {
           driverId: askerUser?.id ?? "",
           chargerId,
-          window: { start: nightIn(26), end: new Date(nightIn(26).getTime() + HOUR) },
+          window: { start: at(3, 5), end: new Date(at(3, 5).getTime() + HOUR) },
           vehiclePlate: "251-D-3",
           paymentMethodId: undefined,
         }).then(
@@ -438,16 +548,16 @@ describe("POST /bookings", () => {
   it("needs a verified phone and a saved card", async () => {
     const chargerId = await listCharger();
     const unverified = await h.user("oisin@example.com");
-    expect((await book(chargerId, nightIn(6), 2, unverified)).statusCode).toBe(403);
+    expect((await book(chargerId, nightIn(2), 2, unverified)).statusCode).toBe(403);
     const noCard = await h.user("roisin@example.com", "+353861230104");
-    const response = await book(chargerId, nightIn(6), 2, noCard);
+    const response = await book(chargerId, nightIn(2), 2, noCard);
     expect(response.statusCode).toBe(422);
     expect(response.json()).toMatchObject({ code: "payment-method-required" });
   });
 });
 
 describe("cancellation", () => {
-  it("before the cutoff refunds the driver in full, reversing the host's share and the fee", async () => {
+  it("before the cutoff releases the driver's hold, charging nothing", async () => {
     const chargerId = await listCharger();
     const body = await booked(chargerId, nightIn(2), 4);
     const response = await call("POST", `/bookings/${body.id}/cancel`, driver, {});
@@ -455,29 +565,22 @@ describe("cancellation", () => {
     expect(response.json()).toMatchObject({
       status: "cancelled",
       cancelledBy: "driver",
-      payment: { status: "paid" },
+      payment: { status: "cancelled" },
       addressVisible: false,
       address: null,
     });
     const payment = await paymentOf(body.id);
-    expect(await refundsOf(payment.id)).toMatchObject([
-      { amountCents: 1000, reason: "driver_cancelled", status: "succeeded" },
-    ]);
-    expect(h.stripeMock.refunds.at(-1)).toMatchObject({
-      payment_intent: payment.stripePaymentIntentId,
-      amount: 1000,
-      reverse_transfer: true,
-      refund_application_fee: true,
-    });
+    expect(payment.holdAction).toBe("release");
+    expect(h.stripeMock.intents.get(payment.stripePaymentIntentId ?? "")?.status).toBe("canceled");
+    expect(await refundsOf(payment.id)).toEqual([]);
     const again = await call("POST", `/bookings/${body.id}/cancel`, driver, {});
     expect(again.statusCode).toBe(409);
   });
 
-  it("after the cutoff refunds the driver nothing", async () => {
+  it("after the cutoff captures the whole hold", async () => {
     const chargerId = await listCharger();
     const start = nightIn(3);
     const body = await booked(chargerId, start, 4);
-    const refundsBefore = h.stripeMock.refunds.length;
     clock.current = new Date(start.getTime() - HOUR);
     try {
       const response = await call("POST", `/bookings/${body.id}/cancel`, driver, {});
@@ -486,11 +589,16 @@ describe("cancellation", () => {
     } finally {
       clock.current = new Date();
     }
-    expect(await refundsOf((await paymentOf(body.id)).id)).toEqual([]);
-    expect(h.stripeMock.refunds.length).toBe(refundsBefore);
+    const payment = await paymentOf(body.id);
+    expect(payment.holdAction).toBe("capture");
+    expect(h.stripeMock.captures).toContainEqual({
+      id: payment.stripePaymentIntentId,
+      amount: 1000,
+    });
+    expect(await refundsOf(payment.id)).toEqual([]);
   });
 
-  it("refunds the driver in full when the host cancels, however late", async () => {
+  it("releases the hold when the host cancels, however late", async () => {
     const chargerId = await listCharger();
     const start = nightIn(4);
     const body = await booked(chargerId, start, 2);
@@ -503,19 +611,26 @@ describe("cancellation", () => {
         role: "host",
         cancelledBy: "host",
         cancellationReason: "Charger needs a repair",
+        payment: { status: "cancelled" },
       });
     } finally {
       clock.current = new Date();
     }
-    expect(await refundsOf((await paymentOf(body.id)).id)).toMatchObject([
-      { amountCents: 500, reason: "host_cancelled", status: "succeeded" },
-    ]);
+    const payment = await paymentOf(body.id);
+    expect(payment.holdAction).toBe("release");
+    expect(h.stripeMock.intents.get(payment.stripePaymentIntentId ?? "")?.status).toBe("canceled");
   });
 
-  it("refunds only what is left after an earlier support refund", async () => {
+  it("refunds a booking charged upfront before holds only what is left after a support refund", async () => {
     const chargerId = await listCharger();
-    const body = await booked(chargerId, nightIn(6), 4);
+    const body = await booked(chargerId, nightIn(3), 4);
     const payment = await paymentOf(body.id);
+    // As a booking charged upfront under the earlier rules would be.
+    await h.stripeMock.sdk.paymentIntents.capture(payment.stripePaymentIntentId ?? "", {});
+    await h.database.db
+      .update(payments)
+      .set({ status: "paid", captureMethod: "automatic" })
+      .where(eq(payments.id, payment.id));
     await h.database.db.insert(refunds).values({
       paymentId: payment.id,
       amountCents: 300,
@@ -531,11 +646,17 @@ describe("cancellation", () => {
         expect.objectContaining({ reason: "driver_cancelled", amountCents: 700 }),
       ]),
     );
+    expect(h.stripeMock.refunds.at(-1)).toMatchObject({
+      payment_intent: payment.stripePaymentIntentId,
+      amount: 700,
+      reverse_transfer: true,
+      refund_application_fee: true,
+    });
   });
 
   it("is refused once the driver has arrived, and to strangers", async () => {
     const chargerId = await listCharger();
-    const body = await booked(chargerId, nightIn(5), 2);
+    const body = await booked(chargerId, nightIn(4), 2);
     const stranger = await h.user("eoin@example.com", "+353861230105");
     expect((await call("POST", `/bookings/${body.id}/cancel`, stranger, {})).statusCode).toBe(404);
     await h.database.db.update(bookings).set({ status: "arrived" }).where(eq(bookings.id, body.id));
@@ -544,39 +665,53 @@ describe("cancellation", () => {
     expect(response.json()).toMatchObject({ code: "cannot-cancel" });
   });
 
-  it("records the refund with the cancellation, so a refund Stripe did not take is resumed", async () => {
+  it("records the release with the cancellation, so a release Stripe did not make is resumed", async () => {
     const chargerId = await listCharger();
-    const body = await booked(chargerId, nightIn(9), 2);
+    const body = await booked(chargerId, nightIn(1), 2);
     const payment = await paymentOf(body.id);
-    // The refund was recorded, but the process stopped before Stripe was called.
+    // The release was recorded, but the process stopped before Stripe was called.
     await h.database.db
       .update(bookings)
       .set({ status: "cancelled", cancelledAt: new Date(), cancelledBy: "driver" })
       .where(eq(bookings.id, body.id));
-    await h.database.db.insert(refunds).values({
-      paymentId: payment.id,
-      amountCents: 500,
-      currency: "EUR",
-      reason: "driver_cancelled",
+    await h.database.db
+      .update(payments)
+      .set({ holdAction: "release" })
+      .where(eq(payments.id, payment.id));
+    await h.jobs.runNow(resumePaymentJob, { paymentId: payment.id });
+    expect(await paymentOf(body.id)).toMatchObject({ status: "cancelled" });
+    expect(h.stripeMock.intents.get(payment.stripePaymentIntentId ?? "")?.status).toBe("canceled");
+    // Resuming again does nothing more.
+    await h.jobs.runNow(resumePaymentJob, { paymentId: payment.id });
+    expect(await paymentOf(body.id)).toMatchObject({ status: "cancelled" });
+  });
+
+  it("records a capture Stripe cannot make, because the hold lapsed, as unpaid for support", async () => {
+    const chargerId = await listCharger();
+    const start = nightIn(2);
+    const body = await booked(chargerId, start, 2);
+    const payment = await paymentOf(body.id);
+    h.stripeMock.lapse(payment.stripePaymentIntentId ?? "");
+    clock.current = new Date(start.getTime() - HOUR);
+    try {
+      expect((await call("POST", `/bookings/${body.id}/cancel`, driver, {})).statusCode).toBe(200);
+    } finally {
+      clock.current = new Date();
+    }
+    expect(await paymentOf(body.id)).toMatchObject({
+      status: "unpaid",
+      holdAction: "capture",
+      failureReason: "capture_failed: authorisation_expired",
     });
+    // The booking stays cancelled by the driver; nothing is retried.
+    expect(await bookingRow(body.id)).toMatchObject({ status: "cancelled", cancelledBy: "driver" });
     await h.jobs.runNow(resumePaymentJob, { paymentId: payment.id });
-    expect(await refundsOf(payment.id)).toMatchObject([{ status: "succeeded" }]);
-    const sent = h.stripeMock.refunds.filter(
-      (refund) => refund.payment_intent === payment.stripePaymentIntentId,
-    );
-    expect(sent).toHaveLength(1);
-    // Resuming again sends nothing more.
-    await h.jobs.runNow(resumePaymentJob, { paymentId: payment.id });
-    expect(
-      h.stripeMock.refunds.filter(
-        (refund) => refund.payment_intent === payment.stripePaymentIntentId,
-      ),
-    ).toHaveLength(1);
+    expect((await paymentOf(body.id)).status).toBe("unpaid");
   });
 });
 
 describe("host approval", () => {
-  it("holds a request's price, and charges it when the host approves", async () => {
+  it("holds a request's price, and keeps the hold when the host approves", async () => {
     const chargerId = await listCharger({ instantBook: false });
     const body = await booked(chargerId, nightIn(2), 3);
     expect(body).toMatchObject({
@@ -596,11 +731,14 @@ describe("host approval", () => {
     expect(response.json()).toMatchObject({
       status: "confirmed",
       role: "host",
-      payment: { status: "paid", amountCents: 750 },
+      payment: { status: "authorised", amountCents: 750 },
     });
     expect((await bookingRow(body.id)).idTag).toMatch(/^[A-Z2-9]{20}$/);
     const payment = await paymentOf(body.id);
-    expect(h.stripeMock.intents.get(payment.stripePaymentIntentId ?? "")?.status).toBe("succeeded");
+    expect(payment.holdAction).toBeNull();
+    expect(h.stripeMock.intents.get(payment.stripePaymentIntentId ?? "")?.status).toBe(
+      "requires_capture",
+    );
     expect((await call("POST", `/bookings/${body.id}/approve`, hostCookie)).statusCode).toBe(409);
   });
 
@@ -616,6 +754,7 @@ describe("host approval", () => {
       payment: { status: "cancelled" },
     });
     const payment = await paymentOf(body.id);
+    expect(payment.holdAction).toBe("release");
     expect(h.stripeMock.intents.get(payment.stripePaymentIntentId ?? "")?.status).toBe("canceled");
   });
 
@@ -642,12 +781,12 @@ describe("host approval", () => {
       status: "cancelled",
       cancellationReason: "host_did_not_respond",
     });
-    expect((await paymentOf(body.id)).status).toBe("cancelled");
+    expect(await paymentOf(body.id)).toMatchObject({ status: "cancelled", holdAction: "release" });
   });
 });
 
 describe("no-show job", () => {
-  it("marks a confirmed booking never arrived at as a no-show, keeping what was paid", async () => {
+  it("marks a confirmed booking never arrived at as a no-show, and captures the hold in full", async () => {
     const chargerId = await listCharger();
     const start = nightIn(2);
     const body = await booked(chargerId, start, 4);
@@ -666,17 +805,21 @@ describe("no-show job", () => {
     }
     expect((await bookingRow(body.id)).status).toBe("no_show");
     const payment = await paymentOf(body.id);
-    expect(payment.status).toBe("paid");
+    expect(payment).toMatchObject({ status: "paid", holdAction: "capture" });
+    expect(h.stripeMock.captures).toContainEqual({
+      id: payment.stripePaymentIntentId,
+      amount: 1000,
+    });
     expect(await refundsOf(payment.id)).toEqual([]);
   });
 });
 
-describe("a booking whose payment never went through", () => {
-  it("is cancelled, not a no-show, and refunded if the charge settles later", async () => {
+describe("a booking whose hold never went through", () => {
+  it("is cancelled, not a no-show, and its hold released if it is placed later", async () => {
     const chargerId = await listCharger();
-    const start = nightIn(14);
+    const start = nightIn(4);
     const body = await booked(chargerId, start, 2);
-    // As if Stripe was still processing the charge when the slot ended.
+    // As if Stripe was still processing the hold when the slot ended.
     await h.database.db
       .update(payments)
       .set({ status: "pending" })
@@ -692,20 +835,20 @@ describe("a booking whose payment never went through", () => {
       cancelledBy: "system",
       cancellationReason: "payment_not_completed",
     });
-    // Stripe reports the charge succeeded: resuming finds it paid and refunds it.
+    // Stripe reports the hold in place: resuming finds it held and releases it.
     const payment = await paymentOf(body.id);
     await h.jobs.runNow(resumePaymentJob, { paymentId: payment.id });
-    expect((await paymentOf(body.id)).status).toBe("paid");
-    expect(await refundsOf(payment.id)).toMatchObject([
-      { reason: "system_cancelled", amountCents: 500, status: "succeeded" },
-    ]);
+    expect(await paymentOf(body.id)).toMatchObject({ status: "cancelled", holdAction: "release" });
+    expect(h.stripeMock.intents.get(payment.stripePaymentIntentId ?? "")?.status).toBe("canceled");
+    expect(await refundsOf(payment.id)).toEqual([]);
   });
 });
 
 describe("reading bookings", () => {
   it("shows a booking to its driver and host only, and lists them", async () => {
     const chargerId = await listCharger();
-    const body = await booked(chargerId, nightIn(7), 2);
+    // Early morning, a window no other test books in.
+    const body = await booked(chargerId, at(1, 5), 2);
     const asHost = await call("GET", `/bookings/${body.id}`, hostCookie);
     expect(asHost.json()).toMatchObject({
       role: "host",
@@ -722,7 +865,7 @@ describe("reading bookings", () => {
     expect(mine.json<{ bookings: { id: string }[] }>().bookings.map((b) => b.id)).toContain(
       body.id,
     );
-    const window = `from=${nightIn(7).toISOString()}&to=${nightIn(8).toISOString()}`;
+    const window = `from=${at(1, 5).toISOString()}&to=${at(1, 6).toISOString()}`;
     const hostList = await call("GET", `/hosts/bookings?status=confirmed&${window}`, hostCookie);
     expect(hostList.statusCode, hostList.body).toBe(200);
     expect(hostList.json<{ bookings: { id: string }[] }>().bookings.map((b) => b.id)).toEqual([
@@ -801,7 +944,7 @@ describe("POST /webhooks/stripe", () => {
 
   it("records each refund's outcome from Stripe, even before its Stripe id is saved", async () => {
     const chargerId = await listCharger();
-    const body = await booked(chargerId, nightIn(12), 2);
+    const body = await booked(chargerId, nightIn(3), 2);
     const payment = await paymentOf(body.id);
     const [early, sent] = await h.database.db
       .insert(refunds)
@@ -853,7 +996,7 @@ describe("POST /webhooks/stripe", () => {
 
   it("records PaymentIntent events against the payment", async () => {
     const chargerId = await listCharger({ instantBook: false });
-    const body = await booked(chargerId, nightIn(8), 2);
+    const body = await booked(chargerId, nightIn(2), 2);
     const payment = await paymentOf(body.id);
     const { payload, signature } = signed({
       id: `evt_${randomBytes(6).toString("hex")}`,

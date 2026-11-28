@@ -152,23 +152,35 @@ describe("arrive", () => {
   });
 });
 
-describe("an unpaid booking", () => {
+describe("a booking whose price is not held", () => {
+  it("can be checked in at and charged once held, or after capture", async () => {
+    t.clock.current = new Date("2027-01-12T21:50:00Z");
+    for (const paymentStatus of ["authorised", "paid"] as const) {
+      vi.mocked(data.findSessionContext).mockResolvedValue(
+        sessionContext({ booking: { status: "confirmed", arrivedAt: null }, paymentStatus }),
+      );
+      await expect(arrive(t.services, DRIVER_ID, BOOKING_ID, undefined)).resolves.toBeDefined();
+    }
+  });
+
   it("cannot be checked in at or charged", async () => {
     t.clock.current = new Date("2027-01-12T21:50:00Z");
     vi.mocked(data.findSessionContext).mockResolvedValue(
       sessionContext({
         booking: { status: "confirmed", arrivedAt: null },
-        paymentStatus: "authorised",
+        paymentStatus: "pending",
       }),
     );
     expect(await problem(arrive(t.services, DRIVER_ID, BOOKING_ID, undefined))).toMatchObject({
       status: 409,
       code: "payment-pending",
     });
-    vi.mocked(data.findSessionContext).mockResolvedValue(sessionContext({ paymentStatus: null }));
-    expect((await problem(startCharging(t.services, DRIVER_ID, BOOKING_ID, undefined)))?.code).toBe(
-      "payment-pending",
-    );
+    for (const paymentStatus of [null, "unpaid", "cancelled"] as const) {
+      vi.mocked(data.findSessionContext).mockResolvedValue(sessionContext({ paymentStatus }));
+      expect(
+        (await problem(startCharging(t.services, DRIVER_ID, BOOKING_ID, undefined)))?.code,
+      ).toBe("payment-pending");
+    }
     expect(data.recordArrival).not.toHaveBeenCalled();
     expect(t.control.calls).toEqual([]);
   });

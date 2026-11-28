@@ -194,6 +194,106 @@ describe("POST /webhooks/stripe", () => {
     expect(payments.calls).toEqual([]);
   });
 
+  it("records a hold placed on payment_intent.amount_capturable_updated", async () => {
+    vi.mocked(data.findPaymentByIntent).mockResolvedValue(
+      payment({ status: "pending", failureReason: "requires_action" }),
+    );
+    const response = await post(
+      event("payment_intent.amount_capturable_updated", {
+        id: "pi_1",
+        metadata: {},
+        amount_capturable: 1000,
+      }),
+    );
+    expect(response.json()).toMatchObject({ outcome: "processed" });
+    expect(data.updatePaymentFrom).toHaveBeenCalledWith(
+      expect.anything(),
+      PAYMENT_ID,
+      ["pending"],
+      {
+        status: "authorised",
+        stripePaymentIntentId: "pi_1",
+        failureReason: null,
+      },
+    );
+    expect(payments.calls).toEqual([]);
+  });
+
+  it("ignores an amount_capturable_updated with nothing left to capture", async () => {
+    const response = await post(
+      event("payment_intent.amount_capturable_updated", {
+        id: "pi_1",
+        metadata: {},
+        amount_capturable: 0,
+      }),
+    );
+    expect(response.json()).toMatchObject({ outcome: "ignored" });
+    expect(data.updatePaymentFrom).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["a capture was decided", { holdAction: "capture" as const }, "cancelled"],
+    ["the driver has arrived", {}, "arrived"],
+    ["the booking was a no-show", {}, "no_show"],
+  ] as const)(
+    "records a hold that lapsed when %s as unpaid, for support, without cancelling the booking",
+    async (_case, fields, bookingStatus) => {
+      vi.mocked(data.findPaymentByIntent).mockResolvedValue(payment(fields));
+      vi.mocked(data.findBookingDetail).mockResolvedValue(
+        bookingDetail("user-cian", { booking: { status: bookingStatus } }),
+      );
+      const response = await post(
+        event("payment_intent.canceled", {
+          id: "pi_1",
+          metadata: {},
+          cancellation_reason: "automatic",
+        }),
+      );
+      expect(response.json()).toMatchObject({ outcome: "processed" });
+      expect(data.updatePaymentFrom).toHaveBeenCalledWith(
+        expect.anything(),
+        PAYMENT_ID,
+        ["authorised"],
+        {
+          status: "unpaid",
+          stripePaymentIntentId: "pi_1",
+          failureReason: "capture_failed: automatic",
+        },
+      );
+      expect(data.updateBookingFrom).not.toHaveBeenCalled();
+      expect(payments.calls).toEqual([]);
+    },
+  );
+
+  it("records a released hold as cancelled, whatever the booking", async () => {
+    vi.mocked(data.findPaymentByIntent).mockResolvedValue(payment({ holdAction: "release" }));
+    vi.mocked(data.findBookingDetail).mockResolvedValue(
+      bookingDetail("user-cian", { booking: { status: "completed" } }),
+    );
+    await post(event("payment_intent.canceled", { id: "pi_1", metadata: {} }));
+    expect(vi.mocked(data.updatePaymentFrom).mock.calls[0]?.[3]).toMatchObject({
+      status: "cancelled",
+    });
+  });
+
+  it("records a payment_failed on a hold owed a capture as unpaid", async () => {
+    vi.mocked(data.findPaymentByIntent).mockResolvedValue(payment({ holdAction: "capture" }));
+    vi.mocked(data.updatePaymentFrom).mockResolvedValue(false);
+    const response = await post(
+      event("payment_intent.payment_failed", {
+        id: "pi_1",
+        metadata: {},
+        last_payment_error: { code: "expired_card" },
+      }),
+    );
+    expect(response.json()).toMatchObject({ outcome: "ignored" });
+    expect(vi.mocked(data.updatePaymentFrom).mock.calls[0]?.[3]).toMatchObject({
+      status: "unpaid",
+      failureReason: "capture_failed: expired_card",
+    });
+    expect(data.updateBookingFrom).not.toHaveBeenCalled();
+  });
+
   it("leaves the booking alone when the payment had already settled", async () => {
     vi.mocked(data.updatePaymentFrom).mockResolvedValue(false);
     const response = await post(

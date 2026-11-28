@@ -18,12 +18,16 @@ import { eventually, sleep } from "./wait.ts";
 
 // Scenarios 1 and 2, one story: a host lists a Zappi; a driver finds it and
 // asks to book, the price is held on the card, and the host approves (the
-// card is charged, the host's account receives it less the card fee). The
-// driver plugs in before the slot, charging starts at the slot start, and
-// stopping early changes nothing about what was paid.
+// hold is kept). The driver plugs in before the slot, charging starts at the
+// slot start, and stopping early changes nothing about what is charged: once
+// the session is reconciled the whole hold is captured, and the host's
+// account receives it less the card fee.
 
 interface Receipt {
-  readonly paidCents: number;
+  readonly heldCents: number;
+  readonly chargedCents: number;
+  readonly paymentOutcome: string;
+  readonly paymentSummary: string;
   readonly refundedCents: number;
   readonly totalCents: number;
   readonly session: {
@@ -37,7 +41,7 @@ interface Receipt {
   } | null;
 }
 
-// 10 minutes at €12/h: €2.00, paid upfront. The card fee passed on to the host
+// 10 minutes at €12/h: €2.00, held at booking and charged after the session. The card fee passed on to the host
 // is 1.5 % rounded up (3 cents) plus 25 cents.
 const PRICE_PER_HOUR_CENTS = 1200;
 const SLOT_MINUTES = 10;
@@ -94,7 +98,7 @@ describe("a host lists a Zappi and a driver charges at it", () => {
     expect(listing.address).toBeNull();
   });
 
-  it("holds the price of a request on the card, and charges it when the host approves", async () => {
+  it("holds the price of a request on the card, and keeps the hold when the host approves", async () => {
     booking = await book(driver, listed.credentials.chargerId, slot);
     expect(booking.status).toBe("requested");
     expect(booking.quotedAmountCents).toBe(PRICE_CENTS);
@@ -123,10 +127,10 @@ describe("a host lists a Zappi and a driver charges at it", () => {
 
     const confirmed = await driver.api.get<Booking>(`/bookings/${booking.id}`);
     expect(confirmed.addressVisible).toBe(true);
-    expect(confirmed.payment).toEqual({ status: "paid", amountCents: PRICE_CENTS });
-    const charged = await paymentIntentsFor(booking.id);
-    expect(charged).toHaveLength(1);
-    expect(charged[0]).toMatchObject({ status: "succeeded", amount_received: PRICE_CENTS });
+    expect(confirmed.payment).toEqual({ status: "authorised", amountCents: PRICE_CENTS });
+    const stillHeld = await paymentIntentsFor(booking.id);
+    expect(stillHeld).toHaveLength(1);
+    expect(stillHeld[0]).toMatchObject({ status: "requires_capture", amount_received: 0 });
   });
 
   it("lets the driver plug in early, and starts charging at the slot start", async () => {
@@ -164,7 +168,7 @@ describe("a host lists a Zappi and a driver charges at it", () => {
     expect(hostSees.sessionId).toBe(session.sessionId);
   });
 
-  it("stops early: the driver paid for the booked hours, and the receipts show the session", async () => {
+  it("stops early: the whole booked price is captured after reconciliation, and the receipts show the session", async () => {
     await driver.api.post(`/bookings/${booking.id}/stop`);
     await eventually("the charger to end its transaction", () =>
       Promise.resolve(listed.sim.state.transaction === undefined ? true : undefined),
@@ -176,17 +180,31 @@ describe("a host lists a Zappi and a driver charges at it", () => {
       (b) => b.status === "completed",
       60_000,
     );
-    expect(completed.payment).toEqual({ status: "paid", amountCents: PRICE_CENTS });
+    expect(completed.payment?.amountCents).toBe(PRICE_CENTS);
 
     const receipt = await eventually(
-      "the driver's receipt",
+      "the driver's receipt, charged",
       async () => {
         const reply = await driver.api.send<Receipt>("GET", `/bookings/${booking.id}/receipt`);
-        return reply.status === 200 && (reply.body.session?.kwh ?? 0) > 0 ? reply.body : undefined;
+        return reply.status === 200 &&
+          reply.body.paymentOutcome === "charged" &&
+          (reply.body.session?.kwh ?? 0) > 0
+          ? reply.body
+          : undefined;
       },
       { timeoutMs: 30_000 },
     );
-    expect(receipt).toMatchObject({ paidCents: PRICE_CENTS, refundedCents: 0, totalCents: 200 });
+    expect(receipt).toMatchObject({
+      heldCents: PRICE_CENTS,
+      chargedCents: PRICE_CENTS,
+      paymentSummary: "Held €2.00 at booking · Charged €2.00 after your session",
+      refundedCents: 0,
+      totalCents: 200,
+    });
+    expect((await driver.api.get<Booking>(`/bookings/${booking.id}`)).payment).toEqual({
+      status: "paid",
+      amountCents: PRICE_CENTS,
+    });
     expect(receipt.session?.samples.length).toBeGreaterThan(0);
     expect(receipt.hostEarnings).toBeNull();
 
@@ -198,7 +216,7 @@ describe("a host lists a Zappi and a driver charges at it", () => {
       netCents: PRICE_CENTS - CARD_FEE_CENTS,
     });
 
-    // One charge, never adjusted afterwards.
+    // One hold, captured whole after the session, never adjusted afterwards.
     const intents = await paymentIntentsFor(booking.id);
     expect(intents).toHaveLength(1);
     expect(intents[0]).toMatchObject({ status: "succeeded", amount_received: PRICE_CENTS });

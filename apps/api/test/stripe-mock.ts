@@ -13,8 +13,14 @@ interface IntentState {
   amount_capturable: number;
   amount_received: number;
   latest_charge: string | null;
+  client_secret: string;
+  /** When the hold lapses (unix seconds), once there is one. */
+  capture_before: number | null;
   metadata: Record<string, string>;
 }
+
+/** How long a hold lasts by default: Stripe's customer-initiated window. */
+const HOLD_SECONDS = 7 * 24 * 3600;
 
 /**
  * The Stripe SDK against stripe-mock, with state on top. stripe-mock checks
@@ -22,9 +28,11 @@ interface IntentState {
  * from fixtures (a PaymentIntent is always `requires_payment_method`). This
  * wrapper sends each call through for that check, then applies the state
  * changes Stripe documents (an off-session confirm makes the intent
- * `succeeded`, or `requires_capture` with manual capture; capture makes it
- * `succeeded`, cancel `canceled`; refunds count against what was received),
- * replays idempotent requests, and lets a test decline the next charge.
+ * `succeeded`, or `requires_capture` with manual capture, its charge carrying
+ * `capture_before`; capture makes it `succeeded`, cancel `canceled`; refunds
+ * count against what was received), replays idempotent requests, and lets a
+ * test decline the next charge, ask for authentication, shorten or lapse a
+ * hold.
  */
 export function statefulStripeMock() {
   const sdk = createStripeSdk("sk_test_ndintegration", STRIPE_MOCK_URL);
@@ -37,6 +45,8 @@ export function statefulStripeMock() {
   const defaults = new Map<string, string>();
   const replay = new Map<string, unknown>();
   const declines: string[] = [];
+  let authenticateNext = false;
+  let holdSeconds = HOLD_SECONDS;
   let sequence = 0;
 
   async function once<T>(key: string | undefined, call: () => Promise<T>): Promise<T> {
@@ -57,7 +67,35 @@ export function statefulStripeMock() {
     }
   }
 
-  const view = (state: IntentState) => ({ ...state });
+  /** The intent as Stripe returns it, with its charge expanded (as the API asks). */
+  const view = (state: IntentState) => {
+    const { capture_before: captureBefore, ...intent } = state;
+    return {
+      ...intent,
+      latest_charge:
+        state.latest_charge === null
+          ? null
+          : ({
+              id: state.latest_charge,
+              payment_method_details: { card: { capture_before: captureBefore ?? undefined } },
+            } as unknown as Stripe.Charge),
+    };
+  };
+
+  const unexpectedState = (state: IntentState) =>
+    new Stripe.errors.StripeInvalidRequestError({
+      type: "invalid_request_error",
+      code: "payment_intent_unexpected_state",
+      message: `This PaymentIntent's status is ${state.status}`,
+    });
+
+  /** Places the hold on an intent, as a confirmation (or a completed authentication) does. */
+  const hold = (state: IntentState) => {
+    state.status = "requires_capture";
+    state.amount_capturable = state.amount;
+    state.latest_charge = `ch_${state.id}`;
+    state.capture_before = Math.floor(Date.now() / 1000) + holdSeconds;
+  };
 
   const wrapped: PaymentsSdk = {
     customers: {
@@ -126,6 +164,8 @@ export function statefulStripeMock() {
             amount_capturable: 0,
             amount_received: 0,
             latest_charge: null,
+            client_secret: `${fixture.id}_${String(sequence)}_secret_test`,
+            capture_before: null,
             metadata: { ...(params.metadata as Record<string, string> | undefined) },
           };
           intents.set(state.id, state);
@@ -139,9 +179,11 @@ export function statefulStripeMock() {
               payment_intent: view(state) as unknown as Stripe.PaymentIntent,
             });
           }
-          if (params.confirm === true && params.capture_method === "manual") {
-            state.status = "requires_capture";
-            state.amount_capturable = params.amount;
+          if (params.confirm === true && authenticateNext) {
+            authenticateNext = false;
+            state.status = "requires_action";
+          } else if (params.confirm === true && params.capture_method === "manual") {
+            hold(state);
           } else if (params.confirm === true) {
             state.status = "succeeded";
             state.amount_received = params.amount;
@@ -149,10 +191,10 @@ export function statefulStripeMock() {
           }
           return view(state);
         }),
-      retrieve: async (id) => {
+      retrieve: async (id, params) => {
         const state = intents.get(id);
         if (state === undefined) throw new Error(`no PaymentIntent ${id}`);
-        await sdk.paymentIntents.retrieve(id);
+        await sdk.paymentIntents.retrieve(id, params);
         return view(state);
       },
       cancel: (id, params, options) =>
@@ -160,12 +202,8 @@ export function statefulStripeMock() {
           const state = intents.get(id);
           if (state === undefined) throw new Error(`no PaymentIntent ${id}`);
           await sdk.paymentIntents.cancel(id, params);
-          if (state.status !== "requires_capture") {
-            throw new Stripe.errors.StripeInvalidRequestError({
-              type: "invalid_request_error",
-              code: "payment_intent_unexpected_state",
-              message: `This PaymentIntent's status is ${state.status}`,
-            });
+          if (state.status !== "requires_capture" && state.status !== "requires_action") {
+            throw unexpectedState(state);
           }
           state.status = "canceled";
           state.amount_capturable = 0;
@@ -176,8 +214,9 @@ export function statefulStripeMock() {
           const state = intents.get(id);
           if (state === undefined) throw new Error(`no PaymentIntent ${id}`);
           await sdk.paymentIntents.capture(id, params);
+          if (state.status !== "requires_capture") throw unexpectedState(state);
           const amount = params?.amount_to_capture ?? state.amount_capturable;
-          if (state.status !== "requires_capture" || amount > state.amount_capturable) {
+          if (amount > state.amount_capturable) {
             throw new Stripe.errors.StripeInvalidRequestError({
               type: "invalid_request_error",
               code: "amount_too_large",
@@ -244,6 +283,27 @@ export function statefulStripeMock() {
     /** The next PaymentIntent confirmation is declined with this code. */
     declineNext(code = "insufficient_funds") {
       declines.push(code);
+    },
+    /** The next PaymentIntent confirmation needs authentication (3-D Secure) in the app. */
+    authenticateNext() {
+      authenticateNext = true;
+    },
+    /** The driver completes the authentication in the app: the hold is placed. */
+    completeAuthentication(id: string) {
+      const state = intents.get(id);
+      if (state?.status !== "requires_action") throw new Error(`${id} is not awaiting action`);
+      hold(state);
+    },
+    /** Holds placed from now on lapse after this many seconds (Stripe's window is 7 days). */
+    holdFor(seconds: number) {
+      holdSeconds = seconds;
+    },
+    /** A hold lapses at Stripe: the intent is cancelled and can no longer be captured. */
+    lapse(id: string) {
+      const state = intents.get(id);
+      if (state === undefined) throw new Error(`no PaymentIntent ${id}`);
+      state.status = "canceled";
+      state.amount_capturable = 0;
     },
   };
 }
