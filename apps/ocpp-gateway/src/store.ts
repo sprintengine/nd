@@ -22,6 +22,7 @@ import {
   type OcppMessageDirection,
   type OcppMessageType,
   OPEN_SESSION_STATUSES,
+  SECURED_PAYMENT_STATUSES,
   type SessionStatus,
   SLOT_HOLDING_BOOKING_STATUSES,
 } from "@nd/domain";
@@ -363,9 +364,15 @@ export function createPgStore(db: Db): GatewayStore {
           slotOpen: sql<boolean>`${bookings.slot} @> ${atIso}::timestamptz`,
         })
         .from(bookings)
-        // Only a paid booking's tag unlocks the charger: until its payment has
-        // gone through, the tag reads as unknown.
-        .innerJoin(payments, and(eq(payments.bookingId, bookings.id), eq(payments.status, "paid")))
+        // Only a booking whose price is held (or captured) unlocks the charger:
+        // until its payment is in place, the tag reads as unknown.
+        .innerJoin(
+          payments,
+          and(
+            eq(payments.bookingId, bookings.id),
+            inArray(payments.status, [...SECURED_PAYMENT_STATUSES]),
+          ),
+        )
         .where(and(eq(bookings.chargerId, chargerId), eq(bookings.idTag, idTag)))
         .limit(1);
       const [charger] = await db
