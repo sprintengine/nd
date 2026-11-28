@@ -21,8 +21,8 @@ export const BOOKING_TRANSITIONS = {
  * The statuses a session may move to from each status. When StopTransaction
  * never arrives, a job closes an open session from its last meter value
  * (`reconciled`), or for support (`needs_review`) when there is no meter
- * value to close it from. Nothing is billed from a session: the booking was
- * paid upfront.
+ * value to close it from. Nothing is billed from a session's energy: once it
+ * is closed, the booked price is captured.
  */
 export const SESSION_TRANSITIONS = {
   starting: ["charging", "failed"],
@@ -36,17 +36,20 @@ export const SESSION_TRANSITIONS = {
 } as const satisfies Record<SessionStatus, readonly SessionStatus[]>;
 
 /**
- * The statuses a driver's payment may move to. An instant booking's charge
- * goes `pending` → `paid`; a request's hold goes `pending` → `authorised`,
- * then `paid` when the host approves or `cancelled` when they decline or the
- * request expires. A refund does not change the payment's status.
+ * The statuses a driver's payment may move to. Every booking's hold goes
+ * `pending` → `authorised`, then `paid` when it is captured (after the
+ * session, a late cancellation or a no-show) or `cancelled` when it is
+ * released. A capture that was owed but could not be made leaves it `unpaid`
+ * for support. `pending` → `paid` remains for bookings charged upfront before
+ * holds. A refund does not change the payment's status.
  */
 export const PAYMENT_TRANSITIONS = {
   pending: ["authorised", "paid", "failed", "cancelled"],
-  authorised: ["paid", "cancelled", "failed"],
+  authorised: ["paid", "cancelled", "failed", "unpaid"],
   paid: [],
   cancelled: [],
   failed: [],
+  unpaid: [],
 } as const satisfies Record<PaymentStatus, readonly PaymentStatus[]>;
 
 /** The statuses a refund may move to: Stripe confirms it, or it fails. */

@@ -31,7 +31,7 @@ export const sessionStateSchema = z
       .int()
       .nonnegative()
       .describe(
-        "Seconds since charging started; the booking was paid upfront, so nothing is billed by time or energy",
+        "Seconds since charging started; the booked price is fixed, so nothing is billed by time or energy",
       ),
     lastSeenAt: isoDateTime
       .nullable()

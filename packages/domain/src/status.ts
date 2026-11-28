@@ -62,8 +62,8 @@ export const OPEN_SESSION_STATUSES = [
  * Why a stopped session's energy figure needs a person to look at it:
  * `meter_mismatch` (the meter delta and the last MeterValue disagree),
  * `meter_invalid` (no usable stop reading) and `missing_stop` (no
- * StopTransaction and no meter value to close it from). The booking was paid
- * upfront, so nothing waits on this; support may refund by hand.
+ * StopTransaction and no meter value to close it from). The price is for the
+ * booked slot, so the hold is captured anyway; support may refund by hand.
  */
 export const SESSION_REVIEW_REASONS = ["meter_mismatch", "meter_invalid", "missing_stop"] as const;
 export type SessionReviewReason = (typeof SESSION_REVIEW_REASONS)[number];
@@ -81,15 +81,50 @@ export const connectorTypeSchema = z.enum(CONNECTOR_TYPES);
 
 /**
  * The driver's payment for a booking: one destination charge to the host's
- * connected account, paid upfront. `pending` while the PaymentIntent's
- * outcome is not known; an instant booking is then `paid` (automatic
- * capture), a request `authorised` (manual capture) until the host approves
- * (`paid`) or declines or lets it expire (`cancelled`). `failed` when the
- * card is declined or the hold can no longer be captured.
+ * connected account, held on the card when the booking is made and captured
+ * after the session (docs/adr/0006-hold-then-charge.md). `pending` while the
+ * PaymentIntent's outcome is not known (or the driver's bank still wants
+ * authentication); `authorised` while the price is held; then `paid` once
+ * captured, or `cancelled` once released. `failed` when the card is declined
+ * and nothing was held. `unpaid` when a capture was owed but the hold had
+ * lapsed or Stripe refused it: support follows up with the driver.
  */
-export const PAYMENT_STATUSES = ["pending", "authorised", "paid", "cancelled", "failed"] as const;
+export const PAYMENT_STATUSES = [
+  "pending",
+  "authorised",
+  "paid",
+  "cancelled",
+  "failed",
+  "unpaid",
+] as const;
 export type PaymentStatus = (typeof PAYMENT_STATUSES)[number];
 export const paymentStatusSchema = z.enum(PAYMENT_STATUSES);
+
+/**
+ * Payment statuses in which a booking's price is secured: held on the card,
+ * or already captured. Only such a booking may be arrived at, started or
+ * unlocked at the charger.
+ */
+export const SECURED_PAYMENT_STATUSES = [
+  "authorised",
+  "paid",
+] as const satisfies readonly PaymentStatus[];
+
+/** Whether a payment in `status` secures its booking's price. */
+export function isPaymentSecured(status: PaymentStatus | null | undefined): boolean {
+  return (SECURED_PAYMENT_STATUSES as readonly (PaymentStatus | null | undefined)[]).includes(
+    status,
+  );
+}
+
+/**
+ * What is to become of a booking's hold, decided once (with the booking or
+ * session change that decides it) and before Stripe is called: `capture` the
+ * booked price, or `release` it.
+ */
+export const HOLD_ACTIONS = ["capture", "release"] as const;
+export type HoldAction = (typeof HOLD_ACTIONS)[number];
+export const holdActionSchema = z.enum(HOLD_ACTIONS);
 
 /** A refund of a paid booking: `pending` until Stripe confirms it. */
 export const REFUND_STATUSES = ["pending", "succeeded", "failed"] as const;

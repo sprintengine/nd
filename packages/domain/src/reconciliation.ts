@@ -1,7 +1,7 @@
 import type { SessionReviewReason } from "./status.ts";
 
 // Rules for closing a session once it has stopped: checking the meter (the
-// energy is shown on the receipt; the booking was paid upfront) and closing
+// energy is shown on the receipt; the booked price is what is charged) and closing
 // a session whose StopTransaction never came.
 
 const MINUTE_MS = 60_000;
