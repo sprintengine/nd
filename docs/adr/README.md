@@ -9,3 +9,4 @@ Short records of decisions that shape the system: the context, what was decided 
 | [0003](0003-payments-flow.md)                      | Stripe Connect Express with separate charges and transfers                   | Superseded by 0005 |
 | [0004](0004-hosting-portability.md)                | Docker images and env config; reference deployment on a VM behind Cloudflare | Accepted           |
 | [0005](0005-pay-upfront.md)                        | Pay upfront with destination charges; card fee passed on to the host         | Accepted           |
+| [0007](0007-two-way-reviews.md)                    | Two-way, double-blind reviews; ratings shown from three reviews              | Accepted           |
