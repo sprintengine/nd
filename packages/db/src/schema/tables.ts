@@ -326,9 +326,10 @@ export const ocppMessages = pgTable(
 );
 
 /**
- * The driver's payment for a booking: one destination charge (paid upfront)
- * to the host's connected account, its application fee being the platform
- * fee plus the card fee passed on to the host.
+ * The driver's payment for a booking: one destination charge to the host's
+ * connected account, held on the card at booking and captured after the
+ * session, its application fee being the platform fee plus the card fee
+ * passed on to the host.
  */
 export const payments = pgTable(
   "payments",
@@ -353,19 +354,29 @@ export const payments = pgTable(
     currency: currency("currency").notNull().default("EUR"),
     status: paymentStatus("status").notNull().default("pending"),
     /**
-     * `automatic` for an instant booking (charged at once), `manual` for a
-     * request (held until the host answers). Kept so a retried charge sends
-     * Stripe exactly what the first attempt did.
+     * `manual` (a hold, captured after the session) for every booking since
+     * holds replaced paying upfront; `automatic` for bookings charged at once
+     * before that. Kept so a retried charge sends Stripe exactly what the
+     * first attempt did.
      */
     captureMethod: text("capture_method", { enum: ["automatic", "manual"] })
       .notNull()
-      .default("automatic"),
+      .default("manual"),
+    /**
+     * What is to become of the hold: `capture` or `release`. Written once, in
+     * the same transaction as the booking or session change that decides it,
+     * before Stripe is called; null until then.
+     */
+    holdAction: text("hold_action", { enum: ["capture", "release"] }),
+    /** When the hold lapses at Stripe (the charge's `capture_before`), when Stripe said. */
+    holdExpiresAt: timestamptz("hold_expires_at"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
   (table) => [
     index("payments_status_idx").on(table.status),
     check("payments_capture_method", sql`${table.captureMethod} in ('automatic', 'manual')`),
+    check("payments_hold_action", sql`${table.holdAction} in ('capture', 'release')`),
     check(
       "payments_amounts_non_negative",
       sql`${table.amountCents} >= 0 and ${table.platformFeeCents} >= 0 and ${table.cardFeeCents} >= 0`,

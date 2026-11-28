@@ -309,7 +309,8 @@ export function buildSeedData(now: Date = new Date()): SeedData {
     },
   ];
 
-  // Every booking is paid upfront with a destination charge; the card fee is passed on to the host.
+  // Every booking holds its price on the card as a destination charge, captured
+  // after the session; the card fee is passed on to the host.
   const fees = {
     platformFeeBps: 0,
     cardFeeBps: DEFAULT_CARD_FEE_BPS,
@@ -319,43 +320,48 @@ export function buildSeedData(now: Date = new Date()): SeedData {
     n: number,
     status: BookingStatus,
     charger: keyof typeof PRICE_PER_HOUR_CENTS,
-    paymentStatus: "authorised" | "paid",
+    paymentStatus: "authorised" | "paid" | "cancelled",
   ): Insert<typeof payments> => {
     const split = chargeSplit(quote(charger, 8), fees);
     return {
       id: id("50000000", n),
       bookingId: bookingIds[status],
       stripePaymentIntentId: `pi_seed_${status}`,
-      stripeChargeId: paymentStatus === "paid" ? `ch_seed_${status}` : null,
+      stripeChargeId: paymentStatus === "authorised" ? null : `ch_seed_${status}`,
       amountCents: split.amountCents,
       platformFeeCents: split.platformFeeCents,
       cardFeeCents: split.cardFeeCents,
       status: paymentStatus,
-      captureMethod: paymentStatus === "authorised" ? "manual" : "automatic",
+      captureMethod: "manual",
+      holdAction:
+        paymentStatus === "paid" ? "capture" : paymentStatus === "cancelled" ? "release" : null,
     };
   };
   const seedPayments: Insert<typeof payments>[] = [
-    // A request holds the card until the host answers.
+    // Held until the session is over (or the booking is cancelled).
     charge(1, "requested", "milltown", "authorised"),
-    charge(2, "confirmed", "ranelagh", "paid"),
-    charge(3, "arrived", "rathmines", "paid"),
-    charge(4, "active", "milltown", "paid"),
+    charge(2, "confirmed", "ranelagh", "authorised"),
+    charge(3, "arrived", "rathmines", "authorised"),
+    charge(4, "active", "milltown", "authorised"),
+    // Captured once the session was reconciled.
     charge(5, "completed", "ranelagh", "paid"),
-    charge(6, "cancelled", "donnybrook", "paid"),
-    // A no-show is not refunded.
+    // Sam cancelled three days ahead, well before the cutoff: the hold was released.
+    charge(6, "cancelled", "donnybrook", "cancelled"),
+    // A no-show is captured in full.
     charge(7, "no_show", "donnybrook", "paid"),
   ];
 
-  // Sam cancelled three days ahead, well before the cutoff: refunded in full.
+  // Support refunded part of the completed booking after it was captured.
   const seedRefunds: Insert<typeof refunds>[] = [
     {
       id: id("60000000", 1),
-      paymentId: id("50000000", 6),
-      amountCents: quote("donnybrook", 8),
+      paymentId: id("50000000", 5),
+      amountCents: 200,
       currency: "EUR",
-      reason: "driver_cancelled",
+      reason: "support",
       status: "succeeded",
-      stripeRefundId: "re_seed_cancelled",
+      stripeRefundId: "re_seed_completed",
+      note: "Charging paused for half an hour",
     },
   ];
 
