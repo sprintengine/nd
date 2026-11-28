@@ -1,15 +1,16 @@
 import { isOpenSession, OPEN_SESSION_STATUSES, staleSessionCloseAt, whToKwh } from "@nd/domain";
 
+import { settleBookingHold } from "../bookings/lifecycle.ts";
 import { updateBookingFrom } from "../data/bookings.ts";
 import { findSettlementSession, updateSessionFrom } from "../data/settlement.ts";
-import { refundChargerFault } from "./charger-fault.ts";
+import { captureForSession, releaseForChargerFault } from "./charger-fault.ts";
 import type { SettlementServices } from "./services.ts";
 
 // Sessions whose StopTransaction never came (the host's internet dropped, or
 // the charger lost power) are closed from their last meter value a few
 // minutes after the slot, so the booking completes and the receipt shows the
-// energy. The booking was paid upfront: nothing is billed here. A session the
-// charger dropped without delivering anything is refunded in full.
+// energy, and the booking's hold is captured. A session the charger dropped
+// without delivering anything has its hold released instead.
 
 /** What closing a stale session did. */
 export type CloseOutcome = "closed" | "needs_review" | "skipped";
@@ -17,8 +18,9 @@ export type CloseOutcome = "closed" | "needs_review" | "skipped";
 /**
  * Closes a session still open after its slot (plus the grace) from its last
  * meter value: it becomes `reconciled` with that energy, and the booking
- * `completed`. Without a usable meter value it goes to `needs_review` so
- * support can look at it (and refund by hand if the charger let the driver down).
+ * `completed`, and the hold is captured. Without a usable meter value it goes
+ * to `needs_review` so support can look at it, and the hold is captured all
+ * the same (support refunds by hand if the charger let the driver down).
  */
 export async function closeStaleSession(
   services: SettlementServices,
@@ -40,8 +42,12 @@ export async function closeStaleSession(
   const usable =
     last !== null && session.meterStartWh !== null && last.energyWh >= session.meterStartWh;
   // The charger stopped reporting: if it delivered nothing, that is its fault.
-  // Refund before closing the session, so a run that stops half way is retried.
-  if (usable && last.energyWh === session.meterStartWh) await refundChargerFault(services, found);
+  // Decide before closing the session, so a run that stops half way is retried.
+  if (usable && last.energyWh === session.meterStartWh) {
+    await releaseForChargerFault(services, found);
+  } else {
+    await captureForSession(services, found);
+  }
   const closed = await updateSessionFrom(
     services.db,
     sessionId,
@@ -65,6 +71,7 @@ export async function closeStaleSession(
   if (!closed) return "skipped";
   services.realtime.bookingChanged(booking.id);
   services.realtime.sessionChanged(booking.id);
+  await settleBookingHold(services, booking.id);
   if (!usable) {
     services.log.warn(
       { sessionId, bookingId: booking.id },

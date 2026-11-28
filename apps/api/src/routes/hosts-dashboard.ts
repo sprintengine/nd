@@ -169,7 +169,7 @@ export function registerHostDashboardRoutes(app: FastifyInstance, services: Serv
       schema: {
         summary: "The host's home screen",
         description:
-          "This month's earnings, sessions and kWh, an 8-week weekly series, a card per charger (status pill, listing switch, next booking), tonight's bookings and requests waiting for an answer. Periods are in the host's time zone and a booking counts in the period its slot starts in. Each booking is paid upfront as a destination charge to the host's account: a period shows what drivers paid (less refunds), the card fees passed on to the host, and what the host keeps, in the currency the host is paid in.",
+          "This month's earnings, sessions and kWh, an 8-week weekly series, a card per charger (status pill, listing switch, next booking), tonight's bookings and requests waiting for an answer. Periods are in the host's time zone and a booking counts in the period its slot starts in. Each booking is held on the driver's card at booking and charged after the session as a destination charge to the host's account: a period shows what drivers were charged (less refunds), the card fees passed on to the host, and what the host keeps, in the currency the host is paid in.",
         tags: ["hosts"],
         response: { 200: dashboardSchema, ...problemResponses(401, 403) },
       },

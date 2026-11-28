@@ -1,11 +1,11 @@
 import { bookings, type Executor, payments, refunds } from "@nd/db";
-import type { BookingStatus, RefundReason, RefundStatus } from "@nd/domain";
+import type { BookingStatus, HoldAction, RefundReason, RefundStatus } from "@nd/domain";
 import { and, asc, eq, inArray, isNull, ne, sql } from "drizzle-orm";
 
 import { type BookingChange, updateBookingFrom } from "./bookings.ts";
 
-// Reads and writes behind refunds and resuming payments that stopped half
-// way. Integration tests cover them against Postgres; unit tests mock this
+// Reads and writes behind holds, refunds and resuming payments that stopped
+// half way. Integration tests cover them against Postgres; unit tests mock this
 // module.
 
 export type Refund = typeof refunds.$inferSelect;
@@ -100,6 +100,78 @@ export function updateBookingWithRefund(
   });
 }
 
+/**
+ * Records what is to become of a payment's hold, unless that was decided
+ * already: the first decision stands. Resolves to the decision in force, or
+ * undefined when the payment holds nothing (it was never held, or has been
+ * captured, released or lost since).
+ */
+export async function decideHold(
+  db: Executor,
+  paymentId: string,
+  action: HoldAction,
+): Promise<HoldAction | undefined> {
+  await db
+    .update(payments)
+    .set({ holdAction: action })
+    .where(
+      and(
+        eq(payments.id, paymentId),
+        isNull(payments.holdAction),
+        inArray(payments.status, ["pending", "authorised"]),
+      ),
+    );
+  const [row] = await db
+    .select({ holdAction: payments.holdAction, status: payments.status })
+    .from(payments)
+    .where(eq(payments.id, paymentId));
+  return row?.status === "authorised" || row?.status === "pending"
+    ? (row.holdAction ?? undefined)
+    : undefined;
+}
+
+/**
+ * Records what is to become of a booking's hold, by booking, unless that was
+ * decided already. Resolves to whether this call decided it.
+ */
+export async function decideBookingHold(
+  db: Executor,
+  bookingId: string,
+  action: HoldAction,
+): Promise<boolean> {
+  const rows = await db
+    .update(payments)
+    .set({ holdAction: action })
+    .where(
+      and(
+        eq(payments.bookingId, bookingId),
+        isNull(payments.holdAction),
+        inArray(payments.status, ["pending", "authorised"]),
+      ),
+    )
+    .returning({ id: payments.id });
+  return rows.length > 0;
+}
+
+/**
+ * Changes a booking still in one of `from` and, in the same transaction,
+ * records what is to become of its hold, so a crash cannot lose the
+ * decision. Resolves to whether the booking changed.
+ */
+export function updateBookingWithHold(
+  db: Executor,
+  bookingId: string,
+  from: readonly BookingStatus[],
+  change: BookingChange,
+  hold: { readonly paymentId: string; readonly action: HoldAction } | undefined,
+): Promise<boolean> {
+  return db.transaction(async (tx) => {
+    if (!(await updateBookingFrom(tx, bookingId, from, change))) return false;
+    if (hold !== undefined) await decideHold(tx, hold.paymentId, hold.action);
+    return true;
+  });
+}
+
 /** Cents refunded, or being refunded, of a payment. */
 export async function refundedCents(db: Executor, paymentId: string): Promise<number> {
   const [row] = await db
@@ -187,9 +259,10 @@ export async function refundsAwaitingStripe(db: Executor, paymentId: string): Pr
 }
 
 /**
- * Payments that stopped half way and need resuming: a charge whose outcome
- * is not known after `staleBefore`; a hold on a booking that was confirmed
- * (to capture) or cancelled (to release); a booking still holding its slot
+ * Payments that stopped half way and need resuming: a hold whose outcome is
+ * not known (or whose authentication the driver has not completed) after
+ * `staleBefore`; a hold whose capture or release has been decided but not
+ * done, or whose booking was cancelled; a booking still holding its slot
  * with a payment that failed or was cancelled; a paid payment of a booking
  * the platform cancelled, not refunded yet; and paid payments with a
  * refund recorded but not sent before `staleBefore`, or sent but still
@@ -208,7 +281,8 @@ export async function paymentsToResume(
     .innerJoin(bookings, eq(bookings.id, payments.bookingId))
     .where(
       sql`(${payments.status} = 'pending' and ${payments.updatedAt} < ${stale})
-        or (${payments.status} = 'authorised' and ${bookings.status} in ('confirmed', 'cancelled'))
+        or (${payments.status} = 'authorised'
+          and (${payments.holdAction} is not null or ${bookings.status} = 'cancelled'))
         or (${payments.status} in ('failed', 'cancelled') and ${bookings.status} in ('requested', 'confirmed'))
         or (${payments.status} = 'paid' and ${bookings.status} = 'cancelled'
           and ${bookings.cancelledBy} = 'system' and not exists (

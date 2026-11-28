@@ -7,7 +7,7 @@ import { resumePayment } from "./resume.ts";
 
 const bookingPayload = z.object({ bookingId: z.uuid() });
 
-/** At slot end + 15 minutes: a confirmed booking never arrived at becomes a no-show (not refunded). */
+/** At slot end + 15 minutes: a confirmed booking never arrived at becomes a no-show, its hold captured in full. */
 export const noShowJob = defineJob({
   name: "booking-no-show",
   payload: bookingPayload,
@@ -23,7 +23,7 @@ export const expireRequestJob = defineJob({
   run: ({ bookingId }, services: Services) => expireRequest(services, bookingId),
 });
 
-/** Finishes a payment that stopped half way: a charge, capture, release or refund Stripe did not answer. */
+/** Finishes a payment that stopped half way: a hold, capture, release or refund Stripe did not answer, or a hold awaiting authentication. */
 export const resumePaymentJob = defineJob({
   name: "resume-payment",
   payload: z.object({ paymentId: z.uuid() }),

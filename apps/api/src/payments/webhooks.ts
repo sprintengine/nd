@@ -1,4 +1,4 @@
-import type { HostPayoutStatus } from "@nd/domain";
+import type { BookingStatus, HostPayoutStatus } from "@nd/domain";
 import Stripe from "stripe";
 
 import { cancelForPayment } from "../bookings/lifecycle.ts";
@@ -63,6 +63,46 @@ async function paymentOf(
   return payment !== null && payment.stripePaymentIntentId === null ? payment : undefined;
 }
 
+/** Booking statuses whose slot has been used (or forfeited): a hold lost now was owed a capture. */
+const SERVED_BOOKING_STATUSES: readonly BookingStatus[] = [
+  "arrived",
+  "active",
+  "completed",
+  "no_show",
+];
+
+/**
+ * Whether a booking's hold was owed a capture: one was decided, or the
+ * driver has arrived (from then on the booking ends in a capture or a
+ * charger-fault release, which would have been decided first).
+ */
+async function owesCapture(services: Services, payment: Payment): Promise<boolean> {
+  if (payment.holdAction !== null) return payment.holdAction === "capture";
+  const status = (await findBookingDetail(services.db, payment.bookingId))?.booking.status;
+  return status !== undefined && SERVED_BOOKING_STATUSES.includes(status);
+}
+
+/** Records a held payment lost before its owed capture: unpaid, for support. */
+async function markUnpaid(
+  services: Services,
+  payment: Payment,
+  intentId: string,
+  reason: string,
+): Promise<boolean> {
+  const changed = await updatePaymentFrom(services.db, payment.id, ["authorised"], {
+    status: "unpaid",
+    stripePaymentIntentId: intentId,
+    failureReason: `capture_failed: ${reason}`,
+  });
+  if (changed) {
+    services.log.error(
+      { bookingId: payment.bookingId, paymentId: payment.id, reason },
+      "a hold owed a capture was lost; the booking is unpaid and needs support",
+    );
+  }
+  return changed;
+}
+
 async function applyPaymentIntent(
   services: Services,
   type: string,
@@ -72,25 +112,45 @@ async function applyPaymentIntent(
   if (payment === undefined) return false;
   const db = services.db;
   switch (type) {
+    case "payment_intent.amount_capturable_updated":
+      // The hold is in place: placed at booking, or after the driver
+      // completed the authentication their bank asked for.
+      if (intent.amount_capturable <= 0) return false;
+      return updatePaymentFrom(db, payment.id, ["pending"], {
+        status: "authorised",
+        stripePaymentIntentId: intent.id,
+        failureReason: null,
+      });
     case "payment_intent.succeeded":
+      // Captured (or, for a booking charged upfront before holds, charged).
       return updatePaymentFrom(db, payment.id, ["pending", "authorised"], {
         status: "paid",
         stripePaymentIntentId: intent.id,
         stripeChargeId: idOf(intent.latest_charge),
         failureReason: null,
       });
-    case "payment_intent.canceled":
+    case "payment_intent.canceled": {
+      // Released by us, or lapsed at Stripe. A hold that was owed a capture
+      // and lapsed leaves the booking unpaid.
+      if (payment.status === "authorised" && (await owesCapture(services, payment))) {
+        return markUnpaid(services, payment, intent.id, intent.cancellation_reason ?? "canceled");
+      }
       return updatePaymentFrom(db, payment.id, ["pending", "authorised"], {
         status: "cancelled",
         stripePaymentIntentId: intent.id,
       });
+    }
     default: {
-      // payment_intent.payment_failed: the charge or hold did not go through
-      // and will not; the booking is cancelled (nothing was taken).
+      // payment_intent.payment_failed: the hold did not go through and will
+      // not; the booking is cancelled (nothing was taken). A hold already
+      // owed a capture is recorded as unpaid instead.
       const reason =
         intent.last_payment_error?.decline_code ??
         intent.last_payment_error?.code ??
         "payment_failed";
+      if (payment.status === "authorised" && (await owesCapture(services, payment))) {
+        return markUnpaid(services, payment, intent.id, reason);
+      }
       const failed = await updatePaymentFrom(db, payment.id, ["pending", "authorised"], {
         status: "failed",
         stripePaymentIntentId: intent.id,
@@ -158,9 +218,10 @@ async function applyDispute(services: Services, event: Stripe.Event): Promise<bo
   return insertCardDispute(services.db, known);
 }
 
-/** Applies the events the upfront flow needs; every other type is recorded and ignored. */
+/** Applies the events the hold-then-charge flow needs; every other type is recorded and ignored. */
 async function apply(services: Services, event: Stripe.Event): Promise<boolean> {
   if (
+    event.type === "payment_intent.amount_capturable_updated" ||
     event.type === "payment_intent.succeeded" ||
     event.type === "payment_intent.canceled" ||
     event.type === "payment_intent.payment_failed"

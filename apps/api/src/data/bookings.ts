@@ -373,6 +373,7 @@ export interface PaymentChange {
   readonly stripePaymentIntentId?: string | null;
   readonly stripeChargeId?: string | null;
   readonly failureReason?: string | null;
+  readonly holdExpiresAt?: Date | null;
 }
 
 /** Changes a payment only while it is in one of `from`. Resolves to whether it changed. */

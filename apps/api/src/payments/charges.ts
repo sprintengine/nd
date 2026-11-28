@@ -1,4 +1,4 @@
-import type { RefundReason } from "@nd/domain";
+import type { HoldAction, RefundReason } from "@nd/domain";
 
 import { type Payment, updatePaymentFrom } from "../data/bookings.ts";
 import {
@@ -13,12 +13,14 @@ import { HttpProblem } from "../http/problem.ts";
 import type { Services } from "../services.ts";
 import { type ChargeResult, PaymentRejectedError } from "../stripe/payments.ts";
 
-// The money side of a booking, paid upfront as one destination charge to the
-// host's connected account. Each step is one Stripe call with an idempotency
-// key per logical action (never per retry), so calling it again, after a
-// crash or a lost response, returns what Stripe did the first time. The
-// booking's status change is always saved first; a call that fails half way
-// leaves the payment or refund row saying so, and `resumePayment` picks it up.
+// The money side of a booking: one destination charge to the host's
+// connected account, held on the card when the booking is made and captured
+// or released afterwards (docs/adr/0006-hold-then-charge.md). Each step is one
+// Stripe call with an idempotency key per logical action (never per retry),
+// so calling it again, after a crash or a lost response, returns what Stripe
+// did the first time. The booking's status change, and the hold action it
+// decides, are always saved first; a call that fails half way leaves the
+// payment or refund row saying so, and `resumePayment` picks it up.
 
 /** Stripe idempotency keys: one per logical action on a booking. */
 export const paymentKeys = {
@@ -28,11 +30,26 @@ export const paymentKeys = {
   refund: (refundId: string) => `refund-${refundId}`,
 };
 
-/** What a charge, capture or release came to. `unknown`: Stripe did not answer; resume later. */
-export type MoneyOutcome = "paid" | "authorised" | "pending" | "failed" | "cancelled" | "unknown";
+/**
+ * What a hold, capture or release came to. `requires_action`: the driver's
+ * bank wants authentication in the app. `unpaid`: a capture was owed but
+ * could not be made. `unknown`: Stripe did not answer; resume later.
+ */
+export type MoneyOutcome =
+  | "paid"
+  | "authorised"
+  | "pending"
+  | "requires_action"
+  | "failed"
+  | "cancelled"
+  | "unpaid"
+  | "unknown";
 
 /** Why a payment's outcome is not known, recorded until it is resumed. */
 const OUTCOME_UNKNOWN = "outcome_unknown";
+
+/** Recorded on a pending payment while the driver's bank wants authentication. */
+export const AWAITING_AUTHENTICATION = "requires_action";
 
 /** Stripe refused a call for good; `code` is why. */
 class Rejected {
@@ -67,15 +84,15 @@ async function attempt<T>(
 }
 
 /**
- * Charges a booking's price (automatic capture) or holds it (manual capture,
- * for a request), as a destination charge to `destination` with the platform
- * and card fees as the application fee. Records the outcome on the payment.
+ * Holds a booking's price on the card (manual capture), as a destination
+ * charge to `destination` with the platform and card fees as the application
+ * fee. Records the outcome on the payment.
  */
 export async function chargeBooking(
   services: Services,
   payment: Payment,
   input: { readonly customerId: string; readonly destination: string },
-): Promise<MoneyOutcome> {
+): Promise<{ outcome: MoneyOutcome; clientSecret: string | null }> {
   const { bookingId } = payment;
   if (payment.stripePaymentMethodId === null) throw new Error(`payment ${payment.id} has no card`);
   const result = await attempt(services, { bookingId, paymentId: payment.id }, () =>
@@ -91,7 +108,12 @@ export async function chargeBooking(
       idempotencyKey: paymentKeys.charge(bookingId),
     }),
   );
-  return recordCharge(services, payment, result);
+  const outcome = await recordCharge(services, payment, result);
+  const clientSecret =
+    result !== undefined && !(result instanceof Rejected) && result.status === "requires_action"
+      ? result.clientSecret
+      : null;
+  return { outcome, clientSecret };
 }
 
 /**
@@ -138,9 +160,16 @@ async function recordCharge(
       await updatePaymentFrom(db, payment.id, ["pending"], {
         status: "authorised",
         stripePaymentIntentId: result.paymentIntentId,
+        holdExpiresAt: result.holdExpiresAt,
         failureReason: null,
       });
       return "authorised";
+    case "requires_action":
+      await updatePaymentFrom(db, payment.id, ["pending"], {
+        stripePaymentIntentId: result.paymentIntentId,
+        failureReason: AWAITING_AUTHENTICATION,
+      });
+      return "requires_action";
     case "pending":
       await updatePaymentFrom(db, payment.id, ["pending"], {
         stripePaymentIntentId: result.paymentIntentId,
@@ -157,7 +186,20 @@ async function recordCharge(
   }
 }
 
-/** Captures a request's hold once the host has approved it. */
+/** Logs a capture that was owed and could not be made: support follows it up with the driver. */
+function captureFailed(services: Services, payment: Payment, reason: string): void {
+  services.log.error(
+    { bookingId: payment.bookingId, paymentId: payment.id, reason },
+    "a capture that was owed could not be made; the booking is unpaid and needs support",
+  );
+}
+
+/**
+ * Captures a booking's hold: the booked price, after the session, a late
+ * cancellation or a no-show. A hold that lapsed, or a capture Stripe refuses,
+ * is not retried: the payment becomes `unpaid` for support. Only a call that
+ * went unanswered is left (`unknown`) to be resumed with the same key.
+ */
 export async function captureHold(services: Services, payment: Payment): Promise<MoneyOutcome> {
   const intentId = payment.stripePaymentIntentId;
   if (payment.status !== "authorised" || intentId === null) return "unknown";
@@ -169,11 +211,13 @@ export async function captureHold(services: Services, payment: Payment): Promise
   );
   if (result === undefined) return "unknown";
   if (result instanceof Rejected || result.status === "failed") {
+    const reason = result instanceof Rejected ? result.code : result.reason;
     await updatePaymentFrom(services.db, payment.id, ["authorised"], {
-      status: "failed",
-      failureReason: result instanceof Rejected ? result.code : result.reason,
+      status: "unpaid",
+      failureReason: `capture_failed: ${reason}`,
     });
-    return "failed";
+    captureFailed(services, payment, reason);
+    return "unpaid";
   }
   await updatePaymentFrom(services.db, payment.id, ["authorised"], {
     status: "paid",
@@ -184,9 +228,10 @@ export async function captureHold(services: Services, payment: Payment): Promise
 }
 
 /**
- * Lets go of a request's hold without charging (declined, expired or
- * cancelled). A payment whose outcome is not known yet is left for
- * `resumePayment`, which releases it once it knows the PaymentIntent.
+ * Lets go of a hold without charging (declined, expired, cancelled in time,
+ * or the charger let the driver down). A payment whose outcome is not known
+ * yet is left for `resumePayment`, which releases it once it knows the
+ * PaymentIntent.
  */
 export async function releaseHold(services: Services, payment: Payment): Promise<MoneyOutcome> {
   const intentId = payment.stripePaymentIntentId;
@@ -213,6 +258,45 @@ export async function releaseHold(services: Services, payment: Payment): Promise
   }
   await updatePaymentFrom(services.db, payment.id, ["authorised"], { status: "cancelled" });
   return "cancelled";
+}
+
+/**
+ * Carries out the capture or release recorded on a held payment
+ * (`holdAction`). Does nothing (`unknown`) when none is recorded or the
+ * payment holds nothing.
+ */
+export function settleHold(services: Services, payment: Payment): Promise<MoneyOutcome> {
+  const action: HoldAction | null = payment.holdAction;
+  if (action === "capture") return captureHold(services, payment);
+  if (action === "release") return releaseHold(services, payment);
+  return Promise.resolve("unknown");
+}
+
+/**
+ * Gives up on a hold the driver's bank wanted authenticated and the driver
+ * never completed: the PaymentIntent is cancelled (so a late confirmation
+ * cannot hold the card) and the payment fails. Resolves to `failed`, or
+ * `unknown` when Stripe did not answer.
+ */
+export async function dropUnauthenticatedHold(
+  services: Services,
+  payment: Payment,
+): Promise<MoneyOutcome> {
+  const intentId = payment.stripePaymentIntentId;
+  if (payment.status !== "pending" || intentId === null) return "unknown";
+  const cancelled = await attempt(services, { bookingId: payment.bookingId }, async () => {
+    await services.payments.cancelAuthorisation({
+      paymentIntentId: intentId,
+      idempotencyKey: paymentKeys.release(payment.bookingId),
+    });
+    return true;
+  });
+  if (cancelled === undefined) return "unknown";
+  await updatePaymentFrom(services.db, payment.id, ["pending"], {
+    status: "failed",
+    failureReason: "authentication_not_completed",
+  });
+  return "failed";
 }
 
 /**

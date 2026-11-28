@@ -1,4 +1,4 @@
-import { type BookingStatus, holdsSlot } from "@nd/domain";
+import { BOOKING_HORIZON_DAYS, bookingHorizonEnd, type BookingStatus, holdsSlot } from "@nd/domain";
 import { z } from "zod";
 
 import {
@@ -109,6 +109,18 @@ export function windowProblem(
     return `A booking may be at most ${String(MAX_BOOKING_HOURS)} hours long.`;
   }
   return undefined;
+}
+
+/**
+ * Why a window is too far ahead to book, or undefined when it ends within
+ * the booking horizon ({@link BOOKING_HORIZON_DAYS} days from `now`). The
+ * price is held on the card when the booking is made, and a card hold lasts
+ * about 7 days, so the slot (and the capture after it) must fit inside it.
+ */
+export function horizonProblem(window: { readonly end: Date }, now: Date): string | undefined {
+  const latest = bookingHorizonEnd(now);
+  if (window.end.getTime() <= latest.getTime()) return undefined;
+  return `A booking must end within ${String(BOOKING_HORIZON_DAYS)} days of when it is made (by ${latest.toISOString()}): the price is held on your card when you book and charged after the session, and a card hold lasts only about a week. Pick an earlier slot.`;
 }
 
 /** Whether a driver may see the address and exact position: only while their booking holds the slot. */
