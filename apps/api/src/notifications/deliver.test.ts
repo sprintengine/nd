@@ -4,10 +4,12 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { recordingPush } from "../../test/fakes.ts";
 import { unitServices } from "../../test/services.ts";
 import * as data from "../data/notifications.ts";
+import * as reviewData from "../data/reviews.ts";
 import type { PushDevice } from "../push/push.ts";
 import { deliverNotifications, type NotificationServices, PushRetryError } from "./deliver.ts";
 
 vi.mock("../data/notifications.ts");
+vi.mock("../data/reviews.ts");
 
 const BOOKING_ID = "11111111-1111-4111-8111-111111111111";
 const CHARGER_ID = "22222222-2222-4222-8222-222222222222";
@@ -63,6 +65,31 @@ describe("deliverNotifications", () => {
       eventKey: `booking:${BOOKING_ID}:booking_requested`,
     });
     expect(data.markDelivered).toHaveBeenCalledWith(expect.anything(), "ledger-1", NOW);
+  });
+
+  it("prompts each side of a completed booking that has not reviewed yet", async () => {
+    const found = await data.notificationBooking(t.services.db, BOOKING_ID);
+    if (found === undefined) throw new Error("no booking");
+    vi.mocked(data.notificationBooking).mockResolvedValue({ ...found, status: "completed" });
+    vi.mocked(reviewData.reviewerIdsOf).mockResolvedValue(["user-host"]);
+    const trigger = { type: "review_prompt", bookingId: BOOKING_ID } as const;
+    expect(await deliverNotifications(t.services, trigger)).toEqual(["delivered"]);
+    expect(t.push.sent[0]?.message).toMatchObject({ title: "Rate your stay" });
+    expect(data.claimNotification).toHaveBeenCalledWith(expect.anything(), {
+      userId: "user-driver",
+      kind: "rate_your_stay",
+      eventKey: `booking:${BOOKING_ID}:rate_your_stay`,
+    });
+
+    // Once the 14-day window has closed, nobody is asked.
+    vi.mocked(data.notificationBooking).mockResolvedValue({
+      ...found,
+      status: "completed",
+      slot: { start: new Date("2026-12-01T22:00:00Z"), end: new Date("2026-12-02T07:00:00Z") },
+    });
+    vi.mocked(reviewData.reviewerIdsOf).mockClear();
+    expect(await deliverNotifications(t.services, trigger)).toEqual([]);
+    expect(reviewData.reviewerIdsOf).not.toHaveBeenCalled();
   });
 
   it("sends nothing twice", async () => {

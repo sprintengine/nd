@@ -45,6 +45,49 @@ describe("formatting", () => {
 });
 
 describe("planNotifications", () => {
+  it("asks both sides of a completed booking to review, unless they have", () => {
+    const trigger = { type: "review_prompt", bookingId: BOOKING_ID } as const;
+    const completed = booking({ status: "completed" });
+    const open = (reviewerIds: string[]) => ({
+      booking: completed,
+      review: { reviewerIds, windowOpen: true },
+    });
+    expect(plan(trigger, open([]))).toEqual([
+      {
+        userId: "user-driver",
+        kind: "rate_your_stay",
+        eventKey: `booking:${BOOKING_ID}:rate_your_stay`,
+      },
+      {
+        userId: "user-host",
+        kind: "rate_your_driver",
+        eventKey: `booking:${BOOKING_ID}:rate_your_driver`,
+      },
+    ]);
+    expect(plan(trigger, open(["user-driver"])).map((planned) => planned.userId)).toEqual([
+      "user-host",
+    ]);
+    expect(plan(trigger, open(["user-driver", "user-host"]))).toEqual([]);
+    expect(
+      plan(trigger, { booking: completed, review: { reviewerIds: [], windowOpen: false } }),
+    ).toEqual([]);
+    expect(plan(trigger, { ...open([]), booking: booking({ status: "active" }) })).toEqual([]);
+    expect(plan(trigger, { booking: completed })).toEqual([]);
+  });
+
+  it("says a review stays hidden until the other side has left theirs", () => {
+    const facts = { booking: booking({ status: "completed" }) };
+    expect(messageFor("rate_your_stay", facts)).toMatchObject({
+      title: "Rate your stay",
+      body: "How was charging on Tue 12 Jan, 22:00–07:00? Your host won't see your review until they've left theirs.",
+      data: { kind: "rate_your_stay", bookingId: BOOKING_ID, chargerId: CHARGER_ID },
+    });
+    expect(messageFor("rate_your_driver", facts)).toMatchObject({
+      title: "Rate your driver",
+      data: { kind: "rate_your_driver", bookingId: BOOKING_ID },
+    });
+  });
+
   it("tells the host about a new request, or a new instant booking", () => {
     const trigger = { type: "booking_created", bookingId: BOOKING_ID } as const;
     expect(plan(trigger, { booking: booking() })).toEqual([

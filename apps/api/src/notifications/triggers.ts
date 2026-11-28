@@ -23,6 +23,8 @@ export const notificationTriggerSchema = z.discriminatedUnion("type", [
   /** Cancelled by the driver, the host or the system; the booking row says which. */
   bookingTrigger("booking_cancelled"),
   bookingTrigger("guest_arrived"),
+  /** A while after the session stopped: ask each side that has not yet reviewed to do so. */
+  bookingTrigger("review_prompt"),
   sessionTrigger("session_started"),
   /** StopTransaction: the driver hears at once. */
   sessionTrigger("session_stopped"),
@@ -72,6 +74,7 @@ export function subjectKeyOf(trigger: NotificationTrigger): string {
     case "booking_expired":
     case "booking_cancelled":
     case "guest_arrived":
+    case "review_prompt":
       return `booking:${trigger.bookingId}`;
   }
 }
@@ -90,6 +93,9 @@ export function faultKeyPrefix(chargerId: string): string {
 
 /** Unless reconciliation settled it sooner, the host hears a session ended this long after it stopped. */
 export const SESSION_ENDED_FALLBACK_MS = 15 * 60_000;
+
+/** Both sides are asked to review a booking this long after its session stopped. */
+export const REVIEW_PROMPT_DELAY_MS = 60 * 60_000;
 
 const MINUTE_MS = 60_000;
 
@@ -125,6 +131,10 @@ export function triggersForChargerEvent(event: ChargerEvent): ScheduledTrigger[]
         {
           trigger: { type: "session_ended", ...ids },
           startAfter: new Date(at.getTime() + SESSION_ENDED_FALLBACK_MS),
+        },
+        {
+          trigger: { type: "review_prompt", bookingId: event.bookingId },
+          startAfter: new Date(at.getTime() + REVIEW_PROMPT_DELAY_MS),
         },
       ];
     }
