@@ -4,6 +4,7 @@ export * from "./notifications.ts";
 export * from "./pricing.ts";
 export * from "./realtime.ts";
 export * from "./reconciliation.ts";
+export * from "./reviews.ts";
 export * from "./session-control.ts";
 export * from "./status.ts";
 export * from "./tax.ts";
