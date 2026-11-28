@@ -3,9 +3,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { NOW, SESSION_COOKIE, signInAs, startUnitApp } from "../../test/unit-app.ts";
 import * as data from "../data/dashboard.ts";
+import * as reviewData from "../data/reviews.ts";
 import { chargerPill, daysBetween } from "./hosts-dashboard.ts";
 
 vi.mock("../data/dashboard.ts");
+vi.mock("../data/reviews.ts");
 
 const HOST = {
   id: "66666666-6666-4666-8666-666666666666",
@@ -24,6 +26,7 @@ const item = {
   currency: "EUR" as const,
   driverFirstName: "Niamh",
   vehiclePlate: "231-D-1234",
+  driverId: "user-niamh",
 };
 const period = (start: string) => ({
   start,
@@ -39,6 +42,10 @@ beforeEach(() => {
   ({ app } = startUnitApp());
   signInAs(app);
   vi.mocked(data.dashboardHost).mockResolvedValue(HOST);
+  vi.mocked(reviewData.visibleRatings).mockResolvedValue(
+    new Map([["user-niamh", { average: 14 / 3, count: 3 }]]),
+  );
+  vi.mocked(reviewData.completedBookingCounts).mockResolvedValue(new Map([["user-niamh", 5]]));
 });
 afterEach(async () => {
   await app.close();
@@ -98,7 +105,14 @@ describe("GET /hosts/dashboard", () => {
     expect(body.pendingRequests[0]).toMatchObject({
       driverFirstName: "Niamh",
       start: "2027-01-12T22:00:00.000Z",
+      driver: { rating: 4.7, reviewCount: 3, isNew: false, completedBookings: 5 },
     });
+    expect(reviewData.visibleRatings).toHaveBeenCalledWith(
+      expect.anything(),
+      ["user-niamh", "user-niamh"],
+      "driver",
+      NOW,
+    );
     expect(body.tonight[0]?.status).toBe("confirmed");
   });
 
@@ -119,7 +133,10 @@ describe("GET /hosts/calendar", () => {
     const body = response.json<{ days: { bookings: unknown[] }[] }>();
     expect(body).toMatchObject({ timezone: "Europe/Dublin", from: "2027-01-11", to: "2027-02-09" });
     expect(body.days).toHaveLength(30);
-    expect(body.days[1]).toMatchObject({ date: "2027-01-12", bookings: [{ id: BOOKING_ID }] });
+    expect(body.days[1]).toMatchObject({
+      date: "2027-01-12",
+      bookings: [{ id: BOOKING_ID, driver: { rating: 4.7, completedBookings: 5 } }],
+    });
     expect(body.days[0]?.bookings).toEqual([]);
     expect(data.calendarBookings).toHaveBeenCalledWith(expect.anything(), HOST, {
       from: "2027-01-11",

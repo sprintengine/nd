@@ -15,6 +15,7 @@ export const NOTIFICATION_KINDS = [
   "session_ended",
   "charger_offline",
   "charger_faulted",
+  "rate_your_driver",
   // To the driver
   "booking_approved",
   "booking_declined",
@@ -23,6 +24,7 @@ export const NOTIFICATION_KINDS = [
   "charging_started",
   "charging_stopped",
   "start_failed",
+  "rate_your_stay",
 ] as const;
 export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
 export const notificationKindSchema = z.enum(NOTIFICATION_KINDS);
@@ -55,6 +57,8 @@ export const NOTIFICATION_CATEGORY = {
   charging_started: "chargingUpdates",
   charging_stopped: "chargingUpdates",
   start_failed: "chargingUpdates",
+  rate_your_driver: "sessionUpdates",
+  rate_your_stay: "bookingUpdates",
 } as const satisfies Record<NotificationKind, NotificationCategory>;
 
 /** A user's notification switches. */

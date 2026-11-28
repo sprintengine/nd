@@ -7,6 +7,7 @@ import {
   isOpenSession,
   refundReasonSchema,
   refundStatusSchema,
+  reviewEligibility,
   sessionStatusSchema,
   slotMinutes,
   TERMINAL_BOOKING_STATUSES,
@@ -119,8 +120,10 @@ export const receiptSchema = z
         createdAt: isoDateTime,
       })
       .nullable()
-      .describe("The driver's review of this booking"),
-    canReview: z.boolean().describe("The driver can still rate this booking"),
+      .describe("The viewer's own review of this booking"),
+    canReview: z
+      .boolean()
+      .describe("The viewer can still review the other side (POST /bookings/:id/review)"),
   })
   .meta({ id: "Receipt" });
 
@@ -135,7 +138,9 @@ export interface ReceiptInput {
   readonly samples: readonly Sample[];
   readonly refunds: readonly Refund[];
   readonly card: SavedCard | undefined;
+  /** The viewer's own review of the booking. */
   readonly review: { rating: number; comment: string | null; createdAt: Date } | undefined;
+  readonly now: Date;
 }
 
 const toKwh = (wh: number | null) => (wh === null ? null : wh / 1000);
@@ -263,7 +268,14 @@ export function buildReceipt(input: ReceiptInput): Receipt {
             comment: review.comment,
             createdAt: review.createdAt.toISOString(),
           },
-    canReview: role === "driver" && review === undefined && booking.status === "completed",
+    canReview:
+      reviewEligibility({
+        side: role,
+        status: booking.status,
+        slotEnd: booking.slot.end,
+        now: input.now,
+        alreadyReviewed: review !== undefined,
+      }) === "open",
   };
 }
 
@@ -317,7 +329,7 @@ export async function loadReceipt(
       : undefined,
     refundsOf(services.db, payment.id),
     session === undefined ? [] : meterSamples(services.db, session.id, RECEIPT_SAMPLE_LIMIT),
-    findReview(services.db, bookingId, booking.driverId),
+    findReview(services.db, bookingId, viewerId),
   ]);
   return buildReceipt({
     detail: { ...detail, payment },
@@ -327,5 +339,6 @@ export async function loadReceipt(
     refunds,
     card,
     review,
+    now: services.clock.now(),
   });
 }

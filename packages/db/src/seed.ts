@@ -371,15 +371,20 @@ export function buildSeedData(now: Date = new Date()): SeedData {
       bookingId: bookingIds.completed,
       reviewerId: userIds.orla,
       revieweeId: userIds.aoife,
+      reviewerSide: "driver",
       rating: 5,
       comment: "Easy to find and the cable reached fine.",
+      // Both sides reviewed, so both reviews are visible.
+      visibleAt: completedStop,
     },
     {
       id: id("70000000", 2),
       bookingId: bookingIds.completed,
       reviewerId: userIds.aoife,
       revieweeId: userIds.orla,
+      reviewerSide: "host",
       rating: 5,
+      visibleAt: completedStop,
     },
   ];
 

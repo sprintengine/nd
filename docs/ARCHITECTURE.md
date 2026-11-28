@@ -9,7 +9,7 @@ This document describes the back end. The driver and host app is designed separa
 | Area     | First version                                                                                                                                   | Later                                                                                             |
 | -------- | ----------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
 | Chargers | myenergi Zappi v2.1 (serial starts with `2`) and Zappi GLO, firmware 5.794 or later, over OCPP 1.6J. Tethered and untethered. No 3-pin sockets. | Other brands, behind per-charger capability flags                                                 |
-| Drivers  | Find a charger on a map, book a slot, start and stop from the app, live kWh, receipt, rating                                                    | Recurring bookings, favourites                                                                    |
+| Drivers  | Find a charger on a map, book a slot, start and stop from the app, live kWh, receipt, two-way ratings                                           | Recurring bookings, favourites                                                                    |
 | Pricing  | Host sets a price per hour and a kWh cap. The driver pays for the booked hours; metered kWh is shown to both sides, for information only        | Per-kWh billing, which needs MID-certified metering (the Zappi's meter is not), not just accuracy |
 | Payments | Stripe Connect Express destination charges: held on the card at booking, captured after the session; card fee passed on to the host (section 7) | Promotions, fleet invoicing; bookings more than 6 days ahead                                      |
 | Access   | Charger idles locked; each booking gets its own single-use OCPP idTag; the app starts the session remotely                                      | RFID cards                                                                                        |
@@ -96,6 +96,7 @@ erDiagram
   bookings ||--o| payments : "paid by"
   payments ||--o{ refunds : "refunded by"
   bookings ||--o{ reviews : "rated by"
+  reviews ||--o{ review_reports : "flagged by"
   bookings ||--o{ disputes : "may raise"
 
   users {
@@ -124,6 +125,16 @@ erDiagram
     text tin_encrypted "AES-256-GCM"
     text tin_masked
     text encryption_key_id
+  }
+  reviews {
+    uuid id PK
+    uuid booking_id FK
+    text reviewer_id FK
+    text reviewee_id FK
+    text reviewer_side "driver | host"
+    smallint rating "1-5"
+    text comment "at most 500 characters"
+    timestamptz visible_at "when the other side may see it"
   }
   chargers {
     uuid id PK
@@ -217,8 +228,9 @@ Rules the schema enforces:
 - Money is stored as integers in minor units with an explicit currency. A host's currency follows the country of their payouts account (Ireland: EUR, UK: GBP), chosen at `POST /hosts`; their availability rules, and so the prices, charges and refunds of bookings on their chargers, use it.
 - `bookings.slot` has an exclusion constraint per charger, so two confirmed or active bookings can never overlap.
 - `bookings.id_tag` is generated server-side from a cryptographic random source, is unique, at most 20 characters (the OCPP limit) and valid only inside its booking window. It is the only credential a driver needs; drivers never learn the host's own tag or PIN.
-- `chargers.location` is `geography(Point, 4326)` with a GiST index; search uses `ST_DWithin` and ranks by distance, then rating. Until a booking is confirmed, search returns the location rounded to about 150 m and never the address.
+- `chargers.location` is `geography(Point, 4326)` with a GiST index; search uses `ST_DWithin` and ranks by distance, then the host's rating. Until a booking is confirmed, search returns the location rounded to about 150 m and never the address.
 - `ocpp_messages` is append-only: the application role has no update or delete grant. It is the evidence file for disputes.
+- `reviews` are immutable: a trigger allows only revealing a review sooner (`visible_at`) and removing its comment. One review per side of a booking (section 9.3).
 - Secrets (`ocpp_secret_hash`, and the encrypted TIN and date of birth in `host_tax_details`) are never in a query helper's default column list.
 - Status columns are Postgres enums matching the state machines below.
 
@@ -441,7 +453,13 @@ POST   /bookings/:id/arrive                      driver, inside the window
 POST   /bookings/:id/start | /stop               remote start and stop
 GET    /bookings/:id/session                     live state
 GET    /bookings/:id/receipt                     held and charged (or released), refunds, the session as evidence
-POST   /bookings/:id/review | /dispute           driver: rate the host; dispute a finished booking
+POST   /bookings/:id/review                      either side rates the other, once (section 9.3)
+GET    /bookings/:id/reviews                     the caller's review, and the other side's once revealed
+GET    /bookings/:id/driver-reviews              the booking's host: what other hosts said about the driver
+GET    /chargers/:id/reviews                     drivers' reviews of the charger's host, paged
+GET    /me/reviews/pending                       bookings the caller can still review
+POST   /reviews/:id/report                       flag a review for support
+POST   /bookings/:id/dispute                     driver: dispute a finished booking
 
 POST   /admin/bookings/:id/refund                support: refund in full or in part
 POST   /webhooks/stripe
@@ -477,6 +495,14 @@ The live session's `status` is a session status, or `not_started` before the fir
 - **Scheduled start**: `startAt` (inside the slot), or starting before the slot, records the plug-in and has a job send the remote start at that time; waiting is never billed.
 - **Stop** (`POST /bookings/:id/stop`, the driver) sends `remoteStop(chargeboxId, transactionId)`; a job does the same 5 minutes after the slot ends. The session closes when `StopTransaction` arrives. Stopping is idempotent and changes nothing about what is charged: stopping early still pays the booked price.
 - **Emergency stop** (`POST /hosts/chargers/:id/stop`, the host): the session on their charger gets `remoteStop`; it counts as the host cancelling, so the driver's hold is released, never captured (recorded before the stop is sent).
+
+### 9.3 Reviews
+
+Two-way and double-blind ([ADR 0007](adr/0007-two-way-reviews.md)). After a booking the driver rates the host and the host rates the driver: 1 to 5, with an optional comment of at most 500 characters (trimmed, no links or phone numbers), once each and never changed. The driver reviews a completed booking; the host a completed booking or a no-show; nobody a cancelled one. Either side may review until 14 days after the slot ends.
+
+A review is hidden from the other side, and counts in no average or list, until both sides have reviewed or the window closes, whichever is first; its author always sees it. `reviews.visible_at` records when it becomes visible: the window's close, brought forward when the second review arrives (both are written under a per-booking advisory lock).
+
+Ratings are computed when read from the reviews visible then, over an index on `(reviewee_id, reviewer_side, visible_at)`. Drivers see the host's rating (across their chargers) in search and on the listing; hosts see the driver's rating and completed bookings on every booking and request (`/hosts/bookings`, `/bookings/:id`, the dashboard and the calendar). Below 3 visible reviews a rating is "New": `isNew` is true and `rating` null. Review lists show the reviewer's first name only and nothing about the booking. An hour after a session stops, a notification asks each side that has not reviewed to do so; `GET /me/reviews/pending` lists the rest. A review can be reported for support (`review_reports`). Deleting an account keeps the reviews by and about the user, so their ratings still count, but removes their comments.
 
 ## 10. Security, privacy and compliance hooks
 

@@ -17,7 +17,9 @@ import {
   tonightsBookings,
 } from "../data/dashboard.ts";
 import { HttpProblem, problemResponses } from "../http/problem.ts";
+import { type DriverStanding, driverStandings } from "../reviews/reviews.ts";
 import type { Services } from "../services.ts";
+import { driverStandingSchema } from "./reviews.ts";
 
 /** The longest range the calendar answers, in days. */
 export const MAX_CALENDAR_DAYS = 31;
@@ -51,6 +53,7 @@ const hostBookingSchema = z
     currency: currencySchema,
     driverFirstName: z.string(),
     vehiclePlate: z.string().nullable(),
+    driver: driverStandingSchema,
   })
   .meta({ id: "HostBookingItem" });
 
@@ -114,17 +117,25 @@ const calendarSchema = z
   })
   .meta({ id: "HostCalendar" });
 
-const bookingJson = (item: HostBookingItem) => ({
-  id: item.id,
-  chargerId: item.chargerId,
-  status: item.status,
-  start: item.start.toISOString(),
-  end: item.end.toISOString(),
-  quotedAmountCents: item.quotedAmountCents,
-  currency: item.currency,
-  driverFirstName: item.driverFirstName,
-  vehiclePlate: item.vehiclePlate,
-});
+/** A booking item as JSON, with its driver's standing from `standings`. */
+const bookingJson =
+  (standings: ReadonlyMap<string, DriverStanding>) => (item: HostBookingItem) => ({
+    id: item.id,
+    chargerId: item.chargerId,
+    status: item.status,
+    start: item.start.toISOString(),
+    end: item.end.toISOString(),
+    quotedAmountCents: item.quotedAmountCents,
+    currency: item.currency,
+    driverFirstName: item.driverFirstName,
+    vehiclePlate: item.vehiclePlate,
+    driver: standings.get(item.driverId) ?? {
+      rating: null,
+      reviewCount: 0,
+      isNew: true,
+      completedBookings: 0,
+    },
+  });
 
 /** The pill for a charger card. */
 export function chargerPill(
@@ -169,7 +180,7 @@ export function registerHostDashboardRoutes(app: FastifyInstance, services: Serv
       schema: {
         summary: "The host's home screen",
         description:
-          "This month's earnings, sessions and kWh, an 8-week weekly series, a card per charger (status pill, listing switch, next booking), tonight's bookings and requests waiting for an answer. Periods are in the host's time zone and a booking counts in the period its slot starts in. Each booking is held on the driver's card at booking and charged after the session as a destination charge to the host's account: a period shows what drivers were charged (less refunds), the card fees passed on to the host, and what the host keeps, in the currency the host is paid in.",
+          "This month's earnings, sessions and kWh, an 8-week weekly series, a card per charger (status pill, listing switch, next booking), tonight's bookings and requests waiting for an answer, each with the driver's rating and completed bookings. Periods are in the host's time zone and a booking counts in the period its slot starts in. Each booking is held on the driver's card at booking and charged after the session as a destination charge to the host's account: a period shows what drivers were charged (less refunds), the card fees passed on to the host, and what the host keeps, in the currency the host is paid in.",
         tags: ["hosts"],
         response: { 200: dashboardSchema, ...problemResponses(401, 403) },
       },
@@ -183,6 +194,12 @@ export function registerHostDashboardRoutes(app: FastifyInstance, services: Serv
         tonightsBookings(db, host, now),
         pendingRequests(db, host, now),
       ]);
+      const toJson = bookingJson(
+        await driverStandings(
+          services,
+          [...tonight, ...pending].map((item) => item.driverId),
+        ),
+      );
       return {
         timezone: host.timezone,
         month: { ...periodJson(totals.month), currency: host.currency },
@@ -204,8 +221,8 @@ export function registerHostDashboardRoutes(app: FastifyInstance, services: Serv
                   end: card.nextBooking.end.toISOString(),
                 },
         })),
-        tonight: tonight.map(bookingJson),
-        pendingRequests: pending.map(bookingJson),
+        tonight: tonight.map(toJson),
+        pendingRequests: pending.map(toJson),
       };
     },
   );
@@ -236,13 +253,19 @@ export function registerHostDashboardRoutes(app: FastifyInstance, services: Serv
         );
       }
       const bookings = await calendarBookings(db, host, { from, to });
+      const toJson = bookingJson(
+        await driverStandings(
+          services,
+          bookings.map((item) => item.driverId),
+        ),
+      );
       return {
         timezone: host.timezone,
         from,
         to,
         days: days.map((date) => ({
           date,
-          bookings: bookings.filter((booking) => booking.day === date).map(bookingJson),
+          bookings: bookings.filter((booking) => booking.day === date).map(toJson),
         })),
       };
     },

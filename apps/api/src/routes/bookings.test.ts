@@ -14,8 +14,10 @@ import { NOW, SESSION_COOKIE, signInAs, startUnitApp, USER_ID } from "../../test
 import * as data from "../data/bookings.ts";
 import * as listing from "../data/listing.ts";
 import * as paymentData from "../data/payments.ts";
+import * as reviewData from "../data/reviews.ts";
 
 vi.mock("../data/bookings.ts");
+vi.mock("../data/reviews.ts");
 vi.mock("../data/listing.ts");
 vi.mock("../data/payments.ts");
 
@@ -73,6 +75,8 @@ const send = (method: "GET" | "POST", url: string, payload?: object) =>
 beforeEach(() => {
   ({ app, payments, jobs } = startUnitApp());
   signInAs(app);
+  vi.mocked(reviewData.visibleRatings).mockResolvedValue(new Map());
+  vi.mocked(reviewData.completedBookingCounts).mockResolvedValue(new Map());
   vi.mocked(data.findBookableCharger).mockResolvedValue(charger);
   vi.mocked(listing.chargerRules).mockResolvedValue([rule()]);
   vi.mocked(data.slotTaken).mockResolvedValue(false);
@@ -508,12 +512,24 @@ describe("reading bookings", () => {
         stripeAccountId: "acct_host",
       },
     });
+    vi.mocked(reviewData.visibleRatings).mockResolvedValue(
+      new Map([["user-cian", { average: 5, count: 2 }]]),
+    );
+    vi.mocked(reviewData.completedBookingCounts).mockResolvedValue(new Map([["user-cian", 2]]));
     expect((await send("GET", `/bookings/${BOOKING_ID}`)).json()).toMatchObject({
       role: "host",
       driverFirstName: "Cian",
       addressVisible: true,
       cancelledAt: "2027-01-11T10:00:00.000Z",
+      // Two reviews: New, without an average.
+      driver: { rating: null, reviewCount: 2, isNew: true, completedBookings: 2 },
     });
+    expect(reviewData.visibleRatings).toHaveBeenCalledWith(
+      expect.anything(),
+      ["user-cian"],
+      "driver",
+      NOW,
+    );
   });
 
   it("is 404 for anyone else", async () => {

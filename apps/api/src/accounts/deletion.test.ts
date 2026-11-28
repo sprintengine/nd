@@ -161,6 +161,7 @@ describe("processDueDeletions", () => {
       [],
       [],
       [],
+      [], // review comments and report details
       [["host-1"]],
       [], // never paid: no reportable earnings
     ]);
@@ -177,6 +178,11 @@ describe("processDueDeletions", () => {
     expect(texts.find((text) => text.startsWith('update "users"'))).toContain('"deleted_at"');
     expect(texts.some((text) => text.includes('delete from "host_tax_details"'))).toBe(true);
     expect(texts.some((text) => text.includes("ST_SnapToGrid"))).toBe(true);
+    // Reviews by and about the user lose their comments; their reports lose their details.
+    const reviewUpdate = queries.find((query) => query.text.startsWith('update "reviews"'));
+    expect(reviewUpdate?.text).toContain('"reviewer_id" = $');
+    expect(reviewUpdate?.text).toContain('"reviewee_id" = $');
+    expect(texts.some((text) => text.startsWith('update "review_reports"'))).toBe(true);
     expect(texts.at(-1)).toContain('"completed_at"');
     const verifications = queries.find((query) => query.text.includes("auth_verifications"));
     expect(verifications?.params).toEqual([
@@ -202,6 +208,7 @@ describe("processDueDeletions", () => {
       [],
       [],
       [],
+      [], // review comments and report details
       [["host-1"]],
       [["payment-1"]], // paid: reportable earnings
     ]);

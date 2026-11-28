@@ -11,6 +11,7 @@ import {
   hostTaxDetails,
   payments,
   refunds,
+  reviewReports,
   reviews,
   sessions,
   users,
@@ -21,6 +22,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { type Harness, startHarness } from "../../test/harness.ts";
 import { APP_ORIGIN, magicLinkPath } from "../../test/http.ts";
 import { purgeExpiredTaxRecords } from "../compliance/retention.ts";
+import { hostRating } from "../data/listing.ts";
 import { stripePaymentsFrom } from "../stripe/payments.ts";
 import {
   DELETION_UNDO_DAYS,
@@ -425,7 +427,7 @@ describe("processDueDeletions", () => {
     expect(profile.json<{ id: string }>().id).not.toBe(userId);
   });
 
-  it("removes a driver's plates and review comments but keeps their bookings", async () => {
+  it("removes a driver's plates and review comments but keeps their bookings and ratings", async () => {
     const hostEmail = "liam.host@example.com";
     await h.user(hostEmail);
     const hostUserId = await userIdOf(hostEmail);
@@ -434,12 +436,36 @@ describe("processDueDeletions", () => {
     const cookie = await h.user(email);
     const driverId = await userIdOf(email);
     const bookingId = await paidBooking(h.database.db, chargerId, driverId, 900);
-    await h.database.db.insert(reviews).values({
-      bookingId,
-      reviewerId: driverId,
-      revieweeId: hostUserId,
-      rating: 5,
-      comment: "Lovely, thanks Liam",
+    const visibleAt = new Date(Date.now() - DAY_MS);
+    const [byDriver, aboutDriver] = await h.database.db
+      .insert(reviews)
+      .values([
+        {
+          bookingId,
+          reviewerId: driverId,
+          revieweeId: hostUserId,
+          reviewerSide: "driver",
+          rating: 5,
+          comment: "Lovely, thanks Liam",
+          visibleAt,
+        },
+        {
+          bookingId,
+          reviewerId: hostUserId,
+          revieweeId: driverId,
+          reviewerSide: "host",
+          rating: 4,
+          comment: "Aine left the drive tidy",
+          visibleAt,
+        },
+      ])
+      .returning({ id: reviews.id });
+    if (byDriver === undefined || aboutDriver === undefined) throw new Error("no reviews");
+    await h.database.db.insert(reviewReports).values({
+      reviewId: aboutDriver.id,
+      reporterId: driverId,
+      reason: "other",
+      details: "Aine here, this is about my car",
     });
 
     now = new Date();
@@ -448,11 +474,23 @@ describe("processDueDeletions", () => {
 
     const [booking] = await h.database.db.select().from(bookings).where(eq(bookings.id, bookingId));
     expect(booking).toMatchObject({ driverId, vehiclePlate: null, quotedAmountCents: 900 });
-    const [review] = await h.database.db
-      .select()
+    const kept = await h.database.db
+      .select({ id: reviews.id, rating: reviews.rating, comment: reviews.comment })
       .from(reviews)
       .where(eq(reviews.bookingId, bookingId));
-    expect(review).toMatchObject({ rating: 5, comment: null });
+    // Both reviews stay, with their ratings, but neither keeps its words.
+    expect(kept).toEqual(
+      expect.arrayContaining([
+        { id: byDriver.id, rating: 5, comment: null },
+        { id: aboutDriver.id, rating: 4, comment: null },
+      ]),
+    );
+    const [report] = await h.database.db.select().from(reviewReports);
+    expect(report).toMatchObject({ reviewId: aboutDriver.id, details: null });
+    // The deleted driver's rating of the host still counts.
+    expect(await hostRating(h.database.db, hostUserId, new Date())).toMatchObject({
+      reviewCount: 1,
+    });
   });
 
   it("leaves a due request pending while something blocks it", async () => {
