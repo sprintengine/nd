@@ -8,8 +8,8 @@ import {
   reviews,
   users,
 } from "@nd/db";
-import { SLOT_HOLDING_BOOKING_STATUSES } from "@nd/domain";
-import { and, avg, count, eq, inArray } from "drizzle-orm";
+import { type RatingSummary, SLOT_HOLDING_BOOKING_STATUSES, summarizeRating } from "@nd/domain";
+import { and, avg, count, eq, inArray, lte } from "drizzle-orm";
 
 import type { AvailabilityRule } from "../chargers/slots.ts";
 
@@ -92,42 +92,49 @@ export async function heldSlots(
   return rows.map((row) => row.slot);
 }
 
-export interface Rating {
-  readonly rating: number | null;
-  readonly reviewCount: number;
-}
+const toSummary = (row: { rating: string | null; count: number } | undefined): RatingSummary =>
+  summarizeRating(
+    row === undefined || row.rating === null ? null : Number(row.rating),
+    row?.count ?? 0,
+  );
 
-const toRating = (row: { rating: string | null; count: number } | undefined): Rating => ({
-  rating:
-    row === undefined || row.rating === null ? null : Math.round(Number(row.rating) * 10) / 10,
-  reviewCount: row?.count ?? 0,
-});
-
-/** Drivers' rating of the host for bookings at one charger. */
+/** Drivers' rating of the host for bookings at one charger: visible reviews only. */
 export async function chargerRating(
   db: Executor,
   chargerId: string,
   hostUserId: string,
-): Promise<Rating> {
+  now: Date,
+): Promise<RatingSummary> {
   const [row] = await db
     .select({ rating: avg(reviews.rating), count: count(reviews.id) })
     .from(reviews)
     .innerJoin(bookings, eq(bookings.id, reviews.bookingId))
-    .where(and(eq(bookings.chargerId, chargerId), eq(reviews.revieweeId, hostUserId)));
-  return toRating(row);
+    .where(
+      and(
+        eq(bookings.chargerId, chargerId),
+        eq(reviews.revieweeId, hostUserId),
+        eq(reviews.reviewerSide, "driver"),
+        lte(reviews.visibleAt, now),
+      ),
+    );
+  return toSummary(row);
 }
 
-/** Drivers' rating of the host across all their chargers. */
+/** Drivers' rating of the host across all their chargers: visible reviews only. */
 export async function hostRating(
   db: Executor,
-  hostId: string,
   hostUserId: string,
-): Promise<Rating> {
+  now: Date,
+): Promise<RatingSummary> {
   const [row] = await db
     .select({ rating: avg(reviews.rating), count: count(reviews.id) })
     .from(reviews)
-    .innerJoin(bookings, eq(bookings.id, reviews.bookingId))
-    .innerJoin(chargers, eq(chargers.id, bookings.chargerId))
-    .where(and(eq(chargers.hostId, hostId), eq(reviews.revieweeId, hostUserId)));
-  return toRating(row);
+    .where(
+      and(
+        eq(reviews.revieweeId, hostUserId),
+        eq(reviews.reviewerSide, "driver"),
+        lte(reviews.visibleAt, now),
+      ),
+    );
+  return toSummary(row);
 }

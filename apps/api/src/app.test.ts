@@ -6,7 +6,13 @@ import { format, resolveConfig } from "prettier";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { fakeChargerEvents } from "../test/fakes.ts";
-import { SESSION_COOKIE as cookie, signInAs, startUnitApp, USER_ID } from "../test/unit-app.ts";
+import {
+  NOW,
+  SESSION_COOKIE as cookie,
+  signInAs,
+  startUnitApp,
+  USER_ID,
+} from "../test/unit-app.ts";
 import { loggerOptions, REDACTED_LOG_PATHS } from "./app.ts";
 import * as listingData from "./data/listing.ts";
 import * as usersData from "./data/users.ts";
@@ -159,13 +165,16 @@ describe("OpenAPI", () => {
       "/bookings/{id}/cancel",
       "/bookings/{id}/decline",
       "/bookings/{id}/dispute",
+      "/bookings/{id}/driver-reviews",
       "/bookings/{id}/receipt",
       "/bookings/{id}/review",
+      "/bookings/{id}/reviews",
       "/bookings/{id}/session",
       "/bookings/{id}/start",
       "/bookings/{id}/stop",
       "/chargers",
       "/chargers/{id}",
+      "/chargers/{id}/reviews",
       "/hosts",
       "/hosts/bookings",
       "/hosts/calendar",
@@ -184,6 +193,8 @@ describe("OpenAPI", () => {
       "/me/payment-methods",
       "/me/payment-methods/default",
       "/me/payment-methods/setup-intent",
+      "/me/reviews/pending",
+      "/reviews/{id}/report",
       "/webhooks/stripe",
     ]);
     // Written in the repository's Prettier style, so formatting the file (from
@@ -284,6 +295,7 @@ describe("GET /chargers", () => {
       point: { lat: 53.33, lng: -6.26 },
       radiusM: 5000,
       window: { start: new Date(query.from), end: new Date(query.to) },
+      now: NOW,
     });
   });
 
@@ -358,8 +370,16 @@ describe("GET /chargers/:id", () => {
       },
     ]);
     vi.mocked(listingData.heldSlots).mockResolvedValue([]);
-    vi.mocked(listingData.chargerRating).mockResolvedValue({ rating: 4.5, reviewCount: 2 });
-    vi.mocked(listingData.hostRating).mockResolvedValue({ rating: 4.7, reviewCount: 3 });
+    vi.mocked(listingData.chargerRating).mockResolvedValue({
+      rating: null,
+      reviewCount: 2,
+      isNew: true,
+    });
+    vi.mocked(listingData.hostRating).mockResolvedValue({
+      rating: 4.7,
+      reviewCount: 3,
+      isNew: false,
+    });
   });
 
   it("shows the listing with approximate position and no address", async () => {
@@ -369,13 +389,15 @@ describe("GET /chargers/:id", () => {
       pricePerHourCents: 250,
       currency: "EUR",
       instantBook: true,
-      rating: 4.5,
+      rating: null,
       reviewCount: 2,
+      isNew: true,
       host: {
         firstName: "Sam",
         memberSince: "2026-01-01T00:00:00.000Z",
         rating: 4.7,
         reviewCount: 3,
+        isNew: false,
       },
       addressVisible: false,
       address: null,

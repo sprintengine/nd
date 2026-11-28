@@ -1,5 +1,5 @@
 import { approximateLocation, MAX_SEARCH_RADIUS_M, searchChargers } from "@nd/db";
-import { connectorTypeSchema, currencySchema } from "@nd/domain";
+import { connectorTypeSchema, currencySchema, firstNameOf, ratingSummaryFields } from "@nd/domain";
 import type { FastifyInstance } from "fastify";
 import type { ZodTypeProvider } from "fastify-type-provider-zod";
 import { z } from "zod";
@@ -63,9 +63,9 @@ const searchResultSchema = z
     currency: currencySchema,
     kwhCap: z.number().nullable(),
     instantBook: z.boolean(),
-    rating: z.number().nullable(),
-    reviewCount: z.number().int(),
+    ...ratingSummaryFields,
   })
+  .describe("The rating is the host's, from drivers' reviews of all their chargers")
   .meta({ id: "ChargerSearchResult" });
 
 const slotSchema = z
@@ -91,14 +91,14 @@ export const listingSchema = z
     pricePerHourCents: z.number().int().nullable().describe("Lowest price of any window"),
     currency: currencySchema.nullable(),
     instantBook: z.boolean().describe("Whether any window can be booked without approval"),
-    rating: z.number().nullable(),
-    reviewCount: z.number().int(),
-    host: z.object({
-      firstName: z.string(),
-      memberSince: z.iso.datetime(),
-      rating: z.number().nullable(),
-      reviewCount: z.number().int(),
-    }),
+    ...ratingSummaryFields,
+    host: z
+      .object({
+        firstName: z.string(),
+        memberSince: z.iso.datetime(),
+        ...ratingSummaryFields,
+      })
+      .describe("The host's rating from drivers' reviews of all their chargers"),
     slots: z.array(slotSchema).describe("Free slots over the next 7 days"),
     addressVisible: z
       .boolean()
@@ -121,7 +121,7 @@ export function registerChargerRoutes(app: FastifyInstance, deps: AppDeps): void
       schema: {
         summary: "Search bookable chargers near a point for a window",
         description:
-          "Online chargers accepting bookings, with an availability window covering the whole slot and no booking overlapping it, nearest first. Positions are approximate.",
+          "Online chargers accepting bookings, with an availability window covering the whole slot and no booking overlapping it, nearest first. Positions are approximate. Each carries its host's rating from drivers' visible reviews, with no average below 3 reviews (`isNew`).",
         tags: ["chargers"],
         querystring: searchQuerySchema,
         response: {
@@ -136,7 +136,12 @@ export function registerChargerRoutes(app: FastifyInstance, deps: AppDeps): void
       if (window.end.getTime() <= clock.now().getTime()) {
         throw new HttpProblem(400, "window-in-past", "The window has already ended");
       }
-      const results = await searchChargers(db, { point: { lat, lng }, radiusM: radius, window });
+      const results = await searchChargers(db, {
+        point: { lat, lng },
+        radiusM: radius,
+        window,
+        now: clock.now(),
+      });
       return { results };
     },
   );
@@ -148,7 +153,7 @@ export function registerChargerRoutes(app: FastifyInstance, deps: AppDeps): void
       schema: {
         summary: "A charger's listing",
         description:
-          "Listing, host summary, rating and free slots for the next 7 days. The address and exact position are included only for a driver with a confirmed, arrived or active booking at this charger.",
+          "Listing, host summary, ratings and free slots for the next 7 days. Ratings count only reviews visible to everyone (double-blind until both sides have reviewed or 14 days have passed) and show no average below 3 reviews (`isNew`). The address and exact position are included only for a driver with a confirmed, arrived or active booking at this charger.",
         tags: ["chargers"],
         params: z.object({ id: z.uuid() }),
         response: { 200: listingSchema, ...problemResponses(400, 404, 429) },
@@ -173,8 +178,8 @@ export function registerChargerRoutes(app: FastifyInstance, deps: AppDeps): void
       const [rules, taken, forCharger, forHost] = await Promise.all([
         chargerRules(db, id),
         listed ? heldSlots(db, id, horizon) : Promise.resolve([]),
-        chargerRating(db, id, row.hostUserId),
-        hostRating(db, row.hostId, row.hostUserId),
+        chargerRating(db, id, row.hostUserId, now),
+        hostRating(db, row.hostUserId, now),
       ]);
 
       const slots = listed ? freeSlots({ rules, taken, timeZone: row.timezone, now }) : [];
@@ -195,13 +200,11 @@ export function registerChargerRoutes(app: FastifyInstance, deps: AppDeps): void
         pricePerHourCents: cheapest?.pricePerHourCents ?? null,
         currency: cheapest?.currency ?? null,
         instantBook: rules.some((rule) => rule.instantBook),
-        rating: forCharger.rating,
-        reviewCount: forCharger.reviewCount,
+        ...forCharger,
         host: {
-          firstName: row.hostName.trim().split(/\s+/)[0] ?? "",
+          firstName: firstNameOf(row.hostName),
           memberSince: row.hostSince.toISOString(),
-          rating: forHost.rating,
-          reviewCount: forHost.reviewCount,
+          ...forHost,
         },
         slots: slots.map((slot) => ({
           ...slot,

@@ -12,6 +12,8 @@ import {
   PAYMENT_STATUSES,
   REFUND_REASONS,
   REFUND_STATUSES,
+  REVIEW_REPORT_REASONS,
+  REVIEW_SIDES,
   SESSION_REVIEW_REASONS,
   SESSION_STATUSES,
   TAX_ENTITY_TYPES,
@@ -37,3 +39,5 @@ export const ocppMessageType = pgEnum("ocpp_message_type", OCPP_MESSAGE_TYPES);
 export const devicePlatform = pgEnum("device_platform", DEVICE_PLATFORMS);
 export const currency = pgEnum("currency", CURRENCIES);
 export const taxEntityType = pgEnum("tax_entity_type", TAX_ENTITY_TYPES);
+export const reviewSide = pgEnum("review_side", REVIEW_SIDES);
+export const reviewReportReason = pgEnum("review_report_reason", REVIEW_REPORT_REASONS);

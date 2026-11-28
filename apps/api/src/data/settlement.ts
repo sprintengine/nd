@@ -237,25 +237,6 @@ export async function findReview(db: Executor, bookingId: string, reviewerId: st
   return row;
 }
 
-/** Saves a review unless the reviewer already left one on the booking; resolves to whether it did. */
-export async function insertReview(
-  db: Executor,
-  values: {
-    bookingId: string;
-    reviewerId: string;
-    revieweeId: string;
-    rating: number;
-    comment: string | null;
-  },
-): Promise<boolean> {
-  const rows = await db
-    .insert(reviews)
-    .values(values)
-    .onConflictDoNothing({ target: [reviews.bookingId, reviews.reviewerId] })
-    .returning({ id: reviews.id });
-  return rows.length > 0;
-}
-
 /** A session's meter samples, oldest first, at most `limit`: evidence of what the charger did. */
 export async function meterSamples(db: Executor, sessionId: string, limit: number) {
   return db

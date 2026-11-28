@@ -1,4 +1,9 @@
-import { type ConnectorType, type Currency, SLOT_HOLDING_BOOKING_STATUSES } from "@nd/domain";
+import {
+  type ConnectorType,
+  type Currency,
+  SLOT_HOLDING_BOOKING_STATUSES,
+  summarizeRating,
+} from "@nd/domain";
 import { type SQL, sql } from "drizzle-orm";
 
 import type { Executor } from "../client.ts";
@@ -20,6 +25,8 @@ export interface SearchChargersInput {
   readonly window: TimeRange;
   /** At most this many results (default and maximum: 100). */
   readonly limit?: number;
+  /** The current time: ratings count reviews visible by then. */
+  readonly now: Date;
 }
 
 /**
@@ -39,9 +46,13 @@ export interface ChargerSearchResult {
   readonly currency: Currency;
   readonly kwhCap: number | null;
   readonly instantBook: boolean;
-  /** Mean rating of the host from drivers' reviews, or null with none yet. */
+  /**
+   * The host's rating from drivers' visible reviews, across all their
+   * chargers; null while they are New (fewer than three).
+   */
   readonly rating: number | null;
   readonly reviewCount: number;
+  readonly isNew: boolean;
 }
 
 /** A row as the search SQL returns it (numerics arrive as strings). */
@@ -91,7 +102,7 @@ function validateInput({ point, radiusM, window, limit }: SearchChargersInput): 
  * covers the whole window in the charger's local time (a rule may run past
  * midnight, so the previous day's rule is considered too), and has no
  * slot-holding booking overlapping the window. Results are ordered by
- * distance, then rating.
+ * distance, then the host's rating (drivers' reviews visible at `now`).
  */
 export function searchChargersQuery(input: SearchChargersInput): SQL {
   const limit = validateInput(input);
@@ -141,8 +152,9 @@ export function searchChargersQuery(input: SearchChargersInput): SQL {
     cross join lateral (
       select avg(r.rating) as rating, count(r.id) as review_count
       from reviews r
-      join bookings rb on rb.id = r.booking_id
-      where rb.charger_id = c.id and r.reviewee_id = h.user_id
+      where r.reviewee_id = h.user_id
+        and r.reviewer_side = 'driver'
+        and r.visible_at <= ${input.now.toISOString()}::timestamptz
     ) rating
     where c.status = 'online'
       and c.accepting_bookings
@@ -172,8 +184,7 @@ export function toSearchResult(row: ChargerSearchRow): ChargerSearchResult {
     currency: row.currency,
     kwhCap: row.kwh_cap === null ? null : Number(row.kwh_cap),
     instantBook: row.instant_book,
-    rating: row.rating === null ? null : Math.round(Number(row.rating) * 10) / 10,
-    reviewCount: Number(row.review_count),
+    ...summarizeRating(row.rating === null ? null : Number(row.rating), Number(row.review_count)),
   };
 }
 

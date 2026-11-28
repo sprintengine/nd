@@ -151,6 +151,8 @@ describe("GET /bookings/:id/receipt", () => {
       review: { rating: 4, comment: "Fine" },
       canReview: false,
     });
+    // The host sees their own review, never the driver's (reviews are blind).
+    expect(data.findReview).toHaveBeenCalledWith(expect.anything(), BOOKING_ID, USER_ID);
   });
 
   it("is ready for a finished booking with no session, even when the card cannot be read", async () => {
@@ -194,60 +196,6 @@ describe("GET /bookings/:id/receipt", () => {
       }),
     );
     expect((await inject("GET", `/bookings/${BOOKING_ID}/receipt`)).statusCode).toBe(409);
-  });
-});
-
-describe("POST /bookings/:id/review", () => {
-  it("saves the driver's rating of a completed booking once", async () => {
-    vi.mocked(bookingData.findBookingDetail).mockResolvedValue(
-      bookingDetail(USER_ID, { booking: { status: "completed" } }),
-    );
-    vi.mocked(data.insertReview).mockResolvedValueOnce(true).mockResolvedValueOnce(false);
-    vi.mocked(data.findReview).mockResolvedValue({
-      id: "r1",
-      rating: 4,
-      comment: "Grand",
-      createdAt: new Date("2027-01-13T09:00:00Z"),
-    });
-    const first = await inject("POST", `/bookings/${BOOKING_ID}/review`, {
-      rating: 4,
-      comment: " Grand ",
-    });
-    expect(first.statusCode, first.body).toBe(201);
-    expect(first.json()).toEqual({
-      rating: 4,
-      comment: "Grand",
-      createdAt: "2027-01-13T09:00:00.000Z",
-    });
-    expect(data.insertReview).toHaveBeenCalledWith(expect.anything(), {
-      bookingId: BOOKING_ID,
-      reviewerId: USER_ID,
-      revieweeId: "user-niamh",
-      rating: 4,
-      comment: "Grand",
-    });
-    const again = await inject("POST", `/bookings/${BOOKING_ID}/review`, { rating: 2 });
-    expect(again.json()).toMatchObject({ status: 409, code: "already-reviewed" });
-  });
-
-  it("refuses a bad rating, the host, strangers and unfinished bookings", async () => {
-    expect((await inject("POST", `/bookings/${BOOKING_ID}/review`, { rating: 6 })).statusCode).toBe(
-      400,
-    );
-    vi.mocked(bookingData.findBookingDetail).mockResolvedValue(
-      bookingDetail("user-cian", { host: { userId: USER_ID }, booking: { status: "completed" } }),
-    );
-    expect(
-      (await inject("POST", `/bookings/${BOOKING_ID}/review`, { rating: 5 })).json(),
-    ).toMatchObject({ status: 403, code: "driver-only" });
-    vi.mocked(bookingData.findBookingDetail).mockResolvedValue(bookingDetail("user-cian"));
-    expect((await inject("POST", `/bookings/${BOOKING_ID}/review`, { rating: 5 })).statusCode).toBe(
-      404,
-    );
-    vi.mocked(bookingData.findBookingDetail).mockResolvedValue(bookingDetail(USER_ID));
-    expect(
-      (await inject("POST", `/bookings/${BOOKING_ID}/review`, { rating: 5 })).json(),
-    ).toMatchObject({ status: 409, code: "booking-not-completed" });
   });
 });
 

@@ -18,6 +18,7 @@ const input: SearchChargersInput = {
     start: new Date("2027-01-13T22:00:00.000Z"),
     end: new Date("2027-01-14T06:00:00.000Z"),
   },
+  now: new Date("2027-01-12T12:00:00.000Z"),
 };
 
 const row: ChargerSearchRow = {
@@ -47,6 +48,8 @@ describe("searchChargersQuery", () => {
     expect(sql).toContain("c.accepting_bookings");
     expect(sql).toContain("not exists");
     expect(sql).toContain("b.slot && tstzrange(");
+    expect(sql).toContain("r.reviewer_side = 'driver'");
+    expect(sql).toContain("r.visible_at <=");
     expect(params).toEqual(
       expect.arrayContaining([
         -6.256,
@@ -54,6 +57,7 @@ describe("searchChargersQuery", () => {
         2_000,
         "2027-01-13T22:00:00.000Z",
         "2027-01-14T06:00:00.000Z",
+        "2027-01-12T12:00:00.000Z",
         "confirmed",
         "arrived",
         "active",
@@ -102,6 +106,7 @@ describe("toSearchResult", () => {
       instantBook: true,
       rating: 4.7,
       reviewCount: 3,
+      isNew: false,
     });
     expect(result.approximateLocation).not.toEqual({ lat: row.lat, lng: row.lng });
   });
@@ -111,6 +116,12 @@ describe("toSearchResult", () => {
     expect(result.kwhCap).toBeNull();
     expect(result.rating).toBeNull();
     expect(result.reviewCount).toBe(0);
+    expect(result.isNew).toBe(true);
+  });
+
+  it('shows a host with fewer than three reviews as "New", without an average', () => {
+    const result = toSearchResult({ ...row, rating: "4.5", review_count: 2 });
+    expect(result).toMatchObject({ rating: null, reviewCount: 2, isNew: true });
   });
 });
 

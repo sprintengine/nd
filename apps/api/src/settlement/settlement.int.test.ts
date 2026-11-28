@@ -361,17 +361,13 @@ describe("reconciliation", () => {
       role: "host",
       card: null,
       hostEarnings: { grossCents: 1000, cardFeeCents: 40, platformFeeCents: 0, netCents: 960 },
-      canReview: false,
+      canReview: true,
     });
     const other = await call("GET", `/bookings/${booked.bookingId}/receipt`, stranger);
     expect(other.statusCode).toBe(404);
   });
 
-  it("lets the driver review once, and the listing shows the rating", async () => {
-    const byHost = await call("POST", `/bookings/${booked.bookingId}/review`, hostCookie, {
-      rating: 5,
-    });
-    expect(byHost.statusCode).toBe(403);
+  it("lets each side review once, and the receipt shows the viewer's own review", async () => {
     const first = await call("POST", `/bookings/${booked.bookingId}/review`, driver, {
       rating: 4,
       comment: "Easy to find, worked first time",
@@ -384,14 +380,27 @@ describe("reconciliation", () => {
     expect(again.statusCode).toBe(409);
     expect(again.json()).toMatchObject({ code: "already-reviewed" });
 
-    const listing = await call("GET", `/chargers/${booked.chargerId}`);
-    expect(listing.json()).toMatchObject({
-      rating: 4,
-      reviewCount: 1,
-      host: { rating: 4, reviewCount: 1 },
+    // The host still may review, and sees no review of theirs on the receipt yet.
+    const hostReceipt = await call("GET", `/bookings/${booked.bookingId}/receipt`, hostCookie);
+    expect(hostReceipt.json()).toMatchObject({ review: null, canReview: true });
+    const byHost = await call("POST", `/bookings/${booked.bookingId}/review`, hostCookie, {
+      rating: 5,
     });
+    expect(byHost.statusCode, byHost.body).toBe(201);
+
     const receipt = await call("GET", `/bookings/${booked.bookingId}/receipt`, driver);
     expect(receipt.json()).toMatchObject({ review: { rating: 4 }, canReview: false });
+    expect(
+      (await call("GET", `/bookings/${booked.bookingId}/receipt`, hostCookie)).json(),
+    ).toMatchObject({ review: { rating: 5 }, canReview: false });
+    // Both reviewed, so the driver's counts; one review is too few for an average.
+    const listing = await call("GET", `/chargers/${booked.chargerId}`);
+    expect(listing.json()).toMatchObject({
+      rating: null,
+      reviewCount: 1,
+      isNew: true,
+      host: { rating: null, reviewCount: 1, isNew: true },
+    });
   });
 
   it("has no receipt or review before the booking finishes", async () => {

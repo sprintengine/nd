@@ -25,7 +25,9 @@ import {
   hostBookingIds,
 } from "../data/bookings.ts";
 import { HttpProblem, problemResponses } from "../http/problem.ts";
+import { type DriverStanding, driverStandings } from "../reviews/reviews.ts";
 import type { Services } from "../services.ts";
+import { driverStandingSchema } from "./reviews.ts";
 
 const dateTime = z.iso.datetime({ offset: true }).describe("ISO 8601 date-time with offset");
 
@@ -75,13 +77,23 @@ export const bookingSchema = z
     address: z.string().nullable(),
     location: latLngSchema.nullable(),
     timezone: z.string().describe("The charger's time zone"),
+    driver: driverStandingSchema
+      .nullable()
+      .describe("The driver's rating and completed bookings; shown to the host only"),
   })
   .meta({ id: "Booking" });
 
 type BookingView = z.infer<typeof bookingSchema>;
 
-/** A booking as its driver or host sees it. */
-export function bookingView(detail: BookingDetail, viewerId: string): BookingView {
+/**
+ * A booking as its driver or host sees it. The host also sees the driver's
+ * standing, from `standings` (by driver id) when given.
+ */
+export function bookingView(
+  detail: BookingDetail,
+  viewerId: string,
+  standings?: ReadonlyMap<string, DriverStanding>,
+): BookingView {
   const { booking, charger, host, driver, payment } = detail;
   const role = host.userId === viewerId ? "host" : "driver";
   const addressVisible = role === "host" || driverSeesAddress(booking.status);
@@ -107,6 +119,7 @@ export function bookingView(detail: BookingDetail, viewerId: string): BookingVie
     address: addressVisible ? charger.address : null,
     location: addressVisible ? charger.location : null,
     timezone: charger.timezone,
+    driver: role === "host" ? (standings?.get(booking.driverId) ?? null) : null,
   };
 }
 
@@ -153,6 +166,16 @@ export function registerBookingRoutes(
   const { db } = services;
   const typed = app.withTypeProvider<ZodTypeProvider>();
 
+  /** Views of bookings for one viewer, with each driver's standing where the viewer hosts. */
+  async function viewsOf(details: readonly BookingDetail[], viewerId: string) {
+    const hosted = details.filter((detail) => detail.host.userId === viewerId);
+    const standings = await driverStandings(
+      services,
+      hosted.map((detail) => detail.booking.driverId),
+    );
+    return details.map((detail) => bookingView(detail, viewerId, standings));
+  }
+
   async function viewFor(bookingId: string, viewerId: string): Promise<BookingView> {
     const detail = await findBookingDetail(db, bookingId);
     if (
@@ -161,7 +184,9 @@ export function registerBookingRoutes(
     ) {
       throw new HttpProblem(404, "booking-not-found", "No such booking");
     }
-    return bookingView(detail, viewerId);
+    const [view] = await viewsOf([detail], viewerId);
+    if (view === undefined) throw new Error("no booking view");
+    return view;
   }
 
   typed.post(
@@ -220,8 +245,7 @@ export function registerBookingRoutes(
         ...(request.query.status === undefined ? {} : { statuses: request.query.status }),
         limit: request.query.limit,
       });
-      const details = await findBookingDetails(db, ids);
-      return { bookings: details.map((detail) => bookingView(detail, userId)) };
+      return { bookings: await viewsOf(await findBookingDetails(db, ids), userId) };
     },
   );
 
@@ -231,7 +255,8 @@ export function registerBookingRoutes(
       onRequest: requireUser,
       schema: {
         summary: "Bookings at the host's chargers",
-        description: "Latest slot first; filter by status and by a window the slot overlaps.",
+        description:
+          "Latest slot first; filter by status and by a window the slot overlaps. Each carries the driver's rating and completed bookings (`driver`), so the host can decide on requests.",
         tags: ["bookings", "hosts"],
         querystring: hostListQuery,
         response: { 200: bookingList, ...problemResponses(400, 401) },
@@ -247,8 +272,7 @@ export function registerBookingRoutes(
           : { window: { start: new Date(from), end: new Date(to) } }),
         limit,
       });
-      const details = await findBookingDetails(db, ids);
-      return { bookings: details.map((detail) => bookingView(detail, userId)) };
+      return { bookings: await viewsOf(await findBookingDetails(db, ids), userId) };
     },
   );
 
