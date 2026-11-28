@@ -27,5 +27,5 @@ The ratings also need to be where decisions are made: drivers choose chargers in
 - Reading aggregates costs one indexed aggregate per host or driver shown: a lateral subquery per search result, and two batched queries per booking list. That is cheap at pilot scale. If search latency suffers, a summary table maintained on insert and on reveal (with a sweep for windows closing) can replace it without an API change.
 - Until both sides review, the count a user sees about themselves lags reality; that is the point of the blind.
 - Reviews written before this change stay visible from when they were written; the migration marks them as written by the driver or the host from the booking.
-- A booking completed without a `StopTransaction` (a stale session closed by the API, or an arrival refunded for a charger fault) gets no push prompt; it still appears in `GET /me/reviews/pending`.
+- A booking completed without a `StopTransaction` (a stale session closed by the API, or an arrival whose hold was released for a charger fault) gets no push prompt; it still appears in `GET /me/reviews/pending`.
 - The receipt's `review` and `canReview` are now the viewer's own, for the host as for the driver.
