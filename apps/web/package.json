@@ -1,0 +1,22 @@
+{
+  "name": "@nd/web",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The public landing page: a static site with no framework, copied to dist/ by a small build script.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "scripts": {
+    "build": "node src/main.ts",
+    "lint": "eslint .",
+    "test": "vitest run --coverage",
+    "typecheck": "tsc"
+  },
+  "devDependencies": {
+    "@nd/config": "workspace:*",
+    "@types/node": "catalog:",
+    "@vitest/coverage-v8": "catalog:",
+    "eslint": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

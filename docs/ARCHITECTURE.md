@@ -71,6 +71,7 @@ There are two deployable processes plus Postgres. There is no Redis and no separ
 apps/
   api/            Fastify 5 API, jobs, realtime, webhooks
   ocpp-gateway/   OCPP 1.6J central system
+  web/            Public landing page, a static site (not a process)
 packages/
   config/         tsconfig, ESLint and Vitest presets; typed env parsing
   db/             Drizzle ORM schema, migrations, queries
@@ -78,7 +79,7 @@ packages/
   ocpp-core/      OCPP 1.6J types, framing and validation, kept free of app code so it can be published on its own
 ```
 
-Both apps ship as Docker images and are configured only through environment variables ([ADR 0004](adr/0004-hosting-portability.md)).
+Both apps ship as Docker images and are configured only through environment variables ([ADR 0004](adr/0004-hosting-portability.md)). The landing page in `apps/web` is a folder of static files built to `apps/web/dist`; where it is hosted is not decided yet ([apps/web/README.md](../apps/web/README.md)).
 
 ## 4. Data model
 

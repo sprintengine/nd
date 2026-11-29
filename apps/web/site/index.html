@@ -1,0 +1,2661 @@
+<!doctype html>
+<html lang="en-IE">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <title>NightDock · Earn from your home charger</title>
+    <meta
+      name="description"
+      content="Share your myenergi Zappi by the hour on the nights you choose, and get paid for every booking. Away from home? Book someone else's charger by the hour."
+    />
+    <meta name="theme-color" content="#05070c" />
+    <meta name="robots" content="index, follow" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="NightDock" />
+    <meta property="og:locale" content="en_IE" />
+    <meta property="og:title" content="NightDock · Earn from your home charger" />
+    <meta
+      property="og:description"
+      content="Share your myenergi Zappi by the hour on the nights you choose, and get paid for every booking. Away from home? Book someone else's charger by the hour."
+    />
+    <meta property="og:image" content="assets/og-image.jpg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta
+      property="og:image:alt"
+      content="A car parked on a wet driveway at night, beside a house with a wall-mounted charger."
+    />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="icon" href="assets/favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="assets/apple-touch-icon.png" />
+    <script>
+      document.documentElement.classList.add("js");
+    </script>
+    <link rel="preload" href="assets/inter.woff2" as="font" type="font/woff2" crossorigin />
+    <link
+      rel="preload"
+      as="image"
+      type="image/avif"
+      href="assets/hero-tall-1080.avif"
+      media="(max-aspect-ratio: 4/5)"
+      fetchpriority="high"
+    />
+    <link
+      rel="preload"
+      as="image"
+      type="image/avif"
+      imagesrcset="assets/hero-wide-960.avif 960w, assets/hero-wide-1920.avif 1672w"
+      imagesizes="100vw"
+      media="(min-aspect-ratio: 801/1000)"
+      fetchpriority="high"
+    />
+    <style>
+      @font-face {
+        font-family: "Young Serif";
+        src: url(assets/young-serif.woff) format("woff");
+        font-weight: 400;
+        font-display: swap;
+      }
+      @font-face {
+        font-family: "Inter";
+        src: url(assets/inter.woff2) format("woff2");
+        font-weight: 100 900;
+        font-display: swap;
+      }
+      :root {
+        --ink: #16181d;
+        --ink-2: #3b3e45;
+        --muted: #5d6169;
+        --line: #e4e5e8;
+        --paper: #fff;
+        --paper-2: #f3f2ef;
+        --night: #05070c;
+        --navy: #0b1024;
+        --led: #3dffaf;
+        --led-ink: #0b6b47;
+        --warm: #f7f0e6;
+        --warm-2: #efe3d1;
+        --amber: #c47a3e;
+        --amber-ink: #8a4a1f;
+        --warm-ink: #2a2018;
+        --warm-muted: #6b5a4a;
+        --sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+        --ease: cubic-bezier(0.2, 0.7, 0.1, 1);
+        --glass: rgba(10, 14, 24, 0.5);
+        --glass-line: rgba(255, 255, 255, 0.16);
+      }
+      * {
+        box-sizing: border-box;
+      }
+      html {
+        -webkit-text-size-adjust: 100%;
+        scroll-behavior: smooth;
+      }
+      body {
+        margin: 0;
+        font: 400 17px/1.55 var(--sans);
+        color: var(--ink);
+        background: var(--paper);
+        font-feature-settings: "cv11", "ss01";
+        -webkit-font-smoothing: antialiased;
+        overflow-x: clip;
+      }
+      a {
+        color: inherit;
+      }
+      img {
+        display: block;
+        max-width: 100%;
+      }
+      .sr-only {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        padding: 0;
+        margin: -1px;
+        overflow: hidden;
+        clip: rect(0 0 0 0);
+        white-space: nowrap;
+        border: 0;
+      }
+      .skip {
+        position: absolute;
+        left: 16px;
+        top: -60px;
+        z-index: 50;
+        background: #fff;
+        color: var(--ink);
+        padding: 10px 14px;
+        border-radius: 6px;
+        font-weight: 600;
+        text-decoration: none;
+      }
+      .skip:focus {
+        top: 12px;
+      }
+      :focus-visible {
+        outline: 2px solid var(--led);
+        outline-offset: 3px;
+        border-radius: 4px;
+      }
+      .lt :focus-visible {
+        outline-color: var(--led-ink);
+      }
+      .num {
+        font-variant-numeric: tabular-nums;
+      }
+
+      /* ---------- header */
+      .top {
+        position: fixed;
+        inset: 0 0 auto;
+        z-index: 20;
+        display: grid;
+        grid-template-columns: 1fr auto 1fr;
+        align-items: center;
+        height: 60px;
+        padding: 0 max(20px, env(safe-area-inset-left));
+        color: #fff;
+        transition:
+          background 0.35s var(--ease),
+          color 0.35s var(--ease),
+          box-shadow 0.35s;
+      }
+      .top.solid {
+        background: rgba(255, 255, 255, 0.78);
+        backdrop-filter: saturate(1.8) blur(18px);
+        -webkit-backdrop-filter: saturate(1.8) blur(18px);
+        color: var(--ink);
+        box-shadow: 0 1px 0 rgba(0, 0, 0, 0.06);
+      }
+      .top.solid :focus-visible {
+        outline-color: var(--led-ink);
+      }
+      .mark {
+        display: inline-flex;
+        align-items: center;
+        gap: 10px;
+        text-decoration: none;
+        font-weight: 650;
+        letter-spacing: 0.02em;
+        font-size: 16px;
+        justify-self: start;
+      }
+      .mark img {
+        display: block;
+        height: 26px;
+        width: auto;
+      }
+      .mark .on-light,
+      .top.solid .mark .on-dark {
+        display: none;
+      }
+      .top.solid .mark .on-light {
+        display: block;
+      }
+      .nav {
+        display: flex;
+        gap: 4px;
+      }
+      .nav a {
+        font-size: 14px;
+        font-weight: 500;
+        text-decoration: none;
+        padding: 8px 14px;
+        border-radius: 6px;
+        transition: background 0.2s;
+      }
+      .nav a:hover {
+        background: rgba(255, 255, 255, 0.14);
+      }
+      .top.solid .nav a:hover {
+        background: rgba(0, 0, 0, 0.05);
+      }
+
+      /* ---------- blur-extend: a sharp image held to a sane aspect ratio, over a blurred copy that fills the frame */
+      .bleed {
+        position: absolute;
+        inset: 0;
+        z-index: 0;
+        overflow: hidden;
+        container-type: size;
+        background: var(--night);
+      }
+      .bleed-bg {
+        position: absolute;
+        inset: -10%;
+        background: center/cover no-repeat;
+        filter: blur(40px) brightness(0.58) saturate(1.2);
+        transform: scale(1.1);
+      }
+      .bleed picture {
+        --max-ar: 1.9;
+        --min-ar: 1.05;
+        position: absolute;
+        inset: 0;
+        margin: auto;
+        width: min(100cqw, 100cqh * var(--max-ar));
+        height: min(100cqh, 100cqw / var(--min-ar));
+        --fx: clamp(0px, (100cqw - 100cqh * var(--max-ar)) * 0.6, 240px);
+        --fy: clamp(0px, (100cqh - 100cqw / var(--min-ar)) * 0.6, 200px);
+        -webkit-mask-image:
+          linear-gradient(
+            90deg,
+            transparent,
+            #000 var(--fx),
+            #000 calc(100% - var(--fx)),
+            transparent
+          ),
+          linear-gradient(
+            180deg,
+            transparent,
+            #000 var(--fy),
+            #000 calc(100% - var(--fy)),
+            transparent
+          );
+        mask-image:
+          linear-gradient(
+            90deg,
+            transparent,
+            #000 var(--fx),
+            #000 calc(100% - var(--fx)),
+            transparent
+          ),
+          linear-gradient(
+            180deg,
+            transparent,
+            #000 var(--fy),
+            #000 calc(100% - var(--fy)),
+            transparent
+          );
+        -webkit-mask-composite: source-in;
+        mask-composite: intersect;
+      }
+      .bleed picture img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        object-position: var(--op, 50% 50%);
+      }
+      .hb {
+        background-image: url(assets/hero-wide-blur.webp);
+      }
+      @media (max-aspect-ratio: 4/5) {
+        .hb {
+          background-image: url(assets/hero-tall-blur.webp);
+        }
+      }
+      .scrim {
+        position: absolute;
+        inset: 0;
+        z-index: 1;
+        pointer-events: none;
+      }
+      .grain {
+        position: absolute;
+        inset: -50%;
+        z-index: 2;
+        pointer-events: none;
+        background: url(assets/grain.webp) 0 0/160px;
+        opacity: 0.07;
+        mix-blend-mode: overlay;
+      }
+      .glass {
+        background: var(--glass);
+        border: 1px solid var(--glass-line);
+        backdrop-filter: blur(18px) saturate(1.4);
+        -webkit-backdrop-filter: blur(18px) saturate(1.4);
+        box-shadow:
+          inset 0 1px 0 rgba(255, 255, 255, 0.07),
+          0 20px 50px -20px rgba(0, 0, 0, 0.5);
+      }
+
+      /* ---------- hero */
+      .hero {
+        position: relative;
+        height: 100vh;
+        height: 100svh;
+        min-height: 600px;
+        overflow: hidden;
+        background: var(--night);
+        color: #fff;
+        isolation: isolate;
+      }
+      .hero .bleed picture {
+        --max-ar: 1.9;
+        --min-ar: 0.56;
+        transform-origin: 78% 68%;
+        animation: push 22s var(--ease) both;
+      }
+      @keyframes push {
+        from {
+          transform: scale(1);
+        }
+        to {
+          transform: scale(1.075);
+        }
+      }
+      .drift {
+        position: absolute;
+        inset: -10%;
+        z-index: 1;
+        pointer-events: none;
+        mix-blend-mode: screen;
+        opacity: 0.55;
+        background:
+          radial-gradient(70px 70px at 12% 30%, rgba(255, 196, 120, 0.32), transparent 70%),
+          radial-gradient(110px 110px at 22% 62%, rgba(255, 170, 90, 0.16), transparent 70%),
+          radial-gradient(54px 54px at 8% 74%, rgba(140, 220, 255, 0.2), transparent 70%),
+          radial-gradient(90px 90px at 90% 18%, rgba(255, 210, 150, 0.16), transparent 70%),
+          radial-gradient(60px 60px at 94% 70%, rgba(120, 255, 200, 0.12), transparent 70%);
+        filter: blur(6px);
+        animation: drift 26s ease-in-out infinite alternate;
+      }
+      @keyframes drift {
+        from {
+          transform: translate3d(-1.5%, 1%, 0);
+        }
+        to {
+          transform: translate3d(1.5%, -1.5%, 0);
+        }
+      }
+      .hero .grain {
+        animation: grain 0.9s steps(6) infinite;
+      }
+      @keyframes grain {
+        0% {
+          transform: translate(0, 0);
+        }
+        20% {
+          transform: translate(-3%, 2%);
+        }
+        40% {
+          transform: translate(2%, -4%);
+        }
+        60% {
+          transform: translate(-4%, -1%);
+        }
+        80% {
+          transform: translate(3%, 3%);
+        }
+        100% {
+          transform: translate(0, 0);
+        }
+      }
+      .paused .bleed picture,
+      .paused .drift,
+      .paused .grain {
+        animation-play-state: paused;
+      }
+      .hero .scrim {
+        background:
+          linear-gradient(
+            180deg,
+            rgba(3, 5, 10, 0.6) 0%,
+            rgba(3, 5, 10, 0.1) 24%,
+            rgba(3, 5, 10, 0) 56%,
+            rgba(3, 5, 10, 0.82) 100%
+          ),
+          radial-gradient(
+            46% 46% at 50% 40%,
+            rgba(3, 5, 10, 0.5),
+            rgba(3, 5, 10, 0.22) 60%,
+            rgba(3, 5, 10, 0) 100%
+          );
+      }
+      @media (max-aspect-ratio: 4/5) {
+        .hero .eyebrow {
+          display: none;
+        }
+        .hero .bleed picture {
+          --min-ar: 0.45;
+          transform-origin: 70% 20%;
+        }
+        .hero .scrim {
+          background: linear-gradient(
+            180deg,
+            rgba(3, 5, 10, 0.55) 0%,
+            rgba(3, 5, 10, 0) 16%,
+            rgba(3, 5, 10, 0) 34%,
+            rgba(3, 5, 10, 0.62) 52%,
+            rgba(3, 5, 10, 0.86) 100%
+          );
+        }
+        .hero .hero-copy {
+          top: auto;
+          bottom: calc(clamp(20px, 5vh, 48px) + 104px);
+        }
+      }
+      .hero-copy {
+        position: absolute;
+        z-index: 3;
+        left: 0;
+        right: 0;
+        top: clamp(104px, 18vh, 180px);
+        text-align: center;
+        padding: 0 24px;
+      }
+      .eyebrow {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        font-size: 13.5px;
+        font-weight: 500;
+        letter-spacing: 0.02em;
+        color: rgba(255, 255, 255, 0.86);
+        margin: 0 0 18px;
+      }
+      .eyebrow svg {
+        width: 14px;
+        height: 14px;
+      }
+      .hero h1 {
+        margin: 0 auto;
+        max-width: 12.5em;
+        font-weight: 600;
+        font-size: clamp(42px, 5.8vw, 80px);
+        line-height: 1.02;
+        letter-spacing: -0.035em;
+        text-wrap: balance;
+        text-shadow: 0 2px 30px rgba(0, 0, 0, 0.4);
+      }
+      .hero .lede {
+        margin: 16px auto 0;
+        max-width: 36ch;
+        font-size: clamp(17px, 1.5vw, 20px);
+        line-height: 1.45;
+        color: rgba(255, 255, 255, 0.9);
+        text-wrap: balance;
+        text-shadow: 0 1px 16px rgba(0, 0, 0, 0.5);
+      }
+      .btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        height: 44px;
+        padding: 0 20px;
+        border-radius: 9px;
+        border: 0;
+        font: inherit;
+        font-size: 15px;
+        font-weight: 600;
+        cursor: pointer;
+        text-decoration: none;
+        white-space: nowrap;
+        transition:
+          transform 0.2s var(--ease),
+          background 0.2s,
+          box-shadow 0.2s;
+      }
+      .btn:active {
+        transform: scale(0.98);
+      }
+      .btn-light {
+        background: #fff;
+        color: var(--ink);
+      }
+      .btn-light:hover {
+        background: #eef0f2;
+      }
+      .btn-dark {
+        background: var(--ink);
+        color: #fff;
+      }
+      .btn-dark:hover {
+        background: #2a2d34;
+      }
+      .btn-glass {
+        background: rgba(255, 255, 255, 0.1);
+        color: #fff;
+        box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.28);
+        backdrop-filter: blur(12px);
+        -webkit-backdrop-filter: blur(12px);
+      }
+      .btn-glass:hover {
+        background: rgba(255, 255, 255, 0.18);
+      }
+      .stats {
+        position: absolute;
+        z-index: 3;
+        left: 50%;
+        transform: translateX(-50%);
+        width: max-content;
+        max-width: calc(100% - 32px);
+        bottom: clamp(24px, 5vh, 48px);
+        display: grid;
+        grid-template-columns: repeat(3, auto);
+        margin: 0;
+        padding: 0;
+        list-style: none;
+        border-radius: 16px;
+        overflow: hidden;
+      }
+      .stats li {
+        padding: 16px clamp(20px, 3vw, 40px);
+        text-align: center;
+      }
+      .stats li + li {
+        border-left: 1px solid rgba(255, 255, 255, 0.12);
+      }
+      .stats b {
+        display: block;
+        font-size: clamp(19px, 1.8vw, 24px);
+        font-weight: 600;
+        letter-spacing: -0.02em;
+        line-height: 1.15;
+      }
+      .stats span {
+        display: block;
+        margin-top: 4px;
+        font-size: 13.5px;
+        color: rgba(255, 255, 255, 0.82);
+      }
+      .playpause {
+        position: absolute;
+        z-index: 4;
+        left: max(24px, env(safe-area-inset-left));
+        bottom: clamp(24px, 5vh, 48px);
+        width: 44px;
+        height: 44px;
+        border-radius: 10px;
+        border: 1px solid var(--glass-line);
+        background: rgba(255, 255, 255, 0.12);
+        color: #fff;
+        display: grid;
+        place-items: center;
+        cursor: pointer;
+        backdrop-filter: blur(12px);
+        -webkit-backdrop-filter: blur(12px);
+        transition: background 0.2s;
+      }
+      .playpause:hover {
+        background: rgba(255, 255, 255, 0.24);
+      }
+      .playpause svg {
+        width: 16px;
+        height: 16px;
+      }
+      .playpause .i-play {
+        display: none;
+      }
+      .paused .playpause .i-play {
+        display: block;
+      }
+      .paused .playpause .i-pause {
+        display: none;
+      }
+
+      /* ---------- light sections */
+      .lt {
+        background: var(--paper);
+        color: var(--ink);
+      }
+      .wrap {
+        max-width: 1200px;
+        margin: 0 auto;
+        padding: 0 24px;
+      }
+      .sec {
+        padding: clamp(88px, 11vw, 150px) 0;
+      }
+      .kicker {
+        font-size: 14px;
+        font-weight: 600;
+        letter-spacing: 0.01em;
+        color: var(--muted);
+        margin: 0 0 14px;
+      }
+      h2 {
+        margin: 0;
+        font-weight: 600;
+        font-size: clamp(34px, 4.2vw, 56px);
+        line-height: 1.05;
+        letter-spacing: -0.032em;
+        text-wrap: balance;
+      }
+      .center {
+        text-align: center;
+      }
+      .sub {
+        margin: 18px auto 0;
+        max-width: 52ch;
+        color: var(--ink-2);
+        font-size: 18px;
+        text-wrap: pretty;
+      }
+      .steps {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: clamp(24px, 4vw, 56px);
+        margin: clamp(48px, 7vw, 88px) 0 0;
+        padding: 0;
+        list-style: none;
+        counter-reset: s;
+      }
+      .steps li {
+        border-top: 1px solid var(--line);
+        padding-top: 24px;
+        counter-increment: s;
+      }
+      .steps li::before {
+        content: "0" counter(s);
+        display: block;
+        font-size: 13px;
+        font-weight: 600;
+        color: var(--muted);
+        font-variant-numeric: tabular-nums;
+        margin-bottom: 28px;
+      }
+      .steps h3 {
+        margin: 0 0 10px;
+        font-size: 22px;
+        font-weight: 600;
+        letter-spacing: -0.015em;
+      }
+      .steps p {
+        margin: 0;
+        color: var(--ink-2);
+        font-size: 16px;
+      }
+
+      /* ---------- full-bleed frames */
+      .frame {
+        position: relative;
+        min-height: min(94vh, 900px);
+        display: flex;
+        color: #fff;
+        background: var(--night);
+        overflow: hidden;
+        isolation: isolate;
+      }
+      .frame .fc {
+        position: relative;
+        z-index: 3;
+        width: 100%;
+        max-width: 1200px;
+        margin: 0 auto;
+        padding: clamp(56px, 8vw, 104px) 24px;
+        display: flex;
+        flex-direction: column;
+      }
+      .frame h2 {
+        font-size: clamp(38px, 5.2vw, 72px);
+        text-shadow: 0 2px 30px rgba(0, 0, 0, 0.35);
+      }
+      .frame .kicker {
+        color: rgba(255, 255, 255, 0.8);
+      }
+      .frame p {
+        max-width: 40ch;
+        font-size: clamp(17px, 1.4vw, 19px);
+        color: rgba(255, 255, 255, 0.9);
+        margin: 16px 0 0;
+        text-shadow: 0 1px 16px rgba(0, 0, 0, 0.45);
+      }
+      .pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 10px;
+        align-self: flex-start;
+        margin-top: 28px;
+        padding: 10px 16px 10px 12px;
+        border-radius: 999px;
+        font-size: 14.5px;
+        font-weight: 500;
+      }
+      .pill i {
+        width: 9px;
+        height: 9px;
+        border-radius: 50%;
+        background: var(--led);
+        box-shadow: 0 0 12px var(--led);
+      }
+      .pill span {
+        color: rgba(255, 255, 255, 0.78);
+      }
+
+      .f-plug .bleed picture {
+        --op: 30% 50%;
+      }
+      .f-plug .scrim {
+        background: linear-gradient(
+          270deg,
+          rgba(3, 5, 10, 0.82) 0%,
+          rgba(3, 5, 10, 0.66) 38%,
+          rgba(3, 5, 10, 0.5) 50%,
+          rgba(3, 5, 10, 0.16) 60%,
+          rgba(3, 5, 10, 0) 68%
+        );
+      }
+      .f-plug .fc {
+        align-items: flex-end;
+        justify-content: center;
+      }
+      .f-plug .col {
+        width: min(100%, 560px);
+      }
+      .f-plug h2 {
+        font-size: clamp(38px, 3.9vw, 56px);
+      }
+      .f-plug .sum3 {
+        margin-top: 36px;
+      }
+      .sum3 {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        margin: 0;
+        padding: 0;
+        list-style: none;
+      }
+      .sum3 li.v {
+        min-width: 148px;
+        padding: 16px 20px;
+        border-radius: 16px;
+        text-align: left;
+      }
+      .sum3 b {
+        display: block;
+        font-size: clamp(26px, 2.6vw, 34px);
+        font-weight: 600;
+        letter-spacing: -0.025em;
+        line-height: 1.1;
+      }
+      .sum3 span {
+        display: block;
+        margin-top: 4px;
+        font-size: 14px;
+        color: rgba(255, 255, 255, 0.82);
+        white-space: nowrap;
+      }
+      .sum3 li.op {
+        font-size: 24px;
+        font-weight: 300;
+        color: rgba(255, 255, 255, 0.75);
+      }
+      .sum3 li.tot {
+        background: rgba(61, 255, 175, 0.13);
+        border-color: rgba(61, 255, 175, 0.38);
+      }
+      .f-plug .small {
+        font-size: 14.5px;
+        color: rgba(255, 255, 255, 0.82);
+        margin: 16px 0 0;
+        max-width: none;
+      }
+
+      .btn-warm {
+        background: var(--warm-ink);
+        color: #fffaf2;
+      }
+      .btn-warm:hover {
+        background: #463628;
+      }
+      .map {
+        position: relative;
+        margin-top: clamp(36px, 5vw, 56px);
+        height: clamp(540px, 46vw, 640px);
+        border-radius: 28px;
+        overflow: hidden;
+        background: #edeef0;
+        box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.05);
+      }
+      .map > svg {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        display: block;
+      }
+      .map .land {
+        fill: #edeef0;
+      }
+      .map .minor-c {
+        fill: none;
+        stroke: #e0e2e6;
+        stroke-width: 6.5;
+        stroke-linecap: round;
+      }
+      .map .minor {
+        fill: none;
+        stroke: #fafafb;
+        stroke-width: 4.5;
+        stroke-linecap: round;
+      }
+      .map .park path {
+        fill: #dde8de;
+        stroke: #d0e0d2;
+        stroke-width: 1;
+      }
+      .map .water {
+        fill: none;
+        stroke: #cbdbe8;
+        stroke-width: 16;
+        stroke-linecap: round;
+      }
+      .map .water.river {
+        stroke-width: 10;
+      }
+      .map .bank path {
+        fill: none;
+        stroke: #fff;
+        stroke-width: 5;
+        stroke-linecap: round;
+      }
+      .map .road-c path {
+        fill: none;
+        stroke: #d8dbe0;
+        stroke-width: 9.5;
+        stroke-linecap: round;
+      }
+      .map .road path {
+        fill: none;
+        stroke: #fff;
+        stroke-width: 7;
+        stroke-linecap: round;
+      }
+      .map .art-c path {
+        fill: none;
+        stroke: #d3d6dc;
+        stroke-width: 12.5;
+        stroke-linecap: round;
+      }
+      .map .art path {
+        fill: none;
+        stroke: #fff;
+        stroke-width: 9.5;
+        stroke-linecap: round;
+      }
+      .pin .bg {
+        fill: #000;
+        filter: drop-shadow(0 3px 8px rgba(14, 17, 22, 0.3));
+      }
+      .pin text {
+        fill: #fff;
+        font: 600 14px var(--sans);
+        dominant-baseline: central;
+        font-variant-numeric: tabular-nums;
+      }
+      .pin .gl {
+        fill: none;
+        stroke: #fff;
+        stroke-width: 1.3;
+        stroke-linejoin: round;
+        stroke-linecap: round;
+      }
+      .pin.sel .bg {
+        fill: #fff;
+        stroke: rgba(14, 17, 22, 0.14);
+        stroke-width: 1;
+      }
+      .pin.sel text {
+        fill: #000;
+      }
+      .pin.sel .gl {
+        stroke: #000;
+      }
+      .pin .pn {
+        transform-box: fill-box;
+        transform-origin: 50% 50%;
+      }
+      .you circle {
+        fill: #0e1116;
+        stroke: #fff;
+        stroke-width: 3;
+      }
+      .map-badge {
+        position: absolute;
+        z-index: 2;
+        top: 20px;
+        left: 20px;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 8px 14px;
+        border-radius: 999px;
+        font-size: 13.5px;
+        font-weight: 600;
+        color: var(--ink);
+        background: rgba(255, 255, 255, 0.72);
+        backdrop-filter: blur(14px) saturate(1.6);
+        -webkit-backdrop-filter: blur(14px) saturate(1.6);
+        box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.06);
+      }
+      .map-badge span {
+        font-weight: 500;
+        color: var(--muted);
+      }
+      .legend {
+        position: absolute;
+        z-index: 2;
+        left: 20px;
+        bottom: 20px;
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        max-width: 300px;
+        padding: 12px 14px;
+        border-radius: 14px;
+        font-size: 13px;
+        color: var(--ink-2);
+        background: rgba(255, 255, 255, 0.72);
+        backdrop-filter: blur(14px) saturate(1.6);
+        -webkit-backdrop-filter: blur(14px) saturate(1.6);
+        box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.06);
+      }
+      .legend div {
+        display: flex;
+        gap: 10px;
+        align-items: center;
+      }
+      .legend i {
+        flex: none;
+        width: 18px;
+        height: 18px;
+        border-radius: 50%;
+      }
+      .legend .lg-y {
+        width: 12px;
+        height: 12px;
+        margin: 0 3px;
+        background: #0e1116;
+        box-shadow:
+          0 0 0 2.5px #fff,
+          0 0 0 3.5px rgba(14, 17, 22, 0.15);
+      }
+      .bcard {
+        position: absolute;
+        z-index: 3;
+        top: 20px;
+        right: 20px;
+        width: 380px;
+        padding: 22px;
+        border-radius: 22px;
+        background: rgba(255, 255, 255, 0.8);
+        backdrop-filter: blur(22px) saturate(1.7);
+        -webkit-backdrop-filter: blur(22px) saturate(1.7);
+        box-shadow:
+          0 0 0 1px rgba(14, 17, 22, 0.06),
+          0 30px 60px -24px rgba(14, 17, 22, 0.3);
+      }
+      .bcard .kick {
+        font-size: 12px;
+        font-weight: 650;
+        letter-spacing: 0.07em;
+        text-transform: uppercase;
+        color: var(--led-ink);
+        margin: 0 0 6px;
+      }
+      .bcard h3 {
+        margin: 0 0 4px;
+        font-size: 21px;
+        line-height: 1.2;
+        letter-spacing: -0.02em;
+        font-weight: 650;
+      }
+      .bcard .by {
+        margin: 0 0 16px;
+        font-size: 14px;
+        color: var(--muted);
+      }
+      .slot {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 12px 14px;
+        border-radius: 12px;
+        background: rgba(14, 17, 22, 0.045);
+        margin-bottom: 14px;
+      }
+      .slot .t {
+        font-weight: 650;
+        font-size: 16px;
+      }
+      .slot .d {
+        font-size: 13px;
+        color: var(--muted);
+      }
+      .slot .h {
+        font-size: 13px;
+        font-weight: 600;
+        color: var(--ink-2);
+        background: #fff;
+        border: 1px solid var(--line);
+        padding: 3px 10px;
+        border-radius: 999px;
+      }
+      .lines {
+        margin: 0 0 14px;
+        font-size: 15px;
+      }
+      .lines div {
+        display: flex;
+        justify-content: space-between;
+        padding: 5px 0;
+        color: var(--ink-2);
+      }
+      .lines .tl {
+        border-top: 1px solid rgba(14, 17, 22, 0.1);
+        margin-top: 6px;
+        padding-top: 12px;
+        font-weight: 650;
+        color: var(--ink);
+        font-size: 17px;
+      }
+      .note {
+        display: flex;
+        gap: 10px;
+        align-items: flex-start;
+        font-size: 13.5px;
+        line-height: 1.5;
+        color: var(--ink-2);
+        margin: 0 0 16px;
+      }
+      .note svg {
+        flex: none;
+        width: 16px;
+        height: 16px;
+        margin-top: 2px;
+        color: var(--led-ink);
+      }
+      .bcard .btn {
+        width: 100%;
+        height: 48px;
+        border-radius: 12px;
+      }
+      .fine {
+        font-size: 12.5px;
+        color: var(--muted);
+        text-align: center;
+        margin: 10px 0 0;
+      }
+      #bk-msg:not(:empty) {
+        margin-top: 10px;
+        font-size: 13px;
+        color: var(--led-ink);
+        text-align: center;
+        font-weight: 600;
+      }
+
+      /* ---------- host: calculator */
+      .host {
+        position: relative;
+        background: var(--warm);
+        color: var(--warm-ink);
+        overflow: hidden;
+        isolation: isolate;
+      }
+      .host::before {
+        content: "";
+        position: absolute;
+        z-index: -1;
+        left: 50%;
+        top: -260px;
+        width: 1200px;
+        height: 620px;
+        transform: translateX(-50%);
+        background: radial-gradient(closest-side, rgba(255, 196, 140, 0.5), rgba(255, 196, 140, 0));
+        pointer-events: none;
+      }
+      .host .kicker {
+        color: var(--amber-ink);
+      }
+      .host .sub {
+        color: var(--warm-muted);
+      }
+      .calc {
+        position: relative;
+        z-index: 1;
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 0 clamp(28px, 4vw, 56px);
+        margin: clamp(40px, 5vw, 64px) 0 0;
+        background: #fffdf9;
+        border-radius: 28px;
+        padding: clamp(24px, 3vw, 44px);
+        box-shadow:
+          0 0 0 1px rgba(42, 32, 24, 0.08),
+          0 30px 60px -36px rgba(60, 30, 10, 0.35);
+      }
+      .calc h3 {
+        margin: 0 0 4px;
+        font-size: 15px;
+        font-weight: 600;
+        color: var(--warm-muted);
+      }
+      .inputs {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 22px 32px;
+        margin: 18px 0 0;
+      }
+      .field label {
+        display: flex;
+        justify-content: space-between;
+        align-items: baseline;
+        gap: 12px;
+        font-size: 15px;
+        font-weight: 500;
+        color: var(--warm-ink);
+      }
+      .field output {
+        font-weight: 650;
+        font-variant-numeric: tabular-nums;
+      }
+      .field input[type="range"] {
+        --p: 50%;
+        -webkit-appearance: none;
+        appearance: none;
+        width: 100%;
+        height: 28px;
+        margin: 8px 0 0;
+        background: transparent;
+        cursor: pointer;
+      }
+      .field input[type="range"]::-webkit-slider-runnable-track {
+        height: 4px;
+        border-radius: 4px;
+        background: linear-gradient(
+          90deg,
+          var(--amber-ink) var(--p),
+          rgba(42, 32, 24, 0.14) var(--p)
+        );
+      }
+      .field input[type="range"]::-moz-range-track {
+        height: 4px;
+        border-radius: 4px;
+        background: rgba(42, 32, 24, 0.14);
+      }
+      .field input[type="range"]::-moz-range-progress {
+        height: 4px;
+        border-radius: 4px;
+        background: var(--amber-ink);
+      }
+      .field input[type="range"]::-webkit-slider-thumb {
+        -webkit-appearance: none;
+        width: 22px;
+        height: 22px;
+        margin-top: -9px;
+        border-radius: 50%;
+        background: #fff;
+        border: 2px solid var(--amber-ink);
+        box-shadow: 0 2px 6px rgba(60, 30, 10, 0.25);
+      }
+      .field input[type="range"]::-moz-range-thumb {
+        width: 18px;
+        height: 18px;
+        border-radius: 50%;
+        background: #fff;
+        border: 2px solid var(--amber-ink);
+      }
+      .field input[type="range"]:focus-visible {
+        outline: 2px solid var(--amber-ink);
+        outline-offset: 4px;
+      }
+      .field .rate {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin-top: 8px;
+        height: 44px;
+        padding: 0 12px;
+        border-radius: 10px;
+        background: #fff;
+        box-shadow: inset 0 0 0 1px rgba(42, 32, 24, 0.2);
+        font-variant-numeric: tabular-nums;
+      }
+      .field .rate:focus-within {
+        box-shadow: inset 0 0 0 2px var(--amber-ink);
+      }
+      .field .rate input {
+        flex: 1;
+        min-width: 0;
+        border: 0;
+        background: transparent;
+        font: inherit;
+        font-size: 16px;
+        color: var(--warm-ink);
+        outline: none;
+        height: 100%;
+      }
+      .field .rate span {
+        color: var(--warm-muted);
+        font-size: 15px;
+      }
+      .field .hint {
+        display: block;
+        margin-top: 6px;
+        font-size: 13px;
+        color: var(--warm-muted);
+      }
+      .cout {
+        padding-left: clamp(28px, 4vw, 56px);
+        border-left: 1px solid rgba(42, 32, 24, 0.12);
+      }
+      .result {
+        display: grid;
+        gap: 22px;
+      }
+      .result .k {
+        font-size: 14px;
+        font-weight: 600;
+        color: var(--warm-muted);
+        margin: 0 0 6px;
+      }
+      .result .big {
+        margin: 0;
+        font-size: clamp(52px, 6vw, 76px);
+        font-weight: 600;
+        letter-spacing: -0.045em;
+        line-height: 0.95;
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+      }
+      .result .big small {
+        font-size: 0.3em;
+        font-weight: 500;
+        letter-spacing: 0;
+        color: var(--warm-muted);
+        margin-left: 8px;
+      }
+      .result .yr {
+        margin: 10px 0 0;
+        font-size: 16px;
+        color: var(--warm-muted);
+      }
+      .result .yr b {
+        color: var(--warm-ink);
+        font-weight: 600;
+      }
+      .result dl {
+        margin: 0;
+        display: grid;
+        grid-template-columns: 1fr auto;
+        row-gap: 8px;
+        column-gap: 16px;
+        font-size: 14.5px;
+        font-variant-numeric: tabular-nums;
+      }
+      .result dt {
+        color: var(--warm-muted);
+      }
+      .result dd {
+        margin: 0;
+        text-align: right;
+        color: var(--warm-ink);
+      }
+      .result .keep {
+        border-top: 1px solid rgba(42, 32, 24, 0.14);
+        padding-top: 10px;
+        font-weight: 650;
+        color: var(--warm-ink);
+      }
+      .result .warn {
+        grid-column: 1/-1;
+        margin: 0;
+        font-size: 14px;
+        font-weight: 600;
+        color: #9b2c1f;
+      }
+      .calc .fine {
+        text-align: left;
+        margin: 28px 0 0;
+        font-size: 13px;
+        line-height: 1.5;
+        color: var(--warm-muted);
+      }
+      .host .row {
+        display: flex;
+        gap: 12px;
+        margin-top: 24px;
+        flex-wrap: wrap;
+      }
+
+      /* ---------- trust */
+      .trust {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: clamp(16px, 2.5vw, 28px);
+        margin-top: clamp(40px, 6vw, 72px);
+      }
+      .trust div {
+        padding: 30px;
+        border-radius: 20px;
+        background: var(--paper-2);
+      }
+      .trust svg {
+        width: 28px;
+        height: 28px;
+        color: var(--led-ink);
+      }
+      .trust h3 {
+        margin: 20px 0 8px;
+        font-size: 19px;
+        font-weight: 600;
+        letter-spacing: -0.01em;
+      }
+      .trust p {
+        margin: 0;
+        color: var(--ink-2);
+        font-size: 15.5px;
+      }
+
+      /* ---------- faq */
+      .faq {
+        max-width: 820px;
+        margin: clamp(40px, 6vw, 64px) auto 0;
+      }
+      .faq details {
+        border-top: 1px solid var(--line);
+      }
+      .faq details:last-child {
+        border-bottom: 1px solid var(--line);
+      }
+      .faq summary {
+        list-style: none;
+        cursor: pointer;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 16px;
+        padding: 22px 0;
+        font-size: 18px;
+        font-weight: 600;
+        letter-spacing: -0.01em;
+      }
+      .faq summary::-webkit-details-marker {
+        display: none;
+      }
+      .faq summary::after {
+        content: "";
+        flex: none;
+        width: 12px;
+        height: 12px;
+        border-right: 1.75px solid currentColor;
+        border-bottom: 1.75px solid currentColor;
+        transform: rotate(45deg) translate(-3px, -3px);
+        transition: transform 0.25s var(--ease);
+      }
+      .faq details[open] summary::after {
+        transform: rotate(225deg) translate(-3px, -3px);
+      }
+      .faq details p {
+        margin: 0 0 22px;
+        color: var(--ink-2);
+        max-width: 64ch;
+      }
+
+      /* ---------- closing + footer */
+      .closing {
+        position: relative;
+        text-align: center;
+        padding: clamp(96px, 12vw, 160px) 24px;
+        background: var(--night);
+        color: #fff;
+        overflow: hidden;
+        isolation: isolate;
+      }
+      .closing::before {
+        content: "";
+        position: absolute;
+        inset: -20%;
+        z-index: -1;
+        filter: blur(30px);
+        background:
+          radial-gradient(260px 260px at 18% 30%, rgba(255, 180, 100, 0.2), transparent 70%),
+          radial-gradient(200px 200px at 80% 70%, rgba(61, 255, 175, 0.14), transparent 70%),
+          radial-gradient(340px 340px at 64% 16%, rgba(80, 110, 220, 0.22), transparent 70%),
+          radial-gradient(160px 160px at 34% 84%, rgba(140, 200, 255, 0.12), transparent 70%),
+          linear-gradient(180deg, #05070c, #0b1024);
+      }
+      .closing p {
+        margin: 16px auto 0;
+        color: rgba(255, 255, 255, 0.82);
+        max-width: 44ch;
+      }
+      .closing .row {
+        display: flex;
+        gap: 12px;
+        justify-content: center;
+        margin-top: 32px;
+        flex-wrap: wrap;
+      }
+      footer {
+        padding: 28px 24px 44px;
+        font-size: 13.5px;
+        color: rgba(255, 255, 255, 0.72);
+        background: #0b1024;
+        border-top: 1px solid rgba(255, 255, 255, 0.08);
+      }
+      footer .wrap {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 16px 32px;
+        justify-content: space-between;
+        align-items: center;
+        padding: 0;
+      }
+
+      /* ---------- reveal */
+      .js .rv {
+        opacity: 0;
+        transform: translateY(18px);
+        transition:
+          opacity 0.9s var(--ease),
+          transform 0.9s var(--ease);
+      }
+      .js .rv.in {
+        opacity: 1;
+        transform: none;
+      }
+
+      /* ---------- responsive */
+      @media (max-width: 1000px) {
+        .bcard {
+          width: 340px;
+        }
+        .calc {
+          display: flex;
+          flex-direction: column;
+          margin-top: clamp(40px, 5vw, 64px);
+        }
+        .cin,
+        .cout {
+          display: contents;
+        }
+        .result {
+          order: 2;
+          margin-top: 28px;
+          padding-top: 28px;
+          border-top: 1px solid rgba(42, 32, 24, 0.12);
+        }
+        .calc .fine {
+          order: 3;
+        }
+        .calc .row {
+          order: 4;
+        }
+      }
+      @media (max-width: 900px) {
+        .nav {
+          display: none;
+        }
+        .top {
+          grid-template-columns: 1fr auto;
+        }
+        .steps,
+        .trust,
+        .sides {
+          grid-template-columns: 1fr;
+        }
+        .map {
+          height: auto;
+          border-radius: 24px;
+          overflow: visible;
+          background: none;
+          box-shadow: none;
+        }
+        .map .canvas {
+          position: relative;
+          height: 440px;
+          border-radius: 24px;
+          overflow: hidden;
+          background: #edeef0;
+          box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.05);
+        }
+        .bcard {
+          position: relative;
+          top: auto;
+          right: auto;
+          width: auto;
+          margin: -56px 12px 0;
+        }
+        .legend {
+          bottom: 76px;
+        }
+      }
+      @media (min-width: 901px) {
+        .map .canvas {
+          position: absolute;
+          inset: 0;
+        }
+      }
+      @media (max-width: 600px) {
+        body {
+          font-size: 16px;
+        }
+        .hero-copy {
+          top: clamp(88px, 12vh, 116px);
+        }
+        .stats {
+          left: 16px;
+          right: 16px;
+          width: auto;
+          max-width: none;
+          transform: none;
+          bottom: 20px;
+          grid-template-columns: repeat(3, 1fr);
+        }
+        .stats li {
+          padding: 12px 8px;
+        }
+        .stats b {
+          font-size: 17px;
+        }
+        .stats span {
+          font-size: 12px;
+          line-height: 1.3;
+        }
+        .playpause {
+          left: 16px;
+          right: auto;
+          bottom: auto;
+          top: 76px;
+          width: 40px;
+          height: 40px;
+        }
+        .pin .pn {
+          transform: scale(1.3);
+        }
+        .frame {
+          min-height: 720px;
+        }
+        .frame .bleed picture {
+          --min-ar: 0.8;
+          --max-ar: 1.9;
+        }
+        .frame .fc {
+          justify-content: flex-end;
+          padding-bottom: 48px;
+        }
+        .f-plug .bleed picture {
+          --op: 28% 50%;
+        }
+        .f-plug .scrim {
+          background: linear-gradient(
+            180deg,
+            rgba(3, 5, 10, 0.86) 0%,
+            rgba(3, 5, 10, 0.72) 30%,
+            rgba(3, 5, 10, 0.3) 42%,
+            rgba(3, 5, 10, 0) 50%,
+            rgba(3, 5, 10, 0) 56%,
+            rgba(3, 5, 10, 0.88) 78%
+          );
+        }
+        .f-plug .fc {
+          justify-content: flex-start;
+          padding-top: 56px;
+        }
+        .f-plug .col {
+          display: flex;
+          flex-direction: column;
+          min-height: 620px;
+        }
+        .f-plug .sum3 {
+          margin-top: auto;
+        }
+        .sum3 {
+          flex-direction: column;
+          align-items: stretch;
+          gap: 8px;
+          width: 100%;
+        }
+        .sum3 li.v {
+          min-width: 0;
+          display: flex;
+          justify-content: space-between;
+          align-items: baseline;
+          padding: 14px 18px;
+        }
+        .sum3 li.op {
+          display: none;
+        }
+        .sum3 b {
+          font-size: 24px;
+        }
+        .sum3 span {
+          margin: 0;
+        }
+        .map .canvas {
+          height: 420px;
+        }
+        .map-badge {
+          top: 12px;
+          left: 12px;
+          padding: 6px 11px;
+          font-size: 12px;
+        }
+        .legend {
+          display: none;
+        }
+        .bcard {
+          margin: -52px 8px 0;
+          padding: 20px;
+        }
+        .inputs {
+          grid-template-columns: 1fr;
+          gap: 18px;
+        }
+        .calc {
+          margin: 32px 0 0;
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        html {
+          scroll-behavior: auto;
+        }
+        .hero .bleed picture,
+        .drift,
+        .hero .grain {
+          animation: none;
+        }
+        .playpause {
+          display: none;
+        }
+        .js .rv {
+          opacity: 1;
+          transform: none;
+          transition: none;
+        }
+      }
+
+      /* ---------- 06 additions */
+      .cta {
+        display: flex;
+        gap: 10px;
+        justify-content: center;
+        flex-wrap: wrap;
+        margin-top: 30px;
+      }
+      .cta .btn {
+        height: 48px;
+        padding: 0 22px;
+        border-radius: 12px;
+      }
+      .steps.four {
+        grid-template-columns: repeat(4, 1fr);
+      }
+      .hhead {
+        display: grid;
+        grid-template-columns: 1.1fr 1fr;
+        gap: 24px clamp(32px, 5vw, 80px);
+        align-items: end;
+      }
+      .hhead .sub {
+        margin: 0;
+        max-width: 44ch;
+      }
+      .hfacts {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin: 22px 0 0;
+        padding: 0;
+        list-style: none;
+      }
+      .hfacts li {
+        padding: 7px 14px;
+        border-radius: 999px;
+        font-size: 14px;
+        font-weight: 500;
+        color: var(--warm-ink);
+        background: rgba(255, 255, 255, 0.55);
+        box-shadow: inset 0 0 0 1px rgba(42, 32, 24, 0.12);
+      }
+      .result .each {
+        margin: 0 0 -12px;
+        font-size: 13px;
+        font-weight: 600;
+        color: var(--warm-muted);
+      }
+      .drivers {
+        position: relative;
+        background: var(--navy);
+        color: #f4f1ea;
+        overflow: hidden;
+        isolation: isolate;
+      }
+      .drivers::before {
+        content: "";
+        position: absolute;
+        z-index: -1;
+        inset: 0;
+        pointer-events: none;
+        background:
+          radial-gradient(560px 440px at 90% 0%, rgba(61, 255, 175, 0.09), transparent 70%),
+          radial-gradient(700px 520px at 6% 22%, rgba(80, 110, 220, 0.16), transparent 70%);
+      }
+      .drivers .kicker {
+        color: rgba(244, 241, 234, 0.72);
+      }
+      .drivers .sub {
+        color: rgba(244, 241, 234, 0.82);
+      }
+      .steps.dk li {
+        border-top-color: rgba(244, 241, 234, 0.16);
+      }
+      .steps.dk li::before {
+        color: rgba(244, 241, 234, 0.62);
+      }
+      .steps.dk p {
+        color: rgba(244, 241, 234, 0.78);
+      }
+      .drivers .map {
+        box-shadow:
+          0 0 0 1px rgba(255, 255, 255, 0.08),
+          0 40px 80px -40px rgba(0, 0, 0, 0.7);
+      }
+      .drivers .bcard {
+        color: var(--ink);
+        background: rgba(255, 255, 255, 0.96);
+      }
+      .bcard :focus-visible {
+        outline-color: var(--led-ink);
+      }
+      @media (max-width: 1100px) {
+        .steps.four {
+          grid-template-columns: 1fr 1fr;
+        }
+      }
+      @media (max-width: 900px) {
+        .hhead {
+          grid-template-columns: 1fr;
+        }
+        .drivers .map {
+          box-shadow: none;
+        }
+        .drivers .map .canvas {
+          box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.08);
+        }
+      }
+      @media (max-width: 600px) {
+        .steps.four {
+          grid-template-columns: 1fr;
+        }
+        .cta {
+          gap: 8px;
+        }
+        .cta .btn {
+          flex: 1 1 auto;
+          padding: 0 14px;
+        }
+      }
+
+      /* Young Serif for headlines (one weight); Inter for everything else */
+      h1,
+      h2 {
+        font-family: "Young Serif", Georgia, serif;
+        font-weight: 400 !important;
+        letter-spacing: -0.012em !important;
+      }
+      .hero h1 {
+        line-height: 1.04;
+      }
+    </style>
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to content</a>
+
+    <header class="top" id="top">
+      <a class="mark" href="#" aria-label="NightDock home"
+        ><img class="on-dark" src="assets/logo.svg" alt="" width="122" height="26" /><img
+          class="on-light"
+          src="assets/logo-on-light.svg"
+          alt=""
+          width="122"
+          height="26"
+      /></a>
+      <nav class="nav" aria-label="Main">
+        <a href="#hosts">Hosts</a>
+        <a href="#how">How it works</a>
+        <a href="#drivers">Drivers</a>
+        <a href="#faq">Questions</a>
+      </nav>
+    </header>
+
+    <main id="main">
+      <section class="hero" id="hero" aria-label="Earn from your charger">
+        <div class="bleed" aria-hidden="true">
+          <div class="bleed-bg hb"></div>
+          <picture>
+            <source
+              media="(max-aspect-ratio: 4/5)"
+              type="image/avif"
+              srcset="assets/hero-tall-1080.avif"
+            />
+            <source
+              media="(max-aspect-ratio: 4/5)"
+              type="image/webp"
+              srcset="assets/hero-tall-1080.webp"
+            />
+            <source
+              type="image/avif"
+              srcset="assets/hero-wide-960.avif 960w, assets/hero-wide-1920.avif 1672w"
+              sizes="100vw"
+            />
+            <img
+              src="assets/hero-wide-1920.webp"
+              srcset="assets/hero-wide-960.webp 960w, assets/hero-wide-1920.webp 1672w"
+              sizes="100vw"
+              alt=""
+              width="1672"
+              height="941"
+              fetchpriority="high"
+              decoding="async"
+            />
+          </picture>
+        </div>
+        <div class="drift" aria-hidden="true"></div>
+        <div class="scrim" aria-hidden="true"></div>
+        <div class="grain" aria-hidden="true"></div>
+
+        <div class="hero-copy">
+          <p class="eyebrow">
+            <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
+              <circle cx="10" cy="10" r="7.25" stroke="currentColor" stroke-width="1.5" />
+              <circle cx="10" cy="10" r="2.5" fill="#3dffaf" /></svg
+            >Home chargers, shared by the hour
+          </p>
+          <h1>Earn from your charger when you’re not using it.</h1>
+          <p class="lede">
+            Share your myenergi Zappi on the nights and hours you choose. Away from home yourself?
+            Book someone else's.
+          </p>
+          <div class="cta">
+            <a class="btn btn-light" href="#calc">See what you'd earn</a>
+            <a class="btn btn-glass" href="#drivers">Find a charger</a>
+          </div>
+        </div>
+
+        <ul class="stats glass">
+          <li><b>Your price</b><span>Set by the hour</span></li>
+          <li><b>Your hours</b><span>Shared only when you choose</span></li>
+          <li><b>Locked</b><span>Outside every booked slot</span></li>
+        </ul>
+
+        <button class="playpause" id="pp" type="button" aria-label="Pause background motion">
+          <svg class="i-pause" viewBox="0 0 16 16" aria-hidden="true">
+            <rect x="3" y="2" width="3.5" height="12" rx="1" fill="currentColor" />
+            <rect x="9.5" y="2" width="3.5" height="12" rx="1" fill="currentColor" />
+          </svg>
+          <svg class="i-play" viewBox="0 0 16 16" aria-hidden="true">
+            <path
+              d="M4 2.5v11a.8.8 0 0 0 1.2.7l9-5.5a.8.8 0 0 0 0-1.4l-9-5.5A.8.8 0 0 0 4 2.5Z"
+              fill="currentColor"
+            />
+          </svg>
+        </button>
+      </section>
+
+      <section class="sec host" id="hosts" aria-labelledby="host-h">
+        <div class="wrap">
+          <div class="hhead rv">
+            <div>
+              <p class="kicker">For hosts</p>
+              <h2 id="host-h">Your charger sits idle most of the day and night.</h2>
+            </div>
+            <div>
+              <p class="sub">
+                Share it on the nights and hours you choose, at your own price per hour. You're paid
+                for every booking, and the rest of the time it stays locked.
+              </p>
+              <ul class="hfacts">
+                <li>Your nights and hours</li>
+                <li>Your price per hour</li>
+                <li>Approve each booking, if you like</li>
+              </ul>
+            </div>
+          </div>
+          <form class="calc rv" id="calc" aria-labelledby="calc-h" onsubmit="return false;">
+            <div class="cin">
+              <h3 id="calc-h">What you could earn</h3>
+              <div class="inputs">
+                <div class="field">
+                  <label for="nights"
+                    >Nights a week <output for="nights" id="o-nights">3</output></label
+                  >
+                  <input type="range" id="nights" min="1" max="7" step="1" value="3" />
+                </div>
+                <div class="field">
+                  <label for="hours"
+                    >Hours a night <output for="hours" id="o-hours">8 h</output></label
+                  >
+                  <input type="range" id="hours" min="4" max="10" step="1" value="8" />
+                </div>
+                <div class="field">
+                  <label for="price"
+                    >Your price an hour <output for="price" id="o-price">€2.50</output></label
+                  >
+                  <input type="range" id="price" min="1.5" max="4" step="0.1" value="2.5" />
+                </div>
+                <div class="field">
+                  <label for="elec">Your night electricity rate</label>
+                  <div class="rate">
+                    <span aria-hidden="true">€</span
+                    ><input
+                      type="number"
+                      id="elec"
+                      inputmode="decimal"
+                      min="0"
+                      max="1"
+                      step="0.01"
+                      value="0.18"
+                      aria-describedby="elec-hint"
+                    /><span aria-hidden="true">/ kWh</span>
+                  </div>
+                  <span class="hint" id="elec-hint"
+                    >From your bill. The car&#39;s energy comes from your supply.</span
+                  >
+                </div>
+              </div>
+              <p class="fine">
+                An estimate, not a promise: it depends on how often you&#39;re booked. Electricity
+                assumes the car takes up to 35 kWh a night; many take less. The card fee comes out
+                of your share, and there&#39;s no platform fee for now.
+              </p>
+            </div>
+            <div class="cout">
+              <div class="result">
+                <div aria-live="polite" aria-atomic="true">
+                  <p class="k">You keep, a month</p>
+                  <p class="big"><span id="r-month">€171</span><small>/ month</small></p>
+                  <p class="yr">About <b id="r-year">€2,051</b> / year</p>
+                </div>
+                <p class="each" id="each-h">Each booked night</p>
+                <dl class="num" aria-labelledby="each-h">
+                  <dt id="r-line">Booking, 8 h × €2.50</dt>
+                  <dd id="r-gross">€20.00</dd>
+                  <dt>Card fee (1.5% + €0.25)</dt>
+                  <dd id="r-fee">−€0.55</dd>
+                  <dt id="r-kwh">Electricity, about 35 kWh × €0.18</dt>
+                  <dd id="r-elec">−€6.30</dd>
+                  <dt class="keep">You keep, each night</dt>
+                  <dd class="keep" id="r-net">€13.15</dd>
+                </dl>
+                <p class="warn" id="r-warn" hidden>
+                  At this price the electricity costs more than you'd earn.
+                </p>
+              </div>
+              <div class="row"><a class="btn btn-warm" href="#host-steps">List your Zappi</a></div>
+            </div>
+          </form>
+        </div>
+      </section>
+
+      <section class="sec lt" id="host-steps" aria-labelledby="hs-h">
+        <div class="wrap">
+          <div class="center rv">
+            <p class="kicker">How hosting works</p>
+            <h2 id="hs-h">Set it up once. Get paid for every booking.</h2>
+          </div>
+          <ol class="steps four">
+            <li class="rv">
+              <h3>Connect your Zappi</h3>
+              <p>
+                Enter three settings we give you in the myenergi app. It works with the Zappi v2.1
+                and the Zappi GLO.
+              </p>
+            </li>
+            <li class="rv">
+              <h3>Set price and hours</h3>
+              <p>
+                Choose the nights and hours you share, and your price per hour. Turn on
+                &ldquo;Approve each booking&rdquo; to say yes to each one first.
+              </p>
+            </li>
+            <li class="rv">
+              <h3>Get booked</h3>
+              <p>
+                Drivers book a slot up to 6 days ahead. The charger unlocks for their slot only,
+                then locks again.
+              </p>
+            </li>
+            <li class="rv">
+              <h3>Get paid</h3>
+              <p>
+                Each booking is charged after the session. You keep your price, less the card fee of
+                1.5% + €0.25.
+              </p>
+            </li>
+          </ol>
+        </div>
+      </section>
+
+      <section class="sec drivers" id="drivers" aria-labelledby="drv-h">
+        <div class="wrap">
+          <div class="center rv">
+            <p class="kicker">For drivers</p>
+            <h2 id="drv-h">Away from home? Charge at someone else’s.</h2>
+            <p class="sub">
+              Visiting family, travelling for work, or living without a driveway: book a home
+              charger near where you're staying, by the hour.
+            </p>
+          </div>
+          <ol class="steps dk">
+            <li class="rv">
+              <h3>Book a slot</h3>
+              <p>
+                Pick a charger and the hours you need, up to 6 days ahead. The price is held on your
+                card, not charged.
+              </p>
+            </li>
+            <li class="rv">
+              <h3>Unlock with your phone</h3>
+              <p>The charger unlocks for your slot only. No key, no PIN, no knock on the door.</p>
+            </li>
+            <li class="rv">
+              <h3>Pay for the hours, after</h3>
+              <p>
+                Your card is charged for the hours you booked once the session ends. If the charger
+                doesn't charge, the hold is released.
+              </p>
+            </li>
+          </ol>
+          <div class="map rv">
+            <div class="canvas">
+              <svg
+                viewBox="260 270 1000 540"
+                preserveAspectRatio="xMidYMid slice"
+                role="img"
+                aria-label="Illustrative map with five chargers shown as price pills at approximate locations, priced from €2.10 to €2.70 an hour."
+                focusable="false"
+              >
+                <g aria-hidden="true">
+                  <defs>
+                    <path
+                      id="nd-minors"
+                      d="M544,-475Q626,-472 706,-444M544,-475Q487,-468 430,-487M542,-412Q598,-386 654,-390M542,-412Q481,-394 420,-387M537,-251Q614,-230 690,-228M537,-251Q492,-265 447,-276M534,-160Q597,-163 658,-190M534,-160Q497,-151 458,-147M532,-69Q490,-38 450,-51M530,-5Q604,32 677,42M530,-5Q475,5 422,-23M527,61Q441,92 354,101M524,141Q582,121 642,125M524,141Q475,132 428,141M521,192Q602,204 684,184M517,250Q561,252 603,276M517,250Q482,246 445,243M512,327Q455,309 395,309M508,387Q562,405 616,382M508,387Q443,373 375,378M504,445Q582,425 658,424M504,445Q457,465 412,445M501,510Q583,511 666,469M497,574Q565,550 633,550M497,574Q411,564 326,578M493,659Q543,692 593,689M493,659Q434,644 378,648M488,738Q556,755 624,753M488,738Q411,758 335,756M483,802Q520,834 553,825M483,802Q413,829 341,841M480,854Q541,890 603,905M480,854Q431,866 382,879M474,933Q521,957 567,966M474,933Q421,925 367,899M469,1010Q506,1021 540,1028M469,1010Q408,1010 349,1027M460,1134Q389,1100 319,1088M456,1215Q505,1215 554,1204M456,1215Q399,1226 340,1228M454,1284Q537,1294 621,1291M454,1284Q407,1296 359,1282M452,1351Q508,1338 566,1327M452,1351Q374,1335 296,1303M450,1432Q490,1405 530,1417M450,1432Q373,1392 297,1385M448,1524Q532,1505 616,1489M446,1603Q495,1625 544,1607M446,1603Q396,1610 345,1576M445,1667Q511,1676 577,1652M445,1667Q395,1679 345,1659M444,1737Q483,1763 522,1756M444,1737Q377,1703 311,1711M442,1820Q393,1821 345,1850M441,1880Q483,1857 527,1861M441,1880Q362,1914 285,1910M858,-485Q816,-456 774,-466M859,-437Q920,-428 980,-442M860,-382Q942,-386 1025,-351M860,-382Q789,-394 719,-405M860,-315Q913,-308 967,-317M860,-315Q780,-312 700,-290M862,-211Q903,-228 944,-232M862,-211Q793,-184 723,-198M863,-125Q947,-135 1032,-106M863,-125Q781,-127 698,-108M864,-47Q906,-38 948,-42M864,-47Q787,-67 710,-64M865,8Q906,-4 947,-21M865,8Q817,3 770,9M865,73Q828,86 790,65M865,138Q943,155 1022,170M865,138Q781,124 697,134M866,175Q946,199 1026,210M866,175Q817,184 767,167M872,240Q835,262 794,260M880,300Q934,262 987,262M890,368Q820,356 744,367M907,446Q993,414 1068,421M907,446Q844,475 773,465M934,523Q1002,497 1055,439M934,523Q865,538 786,562M957,574Q1008,503 1077,465M1001,644Q1051,632 1113,592M1001,644Q934,679 884,684M1034,704Q1112,665 1179,655M1034,704Q981,708 925,744M1060,758Q1135,684 1195,650M1060,758Q1001,794 938,858M1085,819Q1018,838 947,829M1105,879Q1141,885 1187,873M1105,879Q1050,871 984,876M1124,959Q1201,899 1274,870M1124,959Q1085,970 1041,955M1141,1045Q1196,1067 1255,1048M1141,1045Q1099,1051 1054,1084M1152,1112Q1070,1132 989,1190M1163,1183Q1241,1164 1320,1133M1163,1183Q1105,1203 1045,1243M1171,1236Q1218,1240 1267,1226M1171,1236Q1096,1251 1023,1269M1186,1358Q1256,1329 1324,1319M1186,1358Q1137,1367 1089,1366M1193,1434Q1262,1435 1330,1394M1193,1434Q1142,1448 1094,1440M1199,1520Q1259,1531 1319,1507M1199,1520Q1114,1548 1027,1569M1205,1621Q1243,1613 1281,1593M1205,1621Q1168,1609 1130,1614M1210,1705Q1247,1737 1283,1726M1210,1705Q1162,1697 1115,1732M1214,1793Q1149,1800 1085,1786M1218,1867Q1255,1846 1292,1850M255,-471Q305,-494 356,-475M255,-471Q217,-476 179,-447M254,-424Q201,-445 148,-444M253,-338Q299,-342 346,-347M253,-338Q203,-337 154,-346M251,-239Q321,-277 391,-274M250,-171Q294,-157 337,-150M250,-171Q209,-179 168,-173M248,-76Q319,-65 390,-44M248,-76Q165,-95 82,-72M247,9Q300,29 352,34M247,9Q195,-5 143,-15M245,110Q286,122 327,99M245,110Q158,144 72,140M242,206Q188,223 134,239M237,310Q307,329 376,354M234,362Q313,365 390,333M230,416Q182,435 133,422M225,475Q276,477 326,475M218,558Q265,580 311,575M218,558Q162,579 104,584M213,627Q268,636 323,607M209,686Q252,686 296,693M209,686Q136,705 61,681M206,749Q250,741 296,775M206,749Q129,751 54,747M202,817Q249,839 296,832M198,885Q114,906 31,908M195,939Q261,957 326,971M195,939Q148,937 101,952M192,1022Q278,1017 363,973M190,1110Q236,1102 283,1138M190,1110Q108,1089 27,1107M188,1181Q229,1200 270,1210M187,1252Q224,1233 261,1241M187,1252Q111,1252 36,1226M185,1324Q260,1313 335,1312M184,1409Q238,1420 292,1432M184,1409Q128,1408 72,1399M182,1485Q246,1445 310,1449M181,1561Q236,1559 290,1590M179,1652Q243,1652 307,1667M179,1652Q141,1662 102,1632M178,1730Q99,1723 20,1682M177,1789Q113,1787 48,1750M176,1845Q235,1817 294,1811M175,1891Q253,1903 331,1934M175,1891Q117,1860 59,1869M-471,624Q-497,572 -494,520M-471,624Q-472,663 -489,702M-405,621Q-400,561 -401,500M-405,621Q-368,674 -366,728M-319,617Q-303,579 -303,540M-319,617Q-294,671 -290,724M-238,614Q-219,541 -201,469M-148,610Q-126,522 -109,435M-49,606Q-42,561 -74,519M-49,606Q-39,666 -70,726M4,603Q-13,649 -22,694M71,599Q79,654 58,707M169,591Q170,512 141,432M169,591Q162,670 160,752M222,584Q191,513 174,445M222,584Q224,620 254,660M288,577Q265,497 280,420M288,577Q284,659 306,743M357,572Q360,536 332,503M357,572Q364,654 359,734M425,566Q425,518 444,472M544,332Q527,281 546,230M544,332Q543,372 530,412M610,337Q616,274 642,208M610,337Q582,409 569,478M688,348Q696,299 691,249M688,348Q695,416 707,482M769,364Q804,314 818,257M769,364Q755,399 775,441M848,385Q871,342 857,293M848,385Q808,460 798,529M535,473Q556,421 566,367M535,473Q547,524 556,575M614,479Q643,405 664,332M614,479Q625,518 603,558M679,489Q673,420 684,354M679,489Q675,579 708,671M737,500Q782,447 788,399M795,510Q841,433 869,355M850,519Q848,571 828,624M904,262Q928,222 921,183M986,263Q972,186 971,112M986,263Q960,336 920,412M1061,275Q1071,205 1068,129M1175,296Q1205,243 1230,185M1227,304Q1251,269 1240,233M1227,304Q1225,346 1240,394M1268,310Q1280,241 1315,174M1268,310Q1249,387 1208,459M1337,317Q1307,386 1319,458M1436,321Q1436,262 1479,203M1436,321Q1434,401 1426,480M1503,323Q1526,284 1510,244M1503,323Q1505,405 1536,487M1596,325Q1626,389 1627,453M1672,326Q1688,286 1688,246M1672,326Q1646,379 1636,430M1748,328Q1725,279 1720,231M1748,328Q1716,380 1725,432M1834,329Q1822,250 1801,171M1834,329Q1804,387 1802,444M1879,330Q1851,259 1839,188M1879,330Q1889,399 1874,469M653,515Q733,488 815,478M669,606Q714,590 761,576M682,663Q765,670 851,673M682,663Q595,692 515,701M704,747Q742,746 783,720M723,809Q781,777 840,753M723,809Q661,801 612,822M752,869Q807,829 857,771M752,869Q705,930 657,961M774,868Q694,816 643,786M774,868Q814,915 827,968M845,826Q825,737 817,664M977,791Q987,827 997,863M1049,774Q1070,815 1100,862M-481,789Q-472,720 -470,649M-481,789Q-487,874 -453,959M-423,785Q-407,823 -425,863M-356,781Q-347,710 -337,639M-356,781Q-336,867 -333,950M-274,776Q-263,737 -296,696M-274,776Q-273,839 -231,900M-203,771Q-183,695 -189,618M-203,771Q-210,829 -227,885M-126,767Q-105,684 -115,604M-126,767Q-143,839 -164,910M-42,761Q-42,834 -2,907M46,755Q45,681 73,606M46,755Q49,812 36,872M124,749Q140,687 136,628M180,744Q175,676 197,608M180,744Q160,825 162,901M317,714Q277,662 239,596M317,714Q332,783 381,838M367,690Q348,613 319,523M367,690Q366,749 380,805M447,665Q463,584 469,507M1017,468Q1032,433 1022,390M1087,479Q1073,412 1082,346M1087,479Q1088,532 1106,581M1150,479Q1146,401 1152,324M1150,479Q1152,561 1191,641M1195,475Q1198,550 1172,625M1282,471Q1276,509 1275,547M1335,469Q1365,385 1368,300M1335,469Q1318,552 1337,634M1396,468Q1363,417 1362,367M1396,468Q1405,509 1425,552M1467,467Q1449,401 1461,334M1467,467Q1485,525 1504,583M1548,465Q1540,407 1509,348M1548,465Q1552,514 1563,563M1638,464Q1616,404 1637,343M1638,464Q1633,548 1645,633M1739,462Q1723,509 1716,556M1795,462Q1790,375 1809,288M1867,461Q1849,406 1843,351M483,1009Q455,1049 421,1094M536,1047Q545,987 589,919M536,1047Q527,1092 509,1127M608,1078Q633,1023 673,971M608,1078Q630,1144 611,1208M680,1096Q674,1023 698,956M680,1096Q676,1145 645,1192M746,1108Q731,1175 747,1236M834,1120Q853,1190 868,1257M894,1121Q865,1049 859,978M1019,1086Q1066,1163 1100,1229M1091,1064Q1117,1100 1128,1138M1157,1063Q1210,995 1221,931M1157,1063Q1143,1101 1117,1142M1218,1085Q1221,992 1224,910M1218,1085Q1224,1159 1196,1233M1319,1102Q1325,1063 1340,1020M1319,1102Q1313,1185 1265,1271M1387,1109Q1372,1066 1395,1025M1387,1109Q1398,1174 1390,1237M1444,1114Q1449,1075 1469,1036M1444,1114Q1421,1162 1438,1211M1523,1120Q1511,1046 1507,973M1523,1120Q1512,1201 1528,1283M1609,1127Q1629,1070 1643,1014M1609,1127Q1605,1163 1617,1202M1691,1134Q1692,1183 1710,1234M1765,1139Q1780,1096 1784,1054M1765,1139Q1747,1176 1758,1214M1836,1145Q1837,1106 1830,1068M1881,1149Q1886,1093 1918,1035M1140,118Q1097,129 1053,121M1140,118Q1203,109 1266,83M1142,46Q1106,45 1069,60M1142,46Q1188,67 1236,72M1143,-24Q1088,-42 1034,-36M1144,-116Q1090,-113 1037,-150M1144,-116Q1202,-108 1261,-133M1146,-213Q1091,-197 1037,-181M1146,-213Q1222,-176 1299,-162M1147,-315Q1069,-281 991,-265M1147,-315Q1209,-318 1271,-282M1148,-381Q1080,-403 1011,-420M1148,-381Q1211,-379 1274,-344M1149,-435Q1096,-438 1043,-430M1149,-435Q1185,-458 1222,-444M1150,-483Q1064,-515 978,-523M1150,-483Q1224,-486 1298,-450M100,221Q31,206 -38,229M100,221Q171,220 242,205M98,180Q38,173 -23,170M98,180Q148,161 199,156M97,117Q62,108 25,102M97,117Q180,107 264,83M92,-46Q27,-63 -36,-79M92,-46Q174,-34 255,-10M90,-117Q49,-119 7,-137M90,-117Q133,-132 175,-132M88,-199Q43,-211 -2,-182M88,-199Q165,-216 242,-237M86,-268Q165,-242 243,-230M84,-343Q172,-332 259,-324M82,-422Q23,-435 -37,-432M82,-422Q144,-452 207,-438M80,-485Q0,-509 -80,-501M80,-485Q137,-499 195,-512M776,905Q821,873 870,871M776,905Q730,959 670,990M821,982Q857,952 891,931M846,1038Q785,1057 718,1055M867,1100Q899,1083 937,1064M867,1100Q824,1088 783,1111M881,1147Q840,1151 787,1163M894,1213Q963,1210 1036,1244M894,1213Q809,1229 728,1204M900,1300Q853,1319 805,1330M901,1354Q937,1354 972,1334M901,1354Q826,1349 751,1305M902,1422Q951,1450 999,1434M902,1422Q829,1431 756,1404M902,1521Q977,1518 1052,1490M902,1521Q850,1524 797,1525M902,1601Q977,1573 1051,1566M902,1601Q827,1593 752,1610M902,1680Q973,1716 1046,1710M902,1680Q846,1701 791,1685M901,1754Q962,1764 1022,1741M901,1754Q843,1765 785,1791M901,1812Q973,1787 1045,1800M900,1869Q965,1872 1030,1874M900,1869Q841,1843 782,1830M421,1257Q425,1313 470,1372M421,1257Q406,1213 370,1163M268,1285Q325,1367 355,1447M219,1292Q237,1345 216,1395M56,1302Q70,1242 82,1183M-7,1304Q2,1365 40,1426M-7,1304Q-7,1231 35,1158M-69,1307Q-108,1385 -108,1464M-69,1307Q-59,1222 -55,1139M-139,1309Q-115,1368 -131,1429M-139,1309Q-152,1254 -169,1198M-211,1311Q-210,1347 -200,1384M-211,1311Q-227,1229 -235,1146M-278,1313Q-252,1269 -268,1225M-343,1315Q-368,1381 -367,1446M-343,1315Q-368,1231 -401,1146M-398,1317Q-409,1253 -406,1191M-467,1319Q-477,1380 -474,1441M-469,299Q-495,240 -511,180M-469,299Q-481,366 -481,434M-395,294Q-413,222 -417,150M-395,294Q-417,371 -399,448M-335,291Q-353,360 -354,428M-255,285Q-223,201 -209,118M-255,285Q-225,353 -239,423M-170,280Q-186,204 -209,128M-170,280Q-161,365 -119,449M-81,274Q-66,217 -77,163M-81,274Q-71,310 -82,347M-14,269Q-19,225 -3,184M-14,269Q9,348 27,428M144,255Q122,206 141,155M144,255Q137,317 159,380M263,240Q253,193 230,142M263,240Q280,286 275,327M328,228Q297,183 292,139M388,216Q360,148 347,85M388,216Q405,283 381,344M453,206Q480,271 505,337M617,199Q636,124 642,49M617,199Q621,276 627,353M692,199Q691,157 670,115M692,199Q718,258 708,316M776,201Q760,148 772,94M855,200Q855,116 851,33M855,200Q860,239 866,278M998,187Q1020,122 1014,53M1051,180Q1040,133 1055,91M1051,180Q1076,226 1095,268M1119,170Q1137,115 1126,65M1119,170Q1147,233 1145,292M1190,159Q1182,110 1183,57M1252,151Q1241,202 1257,250M1347,144Q1345,189 1380,235M1404,142Q1378,63 1373,-15M1404,142Q1421,203 1422,265M1487,139Q1516,91 1503,44M1487,139Q1462,225 1434,311M1571,136Q1583,216 1630,296M1675,133Q1651,52 1638,-27M1757,130Q1731,80 1731,31M1757,130Q1725,216 1731,302M1820,128Q1802,52 1788,-26M1820,128Q1815,174 1825,219M1869,127Q1831,64 1835,2M-483,248Q-490,207 -482,166M-435,245Q-418,185 -410,126M-355,240Q-347,201 -382,162M-174,228Q-191,189 -190,150M-174,228Q-173,264 -171,301M-113,224Q-112,302 -91,380M-29,218Q-34,164 -41,114M34,213Q35,161 14,107M34,213Q44,293 34,376M124,205Q99,168 109,129M124,205Q136,263 127,320M182,199Q139,115 108,33M182,199Q207,281 219,359M247,190Q240,145 245,97M247,190Q271,247 293,300M331,176Q304,140 295,109M408,160Q394,117 399,67M408,160Q414,209 411,263M465,153Q480,73 498,-5M525,149Q505,201 523,254M602,147Q582,101 605,54M602,147Q570,219 573,291M686,147Q704,99 717,52M686,147Q709,189 692,231M750,149Q727,82 723,16M750,149Q764,205 769,261M801,149Q776,91 772,32M801,149Q761,232 749,314M861,148Q845,81 855,12M937,142Q903,83 903,28M1013,133Q1014,47 1018,-37M1013,133Q1018,170 1018,209M1088,122Q1091,68 1074,17M1088,122Q1099,179 1115,240M1167,111Q1169,56 1134,0M1167,111Q1204,171 1211,231M1206,104Q1209,43 1205,-12M1206,104Q1208,146 1197,189M1288,96Q1256,29 1267,-36M1288,96Q1280,171 1268,248M1374,91Q1391,6 1371,-78M1450,88Q1416,15 1404,-58M1518,86Q1533,140 1546,193M1696,80Q1700,33 1706,-14M1696,80Q1677,164 1653,249M1757,78Q1747,5 1708,-70M1757,78Q1782,135 1793,190M1811,77Q1817,-11 1835,-99M1811,77Q1810,120 1789,164M1877,75Q1886,15 1878,-44M1877,75Q1891,145 1871,217M706,-444L774,-466M690,-228L658,-190M690,-228L700,-290M450,-51L422,-23M677,42L642,49M677,42L717,52M677,42L723,16M422,-23L390,-44M354,101L352,34M354,101L292,139M642,125L697,134M642,125L670,115M684,184L697,134M684,184L642,208M684,184L691,249M684,184L670,115M684,184L692,231M603,276L627,353M445,243L523,254M395,309L376,354M395,309L381,344M616,382L658,424M616,382L684,354M616,382L627,353M375,378L412,445M375,378L390,333M375,378L381,344M658,424L666,469M658,424L707,482M412,445L444,472M633,550L556,575M326,578L323,607M326,578L319,523M624,753L643,786M335,756L380,805M553,825L612,822M341,841L296,775M341,841L296,832M382,879L381,838M567,966L540,1028M367,899L381,838M349,1027L319,1088M349,1027L326,971M349,1027L363,973M319,1088L283,1138M554,1204L611,1208M340,1228L270,1210M340,1228L261,1241M621,1291L566,1327M359,1282L335,1312M296,1303L261,1241M296,1303L335,1312M530,1417L470,1372M297,1385L292,1432M297,1385L310,1449M345,1659L307,1667M285,1910L331,1934M980,-442L1043,-430M980,-442L978,-523M1025,-351L1011,-420M967,-317L991,-265M1032,-106L1034,-36M1032,-106L1037,-181M1032,-106L1018,-37M948,-42L1018,-37M710,-64L723,16M947,-21L903,28M770,9L717,52M790,65L772,94M790,65L717,52M790,65L772,32M1022,170L971,112M1022,170L1053,121M697,134L767,167M697,134L670,115M1026,210L987,262M794,260L866,278M794,260L749,314M744,367L775,441M744,367L684,354M744,367L788,399M1068,421L1022,390M773,465L788,399M773,465L815,478M1055,439L1022,390M786,562L798,529M786,562L828,624M884,684L828,624M884,684L817,664M938,858L947,829M947,829L984,876M1274,870L1221,931M989,1190L1036,1244M1045,1243L1100,1229M1267,1226L1196,1233M1267,1226L1265,1271M1324,1319L1330,1394M1094,1440L1052,1490M1115,1732L1085,1786M1115,1732L1046,1710M1085,1786L1045,1800M179,-447L148,-444M179,-447L207,-438M179,-447L195,-512M148,-444L207,-438M352,34L347,85M352,34L399,67M327,99L292,139M327,99L399,67M72,140L141,155M72,140L14,107M134,239L127,320M133,422L174,445M326,475L332,503M311,575L323,607M104,584L73,606M104,584L136,628M296,693L254,660M296,693L306,743M296,693L359,734M61,681L54,747M61,681L73,606M54,747L58,707M31,908L36,872M283,1138L270,1210M27,1107L35,1158M270,1210L261,1241M36,1226L82,1183M292,1432L355,1447M310,1449L355,1447M290,1590L307,1667M-366,728L-290,724M-109,435L-91,380M-70,726L-22,694M141,432L174,445M141,432L159,380M174,445L159,380M254,660L197,608M254,660L239,596M306,743L359,734M444,472L469,507M546,230L523,254M530,412L566,367M642,208L692,231M707,482L775,441M818,257L857,293M818,257L769,261M775,441L788,399M775,441L815,478M798,529L815,478M798,529L761,576M566,367L505,337M556,575L603,558M664,332L684,354M664,332L627,353M664,332L708,316M684,354L749,314M869,355L920,412M869,355L866,278M828,624L851,673M971,112L1014,53M1068,129L1069,60M1068,129L1055,91M1230,185L1240,233M1230,185L1211,231M1230,185L1197,189M1230,185L1268,248M1240,394L1208,459M1479,203L1546,193M1426,480L1425,552M1536,487L1563,563M1688,246L1720,231M1688,246L1731,302M1720,231L1731,302M1801,171L1825,219M1839,188L1793,190M851,673L840,753M783,720L840,753M657,961L589,919M657,961L698,956M657,961L670,990M-227,885L-164,910M-2,907L36,872M136,628L197,608M197,608L239,596M1022,390L1082,346M1082,346L1095,268M1106,581L1172,625M1152,324L1145,292M1368,300L1422,265M1461,334L1509,348M1461,334L1434,311M1637,343L1630,296M1809,288L1731,302M1809,288L1825,219M673,971L698,956M611,1208L645,1192M698,956L670,990M747,1236L728,1204M747,1236L751,1305M1100,1229L1036,1244M1196,1233L1265,1271M1340,1020L1395,1025M1395,1025L1469,1036M1053,121L1014,53M1266,83L1236,72M1069,60L1126,65M1037,-150L1037,-181M1261,-133L1299,-162M1271,-282L1274,-344M1011,-420L1043,-430M1222,-444L1298,-450M-38,229L-23,170M-38,229L-3,184M242,205L230,142M-23,170L-77,163M-23,170L-41,114M-23,170L14,107M264,83L230,142M264,83L295,109M-37,-432L-80,-501M783,1111L787,1163M787,1163L728,1204M999,1434L1052,1490M1022,1741L1045,1800M1045,1800L1030,1874M82,1183L35,1158M-108,1464L-131,1429M-511,180L-482,166M-417,150L-382,162M-399,448L-354,428M-209,128L-190,150M-119,449L-91,380M-3,184L14,107M27,428L34,376M159,380L219,359M230,142L295,109M275,327L219,359M275,327L293,300M292,139L245,97M292,139L295,109M505,337L573,291M642,49L605,54M627,353L573,291M670,115L717,52M772,94L772,32M851,33L903,28M1014,53L1055,91M1014,53L1074,17M1055,91L1126,65M1183,57L1205,-12M1380,235L1422,265M1373,-15L1371,-78M1630,296L1653,249M1731,31L1788,-26M1788,-26L1835,2M1825,219L1789,164M523,254L573,291M717,52L772,32M723,16L772,32M1018,-37L1074,17M1211,231L1197,189M1211,231L1268,248M1205,-12L1267,-36M1706,-14L1708,-70M1835,-99L1878,-44"
+                    />
+                  </defs>
+                  <rect x="-1000" y="-1000" width="3400" height="3400" class="land" />
+                  <g class="minor-c"><use href="#nd-minors" /></g>
+                  <g class="minor"><use href="#nd-minors" /></g>
+                  <g class="park">
+                    <path
+                      d="M760,222C769,213 798,211 812,214C826,217 842,228 846,238C850,248 846,267 838,276C830,285 809,292 796,290C783,288 766,277 760,266C754,255 751,231 760,222Z"
+                    />
+                    <path
+                      d="M592,560h112a6,6 0 0 1 6,6v70a6,6 0 0 1-6,6h-112a6,6 0 0 1-6-6v-70a6,6 0 0 1 6-6z"
+                    />
+                    <path
+                      d="M700,905C700,893 722,876 740,870C758,865 791,866 810,872C829,878 850,893 852,905C854,917 838,936 820,942C802,949 762,950 742,944C722,938 700,917 700,905Z"
+                    />
+                    <path
+                      d="M300,862h86a4,4 0 0 1 4,4v76a4,4 0 0 1-4,4h-86a4,4 0 0 1-4-4v-76a4,4 0 0 1 4-4z"
+                    />
+                    <path
+                      d="M300,440h110a8,8 0 0 1 8,8v58a8,8 0 0 1-8,8h-110a8,8 0 0 1-8-8v-58a8,8 0 0 1 8-8z"
+                    />
+                    <path
+                      d="M626,236h70a5,5 0 0 1 5,5v34a5,5 0 0 1-5,5h-70a5,5 0 0 1-5-5v-34a5,5 0 0 1 5-5z"
+                    />
+                    <path
+                      d="M1250,380C1265,367 1303,358 1330,360C1357,362 1398,377 1410,392C1422,407 1417,437 1400,450C1383,463 1337,472 1310,470C1283,468 1250,455 1240,440C1230,425 1235,393 1250,380Z"
+                    />
+                    <path
+                      d="M1060,980C1070,963 1117,957 1140,960C1163,963 1195,983 1200,1000C1205,1017 1190,1050 1170,1060C1150,1070 1098,1073 1080,1060C1062,1047 1050,997 1060,980Z"
+                    />
+                  </g>
+                  <path
+                    class="water"
+                    d="M-500,275C-417,270 -125,252 0,242C125,232 175,226 250,216C325,206 385,187 450,180C515,173 578,174 640,173C702,172 767,176 820,175C873,174 907,172 960,166C1013,160 1078,149 1140,141C1202,133 1203,126 1330,119C1457,112 1805,103 1900,100"
+                  />
+                  <path
+                    class="water river"
+                    d="M1500,300C1487,343 1448,493 1420,560C1392,627 1355,655 1330,700C1305,745 1287,783 1270,830C1253,877 1233,927 1230,980C1227,1033 1233,1088 1250,1150C1267,1212 1305,1242 1330,1350C1355,1458 1388,1725 1400,1800"
+                  />
+                  <g class="bank">
+                    <path
+                      d="M-500,249C-417,244 -125,226 0,216C125,206 175,200 250,190C325,180 385,161 450,154C515,147 578,148 640,147C702,146 767,150 820,149C873,148 907,146 960,140C1013,134 1078,123 1140,115C1202,107 1203,100 1330,93C1457,86 1805,77 1900,74"
+                    />
+                    <path
+                      d="M-500,301C-417,296 -125,278 0,268C125,258 175,252 250,242C325,232 385,213 450,206C515,199 578,200 640,199C702,198 767,202 820,201C873,200 907,198 960,192C1013,186 1078,175 1140,167C1202,159 1203,152 1330,145C1457,138 1805,129 1900,126"
+                    />
+                  </g>
+                  <g class="road-c">
+                    <path
+                      d="M-500,625C-407,621 -67,608 60,600C187,593 203,585 260,580C317,575 360,571 400,568C440,565 485,561 502,560"
+                    />
+                    <path
+                      d="M512,330C530,331 579,333 620,338C661,343 715,352 760,362C806,372 871,392 893,398"
+                    />
+                    <path
+                      d="M500,470C520,472 580,475 620,480C660,485 700,493 740,500C780,507 828,518 860,520C893,522 923,513 935,512"
+                    />
+                    <path
+                      d="M882,262C898,262 947,259 980,262C1013,265 1043,272 1080,278C1117,284 1147,293 1200,300C1253,307 1283,315 1400,320C1517,325 1817,328 1900,330"
+                    />
+                    <path
+                      d="M648,486C651,505 660,561 668,600C676,639 687,682 697,720C707,758 720,803 730,830C741,857 755,872 760,880"
+                    />
+                    <path
+                      d="M760,880C767,875 780,861 800,850C820,839 850,822 880,812C910,802 949,797 980,790C1011,783 1051,773 1065,770"
+                    />
+                    <path
+                      d="M-500,790C-383,782 60,757 200,742C340,727 303,712 340,700C377,688 394,677 420,670C446,663 482,662 494,660"
+                    />
+                    <path
+                      d="M905,440C914,443 939,450 960,455C981,460 1003,466 1030,470C1057,474 1075,480 1120,480C1165,480 1170,473 1300,470C1430,467 1800,462 1900,460"
+                    />
+                    <path
+                      d="M470,1000C485,1010 522,1043 560,1060C598,1077 643,1090 700,1100C757,1110 830,1127 900,1120C970,1113 1053,1063 1120,1060C1187,1057 1170,1085 1300,1100C1430,1115 1800,1142 1900,1150"
+                    />
+                    <path d="M1140,141C1142,34 1148,-393 1150,-500" />
+                    <path d="M100,240C97,117 83,-377 80,-500" />
+                    <path
+                      d="M760,880C770,897 802,942 820,980C838,1018 857,1057 870,1110C883,1163 895,1168 900,1300C905,1432 900,1800 900,1900"
+                    />
+                    <path
+                      d="M455,1250C429,1255 359,1272 300,1280C241,1288 233,1293 100,1300C-33,1307 -400,1317 -500,1320"
+                    />
+                  </g>
+                  <g class="road">
+                    <path
+                      d="M-500,625C-407,621 -67,608 60,600C187,593 203,585 260,580C317,575 360,571 400,568C440,565 485,561 502,560"
+                    />
+                    <path
+                      d="M512,330C530,331 579,333 620,338C661,343 715,352 760,362C806,372 871,392 893,398"
+                    />
+                    <path
+                      d="M500,470C520,472 580,475 620,480C660,485 700,493 740,500C780,507 828,518 860,520C893,522 923,513 935,512"
+                    />
+                    <path
+                      d="M882,262C898,262 947,259 980,262C1013,265 1043,272 1080,278C1117,284 1147,293 1200,300C1253,307 1283,315 1400,320C1517,325 1817,328 1900,330"
+                    />
+                    <path
+                      d="M648,486C651,505 660,561 668,600C676,639 687,682 697,720C707,758 720,803 730,830C741,857 755,872 760,880"
+                    />
+                    <path
+                      d="M760,880C767,875 780,861 800,850C820,839 850,822 880,812C910,802 949,797 980,790C1011,783 1051,773 1065,770"
+                    />
+                    <path
+                      d="M-500,790C-383,782 60,757 200,742C340,727 303,712 340,700C377,688 394,677 420,670C446,663 482,662 494,660"
+                    />
+                    <path
+                      d="M905,440C914,443 939,450 960,455C981,460 1003,466 1030,470C1057,474 1075,480 1120,480C1165,480 1170,473 1300,470C1430,467 1800,462 1900,460"
+                    />
+                    <path
+                      d="M470,1000C485,1010 522,1043 560,1060C598,1077 643,1090 700,1100C757,1110 830,1127 900,1120C970,1113 1053,1063 1120,1060C1187,1057 1170,1085 1300,1100C1430,1115 1800,1142 1900,1150"
+                    />
+                    <path d="M1140,141C1142,34 1148,-393 1150,-500" />
+                    <path d="M100,240C97,117 83,-377 80,-500" />
+                    <path
+                      d="M760,880C770,897 802,942 820,980C838,1018 857,1057 870,1110C883,1163 895,1168 900,1300C905,1432 900,1800 900,1900"
+                    />
+                    <path
+                      d="M455,1250C429,1255 359,1272 300,1280C241,1288 233,1293 100,1300C-33,1307 -400,1317 -500,1320"
+                    />
+                  </g>
+                  <g class="art-c">
+                    <path
+                      d="M545,-500C542,-410 532,-72 528,40C524,152 525,124 522,172C519,220 516,275 512,330C509,385 504,448 501,500C498,552 497,587 494,640C491,693 486,760 482,820C478,880 475,928 470,1000C466,1072 460,1100 455,1250C450,1400 443,1792 440,1900"
+                    />
+                    <path
+                      d="M858,-500C859,-410 864,-72 865,40C866,152 864,129 866,172C869,215 874,255 880,300C887,345 893,397 905,440C917,483 933,523 950,560C968,597 991,625 1010,660C1029,695 1048,730 1065,770C1082,810 1096,845 1110,900C1124,955 1137,1017 1150,1100C1163,1183 1178,1267 1190,1400C1202,1533 1215,1817 1220,1900"
+                    />
+                    <path
+                      d="M255,-500C253,-400 248,-42 245,100C242,242 240,267 235,350C230,433 221,517 215,600C209,683 204,767 200,850C196,933 194,925 190,1100C186,1275 178,1767 175,1900"
+                    />
+                  </g>
+                  <g class="art">
+                    <path
+                      d="M545,-500C542,-410 532,-72 528,40C524,152 525,124 522,172C519,220 516,275 512,330C509,385 504,448 501,500C498,552 497,587 494,640C491,693 486,760 482,820C478,880 475,928 470,1000C466,1072 460,1100 455,1250C450,1400 443,1792 440,1900"
+                    />
+                    <path
+                      d="M858,-500C859,-410 864,-72 865,40C866,152 864,129 866,172C869,215 874,255 880,300C887,345 893,397 905,440C917,483 933,523 950,560C968,597 991,625 1010,660C1029,695 1048,730 1065,770C1082,810 1096,845 1110,900C1124,955 1137,1017 1150,1100C1163,1183 1178,1267 1190,1400C1202,1533 1215,1817 1220,1900"
+                    />
+                    <path
+                      d="M255,-500C253,-400 248,-42 245,100C242,242 240,267 235,350C230,433 221,517 215,600C209,683 204,767 200,850C196,933 194,925 190,1100C186,1275 178,1767 175,1900"
+                    />
+                  </g>
+                </g>
+                <g aria-hidden="true">
+                  <g class="pin" transform="translate(600 430)">
+                    <g class="pn">
+                      <rect class="bg" x="-46" y="-15" width="92" height="30" rx="15" />
+                      <g transform="translate(-34 -6)">
+                        <path class="gl" d="M0 4.6A4.5 4.5 0 0 1 9 4.6V9.6L4.5 12L0 9.6Z" />
+                        <path class="gl" d="M4.5 4.2v3" />
+                      </g>
+                      <text x="-20" y="0.5">€2.10/h</text>
+                    </g>
+                  </g>
+                  <g class="pin" transform="translate(822 402)">
+                    <g class="pn">
+                      <rect class="bg" x="-46" y="-15" width="92" height="30" rx="15" />
+                      <g transform="translate(-34 -6)">
+                        <rect class="gl" x="0.8" y="0" width="7.4" height="12" rx="3.7" />
+                        <circle class="gl" cx="4.5" cy="7.6" r="1.6" />
+                      </g>
+                      <text x="-20" y="0.5">€2.70/h</text>
+                    </g>
+                  </g>
+                  <g class="pin" transform="translate(578 640)">
+                    <g class="pn">
+                      <rect class="bg" x="-46" y="-15" width="92" height="30" rx="15" />
+                      <g transform="translate(-34 -6)">
+                        <path class="gl" d="M0 4.6A4.5 4.5 0 0 1 9 4.6V9.6L4.5 12L0 9.6Z" />
+                        <path class="gl" d="M4.5 4.2v3" />
+                      </g>
+                      <text x="-20" y="0.5">€2.20/h</text>
+                    </g>
+                  </g>
+                  <g class="pin" transform="translate(860 664)">
+                    <g class="pn">
+                      <rect class="bg" x="-46" y="-15" width="92" height="30" rx="15" />
+                      <g transform="translate(-34 -6)">
+                        <rect class="gl" x="0.8" y="0" width="7.4" height="12" rx="3.7" />
+                        <circle class="gl" cx="4.5" cy="7.6" r="1.6" />
+                      </g>
+                      <text x="-20" y="0.5">€2.50/h</text>
+                    </g>
+                  </g>
+                  <g class="pin sel" transform="translate(712 540)">
+                    <g class="pn">
+                      <rect class="bg" x="-46" y="-15" width="92" height="30" rx="15" />
+                      <g transform="translate(-34 -6)">
+                        <rect class="gl" x="0.8" y="0" width="7.4" height="12" rx="3.7" />
+                        <circle class="gl" cx="4.5" cy="7.6" r="1.6" />
+                      </g>
+                      <text x="-20" y="0.5">€2.40/h</text>
+                    </g>
+                  </g>
+                  <g class="you"><circle cx="680" cy="700" r="7" /></g>
+                </g>
+              </svg>
+              <p class="map-badge">Illustrative map <span>· not real chargers</span></p>
+              <div class="legend" aria-hidden="true">
+                <div><i class="lg-y"></i>The address you searched</div>
+              </div>
+            </div>
+            <div class="bcard" aria-labelledby="bk-h">
+              <p class="kick">Example booking</p>
+              <h3 id="bk-h">Zappi, 6 min walk</h3>
+              <p class="by">Hosted by Aoife · tethered cable</p>
+              <div class="slot">
+                <div>
+                  <div class="t num">23:00 → 07:00</div>
+                  <div class="d">Tonight, into tomorrow morning</div>
+                </div>
+                <span class="h num">8 h</span>
+              </div>
+              <div class="lines num">
+                <div><span>€2.40 × 8 h</span><span>€19.20</span></div>
+                <div class="tl"><span>Held on your card</span><span>€19.20</span></div>
+              </div>
+              <p class="note">
+                <svg viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                  <path
+                    d="M8 1.5 2.5 3.6v4c0 3.2 2.3 5.8 5.5 6.9 3.2-1.1 5.5-3.7 5.5-6.9v-4L8 1.5Z"
+                    stroke="currentColor"
+                    stroke-width="1.4"
+                    stroke-linejoin="round"
+                  />
+                  <path
+                    d="m5.6 8 1.7 1.7 3.2-3.4"
+                    stroke="currentColor"
+                    stroke-width="1.4"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  /></svg
+                ><span
+                  >Charged after the session. Released if the charger doesn't charge, if the host
+                  declines or cancels, or if you cancel before 21:00.</span
+                >
+              </p>
+              <button class="btn btn-dark" type="button" id="bk-go">Book · hold €19.20</button>
+              <p class="fine">Approximate location · exact address after booking</p>
+              <p id="bk-msg" role="status"></p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="frame f-plug" id="plug" aria-labelledby="plug-h">
+        <div class="bleed">
+          <div class="bleed-bg" style="background-image: url(assets/plugin-blur.webp)"></div>
+          <picture>
+            <source
+              type="image/avif"
+              srcset="assets/plugin-960.avif 960w, assets/plugin-1920.avif 1672w"
+              sizes="100vw"
+            />
+            <img
+              src="assets/plugin-1920.webp"
+              srcset="assets/plugin-960.webp 960w, assets/plugin-1920.webp 1672w"
+              sizes="100vw"
+              alt="A hand plugging a charging cable into a car on a wet street at night."
+              width="1672"
+              height="941"
+              loading="lazy"
+              decoding="async"
+            />
+          </picture>
+        </div>
+        <div class="scrim" aria-hidden="true"></div>
+        <div class="grain" aria-hidden="true"></div>
+        <div class="fc">
+          <div class="col">
+            <p class="kicker rv">On the night</p>
+            <h2 id="plug-h" class="rv">Park up. Plug in.<br />Sleep.</h2>
+            <p class="rv">
+              Your booking unlocks the charger for your hours only. Plug in, get some sleep, and
+              drive off charged in the morning.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <section class="sec lt" id="how" aria-labelledby="how-h">
+        <div class="wrap">
+          <div class="center rv">
+            <p class="kicker">How it works</p>
+            <h2 id="how-h">Everything in place for a good night’s charge.</h2>
+          </div>
+          <div class="trust">
+            <div class="rv">
+              <svg
+                viewBox="0 0 28 28"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.6"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M14 24s-7.5-6.6-7.5-12.5a7.5 7.5 0 0 1 15 0C21.5 17.4 14 24 14 24Z" />
+                <circle cx="14" cy="11.5" r="2.6" />
+              </svg>
+              <h3>Your address stays private</h3>
+              <p>
+                Drivers see an approximate spot on the map. Your exact address is shared only once a
+                booking is confirmed.
+              </p>
+            </div>
+            <div class="rv">
+              <svg
+                viewBox="0 0 28 28"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.6"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <circle cx="14" cy="14" r="9.5" />
+                <path d="m9.8 14.2 2.8 2.8 5.6-6" />
+              </svg>
+              <h3>Hosts can approve each booking</h3>
+              <p>
+                Turn on &ldquo;Approve each booking&rdquo; and no one books your charger until you
+                say yes.
+              </p>
+            </div>
+            <div class="rv">
+              <svg
+                viewBox="0 0 28 28"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.6"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <rect x="8.5" y="3.5" width="11" height="21" rx="2.5" />
+                <path d="m11.2 14.2 2 2 3.8-4" />
+                <path d="M12.5 21h3" />
+              </svg>
+              <h3>Every phone is verified</h3>
+              <p>
+                Hosts and drivers verify a phone number before they can list a charger or make a
+                booking.
+              </p>
+            </div>
+            <div class="rv">
+              <svg
+                viewBox="0 0 28 28"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.6"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <path
+                  d="m14 4.5 2.9 5.9 6.5.9-4.7 4.6 1.1 6.5L14 19.3l-5.8 3.1 1.1-6.5-4.7-4.6 6.5-.9L14 4.5Z"
+                />
+              </svg>
+              <h3>Two-way reviews</h3>
+              <p>
+                Drivers and hosts rate each other. Both reviews stay hidden until both have rated,
+                so neither is written in reply.
+              </p>
+            </div>
+            <div class="rv">
+              <svg
+                viewBox="0 0 28 28"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.6"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M15.5 3.5 7.5 15.5h6l-1 9 8-12h-6l1-9Z" />
+              </svg>
+              <h3>Follow the charge on your phone</h3>
+              <p>
+                Start and stop from the app, and see the energy going in as it charges. Hosts see it
+                too.
+              </p>
+            </div>
+            <div class="rv">
+              <svg
+                viewBox="0 0 28 28"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.6"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <rect x="4" y="7" width="20" height="14" rx="2.5" />
+                <path d="M4 11.5h20M8 17h5" />
+              </svg>
+              <h3>Card payments by Stripe</h3>
+              <p>Drivers pay by card. Card details go to Stripe, never to the host.</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="sec lt" id="faq" aria-labelledby="faq-h" style="padding-top: 0">
+        <div class="wrap">
+          <h2 id="faq-h" class="center rv">Questions</h2>
+          <div class="faq">
+            <details>
+              <summary>How is the price worked out?</summary>
+              <p>
+                The host sets a price per hour, and you pay it for the hours you book. kWh is never
+                billed. As an estimate, not a promise: a Zappi gives about 7.4 kWh each hour, so up
+                to about 59 kWh over 8 hours, and your car takes what it needs.
+              </p>
+            </details>
+            <details>
+              <summary>When is my card charged?</summary>
+              <p>
+                When you book, the price is held on your card, not charged. It&#39;s charged after
+                the session.
+              </p>
+            </details>
+            <details>
+              <summary>What if the charger doesn&#39;t charge?</summary>
+              <p>The hold is released, so you pay nothing.</p>
+            </details>
+            <details>
+              <summary>Can I cancel?</summary>
+              <p>
+                Yes. Cancel before the host&#39;s cutoff and the hold is released. The cutoff is 2
+                hours before your slot unless the host sets another. If the host declines or
+                cancels, the hold is released too.
+              </p>
+            </details>
+            <details>
+              <summary>How far ahead can I book?</summary>
+              <p>Up to 6 days ahead.</p>
+            </details>
+            <details>
+              <summary>What does it cost a host?</summary>
+              <p>
+                There&#39;s no platform fee for now. The card fee, 1.5% + €0.25 a booking, comes out
+                of the host&#39;s share. Hosts also pay for the electricity the car takes, so the
+                earnings estimate takes it off.
+              </p>
+            </details>
+            <details>
+              <summary>Do I have to take every booking?</summary>
+              <p>
+                No. You choose the nights and hours your charger is shared, and you can turn on
+                &ldquo;Approve each booking&rdquo; to say yes or no to each one.
+              </p>
+            </details>
+            <details>
+              <summary>How do reviews work?</summary>
+              <p>
+                After a booking, the driver and the host rate each other. Neither review shows until
+                both have rated.
+              </p>
+            </details>
+            <details>
+              <summary>Which chargers can be listed?</summary>
+              <p>To start with, the myenergi Zappi v2.1 and Zappi GLO.</p>
+            </details>
+            <details>
+              <summary>Where does it work?</summary>
+              <p>We&#39;re starting in Dublin.</p>
+            </details>
+          </div>
+        </div>
+      </section>
+
+      <section class="closing" aria-labelledby="close-h">
+        <h2 id="close-h" class="rv">Share your charger.<br />Or charge at someone else’s.</h2>
+        <p class="rv">Launching in Dublin, starting with the myenergi Zappi.</p>
+        <div class="row rv">
+          <a class="btn btn-light" href="#calc">List your Zappi</a>
+          <a class="btn btn-glass" href="#drivers">Find a charger</a>
+        </div>
+      </section>
+    </main>
+
+    <footer>
+      <div class="wrap" style="max-width: 1200px; margin: 0 auto">
+        <span>© 2026 NightDock</span>
+      </div>
+    </footer>
+
+    <script>
+      (() => {
+        const $ = (id) => document.getElementById(id);
+        const hero = $("hero"),
+          pp = $("pp"),
+          top = $("top");
+        const reduce = matchMedia("(prefers-reduced-motion: reduce)");
+        let userPaused = false;
+
+        const setPaused = (p) => {
+          hero.classList.toggle("paused", p);
+          pp.setAttribute("aria-label", p ? "Play background motion" : "Pause background motion");
+        };
+        pp.addEventListener("click", () => {
+          userPaused = !hero.classList.contains("paused");
+          setPaused(userPaused);
+        });
+
+        // Solid header once the hero has passed; stop the hero's motion while it is off-screen.
+        new IntersectionObserver(
+          ([e]) => {
+            top.classList.toggle("solid", !e.isIntersecting);
+            if (!userPaused) setPaused(!e.isIntersecting);
+          },
+          { rootMargin: "-60px 0px 0px 0px" },
+        ).observe(hero);
+
+        // Phones get a closer crop of the illustrative map, so the areas stay legible.
+        const mapSvg = document.querySelector(".map svg"),
+          narrow = matchMedia("(max-width: 600px)");
+        const setVB = () =>
+          mapSvg.setAttribute("viewBox", narrow.matches ? "505 280 420 520" : "260 270 1000 540");
+        setVB();
+        narrow.addEventListener?.("change", setVB);
+
+        $("bk-go").addEventListener("click", () => {
+          $("bk-msg").textContent =
+            "This is an example, so nothing was booked or held. Booking opens when we launch in Dublin.";
+        });
+
+        // Earnings estimate. Take-home = booking − card fee − electricity (a Zappi gives about 7.4 kWh an hour; assume the car takes up to 35 kWh).
+        const n = $("nights"),
+          h = $("hours"),
+          r = $("price"),
+          el = $("elec");
+        const eur = (v, d = 2) =>
+          (v < 0 ? "−" : "") +
+          "€" +
+          Math.abs(v).toLocaleString("en-IE", {
+            minimumFractionDigits: d,
+            maximumFractionDigits: d,
+          });
+        const fill = (i) =>
+          i.style.setProperty("--p", ((i.value - i.min) / (i.max - i.min)) * 100 + "%");
+        function calc() {
+          const N = +n.value,
+            H = +h.value,
+            R = +r.value,
+            E = Math.max(0, +el.value || 0);
+          const gross = Math.round(R * H * 100) / 100;
+          const fee = Math.round(gross * 1.5) / 100 + 0.25;
+          const kwh = Math.round(Math.min(H * 7.4, 35));
+          const power = Math.round(kwh * E * 100) / 100;
+          const net = gross - fee - power;
+          const year = net * N * 52,
+            month = year / 12;
+          $("o-nights").textContent = N;
+          $("o-hours").textContent = H + " h";
+          $("o-price").textContent = eur(R);
+          n.setAttribute("aria-valuetext", `${N} ${N === 1 ? "night" : "nights"} a week`);
+          h.setAttribute("aria-valuetext", `${H} hours a night`);
+          r.setAttribute("aria-valuetext", `${eur(R)} an hour`);
+          $("r-line").textContent = `Booking, ${H} h × ${eur(R)}`;
+          $("r-gross").textContent = eur(gross);
+          $("r-fee").textContent = "−" + eur(fee);
+          $("r-kwh").textContent = `Electricity, about ${kwh} kWh × €${E.toFixed(2)}`;
+          $("r-elec").textContent = "−" + eur(power);
+          $("r-net").textContent = eur(net);
+          $("r-month").textContent = eur(Math.round(month), 0);
+          $("r-year").textContent = eur(Math.round(year), 0);
+          $("r-warn").hidden = net >= 0;
+          [n, h, r].forEach(fill);
+        }
+        [n, h, r, el].forEach((i) => i.addEventListener("input", calc));
+        calc();
+
+        // Gentle reveals.
+        if (!reduce.matches && "IntersectionObserver" in window) {
+          const io = new IntersectionObserver(
+            (es) =>
+              es.forEach((e) => {
+                if (e.isIntersecting) {
+                  e.target.classList.add("in");
+                  io.unobserve(e.target);
+                }
+              }),
+            { rootMargin: "0px 0px -8% 0px" },
+          );
+          document.querySelectorAll(".rv").forEach((x) => io.observe(x));
+        } else document.querySelectorAll(".rv").forEach((x) => x.classList.add("in"));
+      })();
+    </script>
+  </body>
+</html>
