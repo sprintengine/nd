@@ -27,7 +27,7 @@ Follow [Prerequisites and Getting started](README.md#prerequisites) in the READM
 <body: why the change is needed and anything surprising>
 ```
 
-Types: `feat`, `fix`, `docs`, `test`, `refactor`, `perf`, `build`, `ci`, `chore`, `revert`, `style`. Useful scopes are the workspace names: `api`, `ocpp-gateway`, `db`, `domain`, `ocpp-core`, `config`. The PR title follows the same format.
+Types: `feat`, `fix`, `docs`, `test`, `refactor`, `perf`, `build`, `ci`, `chore`, `revert`, `style`. Useful scopes are the workspace names: `api`, `ocpp-gateway`, `web`, `db`, `domain`, `ocpp-core`, `config`. The PR title follows the same format.
 
 ## Code conventions
 
