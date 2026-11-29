@@ -3,13 +3,15 @@ import Stripe from "stripe";
 import { HttpProblem } from "../http/problem.ts";
 
 // Driver payments as Stripe Connect destination charges: a Customer per
-// driver, cards saved with SetupIntents, and one off-session PaymentIntent
-// per booking whose funds go to the host's connected account, less an
-// application fee (the platform fee plus the card fee passed on to the
-// host). Instant bookings are charged at once; requests are held (manual
-// capture) until the host answers. Refunds reverse the host's share and the
-// application fee. Card numbers never reach the API; only brand, last four
-// digits and expiry are read back.
+// driver, cards saved with SetupIntents, and one PaymentIntent per booking
+// whose funds go to the host's connected account, less an application fee
+// (the platform fee plus the card fee passed on to the host). Every booking
+// holds its price on the card (manual capture), confirmed while the driver
+// is booking so the hold is customer-initiated and lasts 7 days, and is
+// captured or released afterwards (docs/adr/0006-hold-then-charge.md).
+// Refunds after a capture reverse the host's share and the application fee.
+// Card numbers never reach the API; only brand, last four digits and expiry
+// are read back.
 
 /** A card saved on a driver's Customer. */
 export interface SavedCard {
@@ -20,10 +22,10 @@ export interface SavedCard {
   readonly expYear: number;
 }
 
-/** The outcome of charging (or holding) a booking's price. */
+/** The outcome of holding (or, for a booking charged upfront, charging) a booking's price. */
 export type ChargeResult =
   | {
-      /** Charged (automatic capture). */
+      /** Charged (automatic capture, or a hold captured since). */
       readonly status: "paid";
       readonly paymentIntentId: string;
       readonly chargeId: string | null;
@@ -32,6 +34,18 @@ export type ChargeResult =
       /** Held on the card until captured (manual capture). */
       readonly status: "authorised";
       readonly paymentIntentId: string;
+      /** When the hold lapses (the charge's `capture_before`), when Stripe said. */
+      readonly holdExpiresAt: Date | null;
+    }
+  | {
+      /**
+       * The driver's bank wants authentication (Strong Customer
+       * Authentication): the app completes it with Stripe's SDK and this
+       * client secret, then a webhook reports the hold.
+       */
+      readonly status: "requires_action";
+      readonly paymentIntentId: string;
+      readonly clientSecret: string | null;
     }
   | {
       /** Stripe has not decided yet (`processing`); a webhook settles it. */
@@ -72,9 +86,11 @@ export interface StripePayments {
   findCard(customerId: string, paymentMethodId: string): Promise<SavedCard | undefined>;
   setDefaultCard(customerId: string, paymentMethodId: string): Promise<void>;
   /**
-   * Charges a booking's price on a saved card off-session, as a destination
-   * charge to the host's connected account with `applicationFeeCents` kept
-   * back. `manual` holds it for capture when the host approves.
+   * Holds a booking's price on a saved card while the driver is booking (an
+   * on-session, customer-initiated payment), as a destination charge to the
+   * host's connected account with `applicationFeeCents` kept back. `manual`
+   * holds it for capture after the session; `automatic` charges at once (only
+   * for bookings made before holds, whose retries must match).
    */
   charge(input: {
     readonly bookingId: string;
@@ -94,7 +110,7 @@ export interface StripePayments {
     readonly paymentIntentId: string;
     readonly idempotencyKey: string;
   }): Promise<void>;
-  /** Captures the whole of a hold. */
+  /** Captures the whole of a hold. A hold that lapsed or was released cannot be captured: `failed`. */
   capture(input: {
     readonly paymentIntentId: string;
     readonly idempotencyKey: string;
@@ -116,7 +132,13 @@ export interface StripePayments {
 
 type PaymentIntentLike = Pick<
   Stripe.PaymentIntent,
-  "id" | "status" | "amount" | "amount_capturable" | "amount_received" | "latest_charge"
+  | "id"
+  | "status"
+  | "amount"
+  | "amount_capturable"
+  | "amount_received"
+  | "latest_charge"
+  | "client_secret"
 >;
 
 type PaymentMethodLike = Pick<Stripe.PaymentMethod, "id" | "card" | "customer">;
@@ -147,7 +169,7 @@ export interface PaymentsSdk {
       params: Stripe.PaymentIntentCreateParams,
       options?: Stripe.RequestOptions,
     ): Promise<PaymentIntentLike>;
-    retrieve(id: string): Promise<PaymentIntentLike>;
+    retrieve(id: string, params?: Stripe.PaymentIntentRetrieveParams): Promise<PaymentIntentLike>;
     cancel(
       id: string,
       params?: Stripe.PaymentIntentCancelParams,
@@ -192,13 +214,32 @@ export function refundStatusOf(
   return "pending";
 }
 
+/** When a hold lapses: its charge's `capture_before`, when the charge was expanded. */
+function holdExpiryOf(intent: PaymentIntentLike): Date | null {
+  const charge = intent.latest_charge;
+  if (charge === null || typeof charge === "string") return null;
+  const captureBefore = charge.payment_method_details?.card?.capture_before;
+  return typeof captureBefore === "number" ? new Date(captureBefore * 1000) : null;
+}
+
 /** What a PaymentIntent's status means for the booking's charge. */
 function chargeResultOf(intent: PaymentIntentLike): ChargeResult {
   if (intent.status === "succeeded") {
     return { status: "paid", paymentIntentId: intent.id, chargeId: idOf(intent.latest_charge) };
   }
   if (intent.status === "requires_capture") {
-    return { status: "authorised", paymentIntentId: intent.id };
+    return {
+      status: "authorised",
+      paymentIntentId: intent.id,
+      holdExpiresAt: holdExpiryOf(intent),
+    };
+  }
+  if (intent.status === "requires_action") {
+    return {
+      status: "requires_action",
+      paymentIntentId: intent.id,
+      clientSecret: intent.client_secret,
+    };
   }
   if (intent.status === "processing") return { status: "pending", paymentIntentId: intent.id };
   return { status: "failed", paymentIntentId: intent.id, reason: intent.status };
@@ -326,11 +367,17 @@ function stripeCalls(sdk: PaymentsSdk): StripePayments {
             currency: currency.toLowerCase(),
             customer: customerId,
             payment_method: paymentMethodId,
-            // Off-session cards only: nothing that would need a redirect.
+            // Saved cards only: nothing that would need a redirect. 3-D Secure,
+            // if the bank asks for it, is completed in the app (requires_action).
             automatic_payment_methods: { enabled: true, allow_redirects: "never" },
             capture_method: captureMethod,
+            // Confirmed now, with the driver booking: a customer-initiated
+            // payment, whose hold lasts 7 days on every major card brand (a
+            // merchant-initiated Visa hold lasts 4 days 18 hours), so no
+            // `off_session`.
             confirm: true,
-            off_session: true,
+            // The charge carries `capture_before`: when the hold lapses.
+            expand: ["latest_charge"],
             // Destination charge: the host's account receives the price less the application fee.
             transfer_data: { destination },
             application_fee_amount: applicationFeeCents,
@@ -358,7 +405,9 @@ function stripeCalls(sdk: PaymentsSdk): StripePayments {
     },
 
     async retrieveCharge(paymentIntentId) {
-      return chargeResultOf(await sdk.paymentIntents.retrieve(paymentIntentId));
+      return chargeResultOf(
+        await sdk.paymentIntents.retrieve(paymentIntentId, { expand: ["latest_charge"] }),
+      );
     },
 
     async cancelAuthorisation({ paymentIntentId, idempotencyKey }) {
@@ -382,12 +431,20 @@ function stripeCalls(sdk: PaymentsSdk): StripePayments {
         const intent = await sdk.paymentIntents.capture(paymentIntentId, {}, { idempotencyKey });
         return { status: "paid", chargeId: idOf(intent.latest_charge) };
       } catch (error) {
-        // The hold expired or was released: nothing can be captured any more.
         if (
           error instanceof Stripe.errors.StripeInvalidRequestError &&
           error.code === "payment_intent_unexpected_state"
         ) {
-          return { status: "failed", reason: "authorisation_expired" };
+          // Captured already (an earlier answer was lost), or the hold expired
+          // or was released and nothing can be captured any more.
+          const intent = await sdk.paymentIntents.retrieve(paymentIntentId);
+          if (intent.status === "succeeded") {
+            return { status: "paid", chargeId: idOf(intent.latest_charge) };
+          }
+          return {
+            status: "failed",
+            reason: intent.status === "canceled" ? "authorisation_expired" : intent.status,
+          };
         }
         throw error;
       }

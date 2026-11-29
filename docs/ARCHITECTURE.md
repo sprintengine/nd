@@ -1,20 +1,20 @@
 # Architecture
 
-Peer-to-peer home EV charger sharing. A host lists a home charger, a driver books a slot (usually overnight), and the platform unlocks the charger over OCPP for that booking only, meters the session, and takes the driver's payment upfront, straight to the host.
+Peer-to-peer home EV charger sharing. A host lists a home charger, a driver books a slot (usually overnight), and the platform unlocks the charger over OCPP for that booking only, meters the session, and charges the driver after it: the price is held on the card when the slot is booked and captured, straight to the host, once the session is over.
 
 This document describes the back end. The driver and host app is designed separately and will be added to the repository later. Key decisions are recorded in [docs/adr/](adr/).
 
 ## 1. Scope of the first version
 
-| Area     | First version                                                                                                                                   | Later                                             |
-| -------- | ----------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------- |
-| Chargers | myenergi Zappi v2.1 (serial starts with `2`) and Zappi GLO, firmware 5.794 or later, over OCPP 1.6J. Tethered and untethered. No 3-pin sockets. | Other brands, behind per-charger capability flags |
-| Drivers  | Find a charger on a map, book a slot, start and stop from the app, live kWh, receipt, rating                                                    | Recurring bookings, favourites                    |
-| Pricing  | Host sets a price per hour and a kWh cap. The driver pays the booked hours upfront; metered kWh is shown to both sides                          | Per-kWh billing once metering accuracy is settled |
-| Payments | Stripe Connect Express destination charges, paid upfront; card fee passed on to the host (section 7)                                            | Promotions, fleet invoicing                       |
-| Access   | Charger idles locked; each booking gets its own single-use OCPP idTag; the app starts the session remotely                                      | RFID cards                                        |
-| Evidence | Every OCPP message and meter value stored per session                                                                                           | A second evidence source from the vendor's API    |
-| Market   | UK and Ireland                                                                                                                                  |                                                   |
+| Area     | First version                                                                                                                                   | Later                                                                                             |
+| -------- | ----------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| Chargers | myenergi Zappi v2.1 (serial starts with `2`) and Zappi GLO, firmware 5.794 or later, over OCPP 1.6J. Tethered and untethered. No 3-pin sockets. | Other brands, behind per-charger capability flags                                                 |
+| Drivers  | Find a charger on a map, book a slot, start and stop from the app, live kWh, receipt, two-way ratings                                           | Recurring bookings, favourites                                                                    |
+| Pricing  | Host sets a price per hour and a kWh cap. The driver pays for the booked hours; metered kWh is shown to both sides, for information only        | Per-kWh billing, which needs MID-certified metering (the Zappi's meter is not), not just accuracy |
+| Payments | Stripe Connect Express destination charges: held on the card at booking, captured after the session; card fee passed on to the host (section 7) | Promotions, fleet invoicing; bookings more than 6 days ahead                                      |
+| Access   | Charger idles locked; each booking gets its own single-use OCPP idTag; the app starts the session remotely                                      | RFID cards                                                                                        |
+| Evidence | Every OCPP message and meter value stored per session                                                                                           | A second evidence source from the vendor's API                                                    |
+| Market   | UK and Ireland                                                                                                                                  |                                                                                                   |
 
 The platform charges no service fee in the first version. The fee is a configuration value (`PLATFORM_FEE_BPS`, default `0`), so it can be introduced without a schema change. Stripe's card fee is passed on to the host as an estimate (`CARD_FEE_BPS`, default 150, plus `CARD_FEE_FIXED_CENTS`, default 25).
 
@@ -43,7 +43,7 @@ flowchart LR
   GW --> DB
   API -->|internal HTTP, shared secret| GW
   GW -.->|LISTEN / NOTIFY| API
-  API -->|destination charges, SetupIntents, refunds| ST
+  API -->|card holds and captures, SetupIntents, refunds| ST
   ST -->|webhooks| API
   API --> PUSH
   Z <-->|vendor protocol| ME
@@ -96,6 +96,7 @@ erDiagram
   bookings ||--o| payments : "paid by"
   payments ||--o{ refunds : "refunded by"
   bookings ||--o{ reviews : "rated by"
+  reviews ||--o{ review_reports : "flagged by"
   bookings ||--o{ disputes : "may raise"
 
   users {
@@ -124,6 +125,16 @@ erDiagram
     text tin_encrypted "AES-256-GCM"
     text tin_masked
     text encryption_key_id
+  }
+  reviews {
+    uuid id PK
+    uuid booking_id FK
+    text reviewer_id FK
+    text reviewee_id FK
+    text reviewer_side "driver | host"
+    smallint rating "1-5"
+    text comment "at most 500 characters"
+    timestamptz visible_at "when the other side may see it"
   }
   chargers {
     uuid id PK
@@ -197,8 +208,10 @@ erDiagram
     int amount_minor "the booking's price"
     int platform_fee_minor
     int card_fee_minor "passed on to the host"
-    text capture_method "automatic | manual (a request)"
-    text status "pending | authorised | paid | cancelled | failed"
+    text capture_method "manual: a hold, captured after the session"
+    text hold_action "capture | release, decided before Stripe is called"
+    timestamptz hold_expires_at "when Stripe lets the hold lapse"
+    text status "pending | authorised | paid | cancelled | failed | unpaid"
   }
   refunds {
     uuid id PK
@@ -215,8 +228,9 @@ Rules the schema enforces:
 - Money is stored as integers in minor units with an explicit currency. A host's currency follows the country of their payouts account (Ireland: EUR, UK: GBP), chosen at `POST /hosts`; their availability rules, and so the prices, charges and refunds of bookings on their chargers, use it.
 - `bookings.slot` has an exclusion constraint per charger, so two confirmed or active bookings can never overlap.
 - `bookings.id_tag` is generated server-side from a cryptographic random source, is unique, at most 20 characters (the OCPP limit) and valid only inside its booking window. It is the only credential a driver needs; drivers never learn the host's own tag or PIN.
-- `chargers.location` is `geography(Point, 4326)` with a GiST index; search uses `ST_DWithin` and ranks by distance, then rating. Until a booking is confirmed, search returns the location rounded to about 150 m and never the address.
+- `chargers.location` is `geography(Point, 4326)` with a GiST index; search uses `ST_DWithin` and ranks by distance, then the host's rating. Until a booking is confirmed, search returns the location rounded to about 150 m and never the address.
 - `ocpp_messages` is append-only: the application role has no update or delete grant. It is the evidence file for disputes.
+- `reviews` are immutable: a trigger allows only revealing a review sooner (`visible_at`) and removing its comment. One review per side of a booking (section 9.3).
 - Secrets (`ocpp_secret_hash`, and the encrypted TIN and date of birth in `host_tax_details`) are never in a query helper's default column list.
 - Status columns are Postgres enums matching the state machines below.
 
@@ -231,11 +245,11 @@ stateDiagram-v2
   [*] --> requested
   requested --> confirmed: host approves, or instant book
   requested --> cancelled: host declines, driver cancels, 24 h pass, or payment fails
-  confirmed --> arrived: driver taps "I'm here" (paid, from 4 h before start)
+  confirmed --> arrived: driver taps "I'm here" (price held, from 4 h before start)
   confirmed --> cancelled: either side cancels (policy applies)
   confirmed --> no_show: slot ends + 15 min with no arrival
   arrived --> active: StartTransaction received
-  arrived --> completed: slot ends + 10 min, a start was tried, the car plugged in or the charger is down; refunded in full
+  arrived --> completed: slot ends + 10 min, a start was tried, the car plugged in or the charger is down; hold released
   arrived --> no_show: slot ends + 10 min, never plugged in and no start tried
   active --> completed: StopTransaction received
   completed --> [*]
@@ -243,7 +257,7 @@ stateDiagram-v2
   no_show --> [*]
 ```
 
-Cancellation: a driver cancelling before the host's cutoff (default 2 hours before the start) is refunded in full; after the cutoff, or on a no-show, nothing is refunded. A host cancelling (or declining) always refunds (or releases) everything. An active booking cannot be cancelled, only stopped. Requests the host has not answered expire after 24 hours, or at the slot start if sooner.
+Cancellation ([ADR 0006](adr/0006-hold-then-charge.md)): a driver cancelling before the host's cutoff (default 2 hours before the start) has the hold released; after the cutoff, or on a no-show, the hold is captured in full. A host cancelling or declining always releases it. An active booking cannot be cancelled, only stopped. Requests the host has not answered expire after 24 hours, or at the slot start if sooner, and their hold is released. A booking that completes is captured once its session is closed, unless the charger let the driver down (released). A slot must end within 6 days of when it is booked, so the hold outlives it.
 
 ### 5.2 Charger
 
@@ -274,7 +288,7 @@ stateDiagram-v2
 
 If `StartTransaction` does not arrive within 120 s of an accepted remote start, the gateway sends `TriggerMessage(StatusNotification)` and the app asks the driver to check the cable and try again.
 
-**Scheduled start.** Hosts offer only the hours they choose (often their night-rate hours), and the driver books and pays for those hours. A driver may arrive and plug in up to `ARRIVAL_LEAD_MINUTES` (default 4 hours) before the slot: the booking records `scheduled_start_at` (the slot start, or a later `startAt` inside it), the charger stays locked, and a job sends the remote start then. Waiting is never billed. Zappi does not support OCPP smart-charging profiles in this mode, so the delay is driven from our side.
+**Scheduled start.** Hosts offer only the hours they choose (often their night-rate hours), and the driver books and pays for those hours (held at booking, charged after the session). A driver may arrive and plug in up to `ARRIVAL_LEAD_MINUTES` (default 4 hours) before the slot: the booking records `scheduled_start_at` (the slot start, or a later `startAt` inside it), the charger stays locked, and a job sends the remote start then. Waiting is never billed. Zappi does not support OCPP smart-charging profiles in this mode, so the delay is driven from our side.
 
 ## 6. Session flow
 
@@ -289,8 +303,8 @@ sequenceDiagram
   participant ST as Stripe
 
   Dr->>API: POST /bookings {chargerId, slot}
-  API->>ST: charge the price (instant) or hold it (request; charged on approval)
-  API-->>Dr: booking confirmed, idTag issued
+  API->>ST: hold the price on the card (manual capture, driver present)
+  API-->>Dr: booking confirmed (or requested), idTag issued
   Note over Dr,Z: Driver arrives and plugs in (up to 4 h early); the start waits for the slot
   Dr->>API: POST /bookings/:id/start
   API->>GW: remoteStart(chargeboxId, idTag)
@@ -312,38 +326,48 @@ sequenceDiagram
   ME->>GW: StopTransaction {meterStop, reason}
   GW-->>API: NOTIFY session stopped
   API->>API: reconcile job: check the meter, record kWh
+  API->>ST: capture the booked price (or release the hold if the charger failed)
   API-->>Dr: receipt
 ```
 
-If the slot ends while charging, the API sends `RemoteStopTransaction` 5 minutes after the end. If `StopTransaction` never arrives (for example the host's internet drops), a job closes the session from the last meter value 10 minutes after the window ends, recording its kWh; without a meter value it goes to support (`needs_review`). Nothing is billed at the end of a session: the booking was paid upfront.
+If the slot ends while charging, the API sends `RemoteStopTransaction` 5 minutes after the end. If `StopTransaction` never arrives (for example the host's internet drops), a job closes the session from the last meter value 10 minutes after the window ends, recording its kWh; without a meter value it goes to support (`needs_review`). Once the session is closed (reconciled, or flagged for review), the hold is captured: the booked price, whatever the meter says. A session the charger ended without delivering anything is released instead.
 
 ## 7. Payments
 
-Stripe Connect Express **destination charges, paid upfront** ([ADR 0005](adr/0005-pay-upfront.md), which supersedes [ADR 0003](adr/0003-payments-flow.md)). Each booking is one PaymentIntent on a saved card, off-session, with `transfer_data.destination` the host's Express account, so the host receives the money with the charge. Stripe handles host identity checks and payouts. A host can take bookings once Stripe reports payouts enabled and their tax details are complete.
+Stripe Connect Express **destination charges, held at booking and captured after the session** ([ADR 0006](adr/0006-hold-then-charge.md), which supersedes the "pay upfront" part of [ADR 0005](adr/0005-pay-upfront.md); 0005 superseded [ADR 0003](adr/0003-payments-flow.md)). Each booking is one manual-capture PaymentIntent on a saved card, confirmed while the driver is booking, with `transfer_data.destination` the host's Express account, so the host receives the money when it is captured. Stripe handles host identity checks and payouts. A host can take bookings once Stripe reports payouts enabled and their tax details are complete.
 
-**Price.** The booked hours at the host's hourly price, prorated by the minute. The slot is the charging window: nothing is billed by energy or by the minutes used, and a car that stops drawing power early still pays for the booking. kWh is shown for information.
+**Price.** The booked hours at the host's hourly price, prorated by the minute. The slot is the charging window: nothing is billed by energy or by the minutes used, and a car that stops drawing power early still pays for the booking. kWh is shown for information; billing by it would need MID-certified metering.
 
-**Fees.** `application_fee_amount` = the platform fee (`PLATFORM_FEE_BPS`, default 0) + the card-fee estimate (`CARD_FEE_BPS` of the price, rounded up, + `CARD_FEE_FIXED_CENTS`), never more than the price: Stripe's card fee is passed on to the host, and the platform nets about zero. `chargeSplit` in `@nd/domain` computes it; the host sees the gross, the card fee and their net when setting a price ("you receive €X an hour after card fees"), on receipts and on the dashboard.
+**Fees.** `application_fee_amount` = the platform fee (`PLATFORM_FEE_BPS`, default 0) + the card-fee estimate (`CARD_FEE_BPS` of the price, rounded up, + `CARD_FEE_FIXED_CENTS`), never more than the price: Stripe's card fee is passed on to the host, and the platform nets about zero. `chargeSplit` in `@nd/domain` computes it; the host sees the gross, the card fee and their net when setting a price ("you receive €X an hour after card fees"), on receipts and on the dashboard. The transfer to the host and the application fee happen at capture.
 
-**Charging.**
+**Holding.**
 
-- Instant booking: the price is charged when the booking is made (automatic capture). A declined card cancels the booking (402).
-- Request: the price is held on the card (manual capture) when the request is made, charged when the host approves, and released when the host declines, the driver cancels or the request expires (24 hours, or the slot start if sooner). A hold that has lapsed by the time the host approves cancels the booking.
-- A booking cannot be arrived at, started, or unlocked at the charger (the gateway checks the idTag's booking) until its payment is `paid`.
+- Every booking, instant or request, holds its price on the card when it is made. A declined card cancels the booking (402). The PaymentIntent is confirmed on-session (a customer-initiated payment), because Stripe holds those for 7 days on every major card brand, against 4 days 18 hours for a merchant-initiated Visa payment.
+- When the driver's bank asks for authentication (Strong Customer Authentication), `POST /bookings` returns `paymentAction.clientSecret`; the app completes it with Stripe's SDK and the `payment_intent.amount_capturable_updated` webhook records the hold. A hold not completed within 15 minutes is cancelled with the booking.
+- **Horizon:** a slot must end within 6 days of when it is booked (422 `beyond-booking-horizon`), so the hold outlives the slot and the capture after it. The hold's own expiry (`capture_before`) is stored as `hold_expires_at`; a booking whose hold would lapse less than 2 hours after the slot ends is released and refused (422 `hold-too-short`).
+- Approving a request keeps the hold; nothing is captured until the session is over.
+- A booking cannot be arrived at, started, or unlocked at the charger (the gateway checks the idTag's booking) until its price is held (`authorised`, or `paid` once captured).
 
-**Refunds**, always with `reverse_transfer` and `refund_application_fee`, so the host's share and the fee are reversed in proportion:
+**Capture or release.** Each case is decided once and recorded as the payment's `hold_action`:
 
-| Case                                                                                                                                                       | Refund                                                               |
-| ---------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
-| Driver cancels before the host's cutoff                                                                                                                    | Full                                                                 |
-| Driver cancels after the cutoff, or no-show                                                                                                                | None                                                                 |
-| Host cancels, or declines a request                                                                                                                        | Full (a request's hold is released)                                  |
-| The charger let the driver down: a start that failed, the car plugged in but never charged, or the charger offline, with no session by the end of the slot | Full, automatically                                                  |
-| Anything else (a session that went partly wrong, a dispute)                                                                                                | Support decides, full or partial (`POST /admin/bookings/:id/refund`) |
+| Case                                                                                                                                                       | Hold                                  |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------- |
+| Driver cancels before the host's cutoff                                                                                                                    | Released                              |
+| Driver cancels after the cutoff, or no-show                                                                                                                | Captured in full                      |
+| Host cancels, or declines a request; a request expires; the platform cancels                                                                               | Released                              |
+| Host makes an emergency stop during the booking's session (counts as the host cancelling)                                                                  | Released, never captured              |
+| Driver stops early, before the slot ends                                                                                                                   | Captured in full after reconciliation |
+| The charger let the driver down: a start that failed, the car plugged in but never charged, or the charger offline, with no session by the end of the slot | Released, never captured              |
+| A session the charger ended (or faulted in) without delivering anything                                                                                    | Released, never captured              |
+| Anything else, once the session is closed (reconciled, or flagged `needs_review` for support)                                                              | Captured in full: the booked price    |
 
-**Doing it safely.** Every change first claims the booking's status (a guarded update; a refund the change owes is recorded in the same transaction), then calls Stripe with one idempotency key per logical action: the booking's charge, its capture, its release, each refund (keyed by the refund row). A call that fails or goes unanswered is recorded on the payment or refund row, and a `resume-payment` job (queued at once, and by the minute sweep) finishes it with the same key, so nothing is charged, captured or refunded twice. The sweep also re-queues lifecycle jobs that went missing (request expiry, no-show).
+What is captured is always the booked price, never the time actually plugged in. After capture, support can still refund in full or in part (`POST /admin/bookings/:id/refund`), always with `reverse_transfer` and `refund_application_fee`, so the host's share and the fee are reversed in proportion. Bookings charged before ADR 0006 keep the refund rules of ADR 0005.
 
-**Webhooks** (`/webhooks/stripe`) are verified by signature and processed idempotently by event id. They only record what Stripe did and never move money: `payment_intent.succeeded`, `payment_failed` and `canceled` update the payment; `charge.refunded` confirms pending refunds; `charge.dispute.*` records card disputes for support; `account.updated` mirrors the host's payout status.
+**A lapsed hold or a failed capture** is not retried blindly. A capture Stripe refuses (the hold expired or was cancelled), or a `payment_intent.canceled` for a hold that was owed a capture, makes the payment `unpaid` and is logged for support to follow up with the driver; the booking stays as it is. Only a call that went unanswered is repeated, with the same idempotency key.
+
+**Doing it safely.** Every change first claims the booking's (or session's) status with a guarded update, recording the `hold_action` it decides (or, for an already captured booking, the refund it owes) in the same transaction, then calls Stripe with one idempotency key per logical action: the booking's hold, its capture, its release, each refund (keyed by the refund row). A call that fails or goes unanswered is recorded on the payment or refund row, and a `resume-payment` job (queued at once, and by the minute sweep) finishes it with the same key, so nothing is held, captured, released or refunded twice. The sweep also re-queues lifecycle jobs that went missing (request expiry, no-show).
+
+**Webhooks** (`/webhooks/stripe`) are verified by signature and processed idempotently by event id. They only record what Stripe did and never move money: `payment_intent.amount_capturable_updated` records a hold, `succeeded` a capture, `canceled` a release or a lapsed hold (`unpaid` when a capture was owed), `payment_failed` a hold that did not go through; `charge.refunded` confirms pending refunds; `charge.dispute.*` records card disputes for support; `account.updated` mirrors the host's payout status.
 
 ## 8. OCPP gateway: Zappi profile
 
@@ -422,20 +446,26 @@ GET    /hosts/chargers/:id/onboarding?wait=N     long-polls for the first BootNo
 PATCH  /hosts/chargers/:id                       pricing, availability, instant book, night-rate window
 POST   /hosts/chargers/:id/stop                  host's emergency stop of the session charging now
 
-POST   /bookings                                 request (price held) or instant-confirm (charged); rate limited
-POST   /bookings/:id/approve | /decline          host: charge the held price, or release it
-POST   /bookings/:id/cancel                      either side; refund rules applied
+POST   /bookings                                 request or instant-confirm; price held on the card; rate limited
+POST   /bookings/:id/approve | /decline          host: confirm and keep the hold, or release it
+POST   /bookings/:id/cancel                      either side; hold released or captured by the rules
 POST   /bookings/:id/arrive                      driver, inside the window
 POST   /bookings/:id/start | /stop               remote start and stop
 GET    /bookings/:id/session                     live state
-GET    /bookings/:id/receipt                     price paid, refunds, the session as evidence
-POST   /bookings/:id/review | /dispute           driver: rate the host; dispute a finished booking
+GET    /bookings/:id/receipt                     held and charged (or released), refunds, the session as evidence
+POST   /bookings/:id/review                      either side rates the other, once (section 9.3)
+GET    /bookings/:id/reviews                     the caller's review, and the other side's once revealed
+GET    /bookings/:id/driver-reviews              the booking's host: what other hosts said about the driver
+GET    /chargers/:id/reviews                     drivers' reviews of the charger's host, paged
+GET    /me/reviews/pending                       bookings the caller can still review
+POST   /reviews/:id/report                       flag a review for support
+POST   /bookings/:id/dispute                     driver: dispute a finished booking
 
 POST   /admin/bookings/:id/refund                support: refund in full or in part
 POST   /webhooks/stripe
 ```
 
-Errors are `application/problem+json` (RFC 9457) with a stable `code` and the request id. Booking and hosting need a verified phone number (403 otherwise). Hosts see and change only their own chargers; any other charger id is 404. Search and listings are rate limited per client IP, and Better Auth limits its own routes.
+Booking a slot that ends more than 6 days ahead is 422 `beyond-booking-horizon`. Errors are `application/problem+json` (RFC 9457) with a stable `code` and the request id. Booking and hosting need a verified phone number (403 otherwise). Hosts see and change only their own chargers; any other charger id is 404. Search and listings are rate limited per client IP, and Better Auth limits its own routes.
 
 Internal admin views (chargers, sessions, OCPP message log) come later, behind their own role.
 
@@ -456,14 +486,23 @@ Messages are JSON text frames with a `type`. Their Zod schemas (`serverMessageSc
 
 Two sources feed it: the gateway's `charger_events` (session started, meter, status, session stopped, and the charger's connection state), through the API's one `LISTEN` connection, and the API's own changes (arrival, start and stop, failed starts, and the booking routes). Each update re-reads the rows, so a message carries the current state, and nothing is read for a booking or charger no connected user may see.
 
-The live session's `status` is a session status, or `not_started` before the first start, or `scheduled` while a delayed start waits. `elapsed` counts seconds since charging started; the booking was paid upfront, so the live state carries no running cost. `lastSeenAt` is when the charger last reported on the session; the app shows its age, since the state is always "last known at time T".
+The live session's `status` is a session status, or `not_started` before the first start, or `scheduled` while a delayed start waits. `elapsed` counts seconds since charging started; the booked price is fixed, so the live state carries no running cost. `lastSeenAt` is when the charger last reported on the session; the app shows its age, since the state is always "last known at time T".
 
 ### 9.2 Session control
 
-- **Arrive** (`POST /bookings/:id/arrive`, the driver of a paid booking, from `ARRIVAL_LEAD_MINUTES` (default 4 hours) before the slot until it ends): `confirmed` becomes `arrived`. A position sent with it is compared with the charger's and the distance recorded (more than 300 m is noted, never refused). The window-end stop is scheduled.
-- **Start** (`POST /bookings/:id/start`, an arrived, paid booking; before the slot it becomes a scheduled start at the slot start): a `starting` session is created and `remoteStart(chargeboxId, idTag)` sent. Accepted: a job fails the start if no `StartTransaction` arrives within 120 s, and sends `TriggerMessage(StatusNotification)`. Rejected while the charger reports a transaction open: a soft `Reset`, and one retry by a job 20 s later. Rejected otherwise, offline or no answer: the session is `failed` with a reason and copy the app shows ("The charger didn't respond. Check the cable is plugged in, then try again."), and starting again retries. Starting while a start is pending or a session runs returns it unchanged.
+- **Arrive** (`POST /bookings/:id/arrive`, the driver of a booking whose price is held, from `ARRIVAL_LEAD_MINUTES` (default 4 hours) before the slot until it ends): `confirmed` becomes `arrived`. A position sent with it is compared with the charger's and the distance recorded (more than 300 m is noted, never refused). The window-end stop is scheduled.
+- **Start** (`POST /bookings/:id/start`, an arrived booking whose price is held; before the slot it becomes a scheduled start at the slot start): a `starting` session is created and `remoteStart(chargeboxId, idTag)` sent. Accepted: a job fails the start if no `StartTransaction` arrives within 120 s, and sends `TriggerMessage(StatusNotification)`. Rejected while the charger reports a transaction open: a soft `Reset`, and one retry by a job 20 s later. Rejected otherwise, offline or no answer: the session is `failed` with a reason and copy the app shows ("The charger didn't respond. Check the cable is plugged in, then try again."), and starting again retries. Starting while a start is pending or a session runs returns it unchanged.
 - **Scheduled start**: `startAt` (inside the slot), or starting before the slot, records the plug-in and has a job send the remote start at that time; waiting is never billed.
-- **Stop** (`POST /bookings/:id/stop`, the driver) sends `remoteStop(chargeboxId, transactionId)`; a job does the same 5 minutes after the slot ends. The session closes when `StopTransaction` arrives. Stopping is idempotent and changes nothing about what was paid.
+- **Stop** (`POST /bookings/:id/stop`, the driver) sends `remoteStop(chargeboxId, transactionId)`; a job does the same 5 minutes after the slot ends. The session closes when `StopTransaction` arrives. Stopping is idempotent and changes nothing about what is charged: stopping early still pays the booked price.
+- **Emergency stop** (`POST /hosts/chargers/:id/stop`, the host): the session on their charger gets `remoteStop`; it counts as the host cancelling, so the driver's hold is released, never captured (recorded before the stop is sent).
+
+### 9.3 Reviews
+
+Two-way and double-blind ([ADR 0007](adr/0007-two-way-reviews.md)). After a booking the driver rates the host and the host rates the driver: 1 to 5, with an optional comment of at most 500 characters (trimmed, no links or phone numbers), once each and never changed. The driver reviews a completed booking; the host a completed booking or a no-show; nobody a cancelled one. Either side may review until 14 days after the slot ends.
+
+A review is hidden from the other side, and counts in no average or list, until both sides have reviewed or the window closes, whichever is first; its author always sees it. `reviews.visible_at` records when it becomes visible: the window's close, brought forward when the second review arrives (both are written under a per-booking advisory lock).
+
+Ratings are computed when read from the reviews visible then, over an index on `(reviewee_id, reviewer_side, visible_at)`. Drivers see the host's rating (across their chargers) in search and on the listing; hosts see the driver's rating and completed bookings on every booking and request (`/hosts/bookings`, `/bookings/:id`, the dashboard and the calendar). Below 3 visible reviews a rating is "New": `isNew` is true and `rating` null. Review lists show the reviewer's first name only and nothing about the booking. An hour after a session stops, a notification asks each side that has not reviewed to do so; `GET /me/reviews/pending` lists the rest. A review can be reported for support (`review_reports`). Deleting an account keeps the reviews by and about the user, so their ratings still count, but removes their comments.
 
 ## 10. Security, privacy and compliance hooks
 
@@ -492,7 +531,9 @@ The deployment target is deliberately open ([ADR 0004](adr/0004-hosting-portabil
 ## 12. Open questions
 
 1. Can a Zappi keep an OCPP binding and a myenergi API consent at the same time? This decides whether the vendor's session history can be a second evidence source.
-2. Is the Zappi's internal meter accurate enough to bill per kWh in the UK and Ireland? Until that is answered, billing is by time and kWh is informational.
+2. Billing per kWh in Ireland needs MID-certified metering, which the Zappi's internal meter is not, so billing is by time and kWh is informational. Would a separate MID-certified meter (or a charger with one) be worth supporting later?
 3. What terms, pricing and rate limits apply to myenergi's third-party API?
-4. Destination charges pay the host at the charge, so a later refund can leave a host's Stripe balance negative until later bookings cover it. Is that acceptable, or should payouts be delayed? Legal and Stripe review before launch.
+4. Destination charges pay the host at capture, so a support refund after capture can leave a host's Stripe balance negative until later bookings cover it. Is that acceptable, or should payouts be delayed? Legal and Stripe review before launch.
 5. What insurance should hosts have? Launch with a contractual guarantee and the per-host session cap.
+6. Can a booking force the Zappi into FAST mode, so a host's solar or ECO mode cannot starve the driver? See the open question in [ADR 0006](adr/0006-hold-then-charge.md#open-question-forcing-fast-mode-for-bookings).
+7. Unpaid bookings (a hold that lapsed, a capture Stripe refused) are left to support. Is an off-session re-charge worth adding once there is data on how often it happens?

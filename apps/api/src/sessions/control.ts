@@ -6,12 +6,14 @@ import {
   ChargerControlError,
   type ControlResult,
   isOpenSession,
+  isPaymentSecured,
   type SessionFailureReason,
   startAtProblem,
   windowEndStopAt,
 } from "@nd/domain";
 
 import { findOwnedCharger } from "../data/hosts.ts";
+import { decideBookingHold } from "../data/payments.ts";
 import {
   chargerHasOpenTransaction,
   findSessionContext,
@@ -82,8 +84,8 @@ const notPaid = () =>
   new HttpProblem(
     409,
     "payment-pending",
-    "This booking is not paid yet",
-    "Charging is unlocked once the payment has gone through. Try again in a minute.",
+    "The payment for this booking is not in place yet",
+    "Charging is unlocked once the price is held on your card. Try again in a minute.",
   );
 
 /**
@@ -105,7 +107,7 @@ export async function arrive(
   if (booking.status !== "confirmed") {
     throw new HttpProblem(409, "cannot-arrive", "This booking is not waiting for you");
   }
-  if (paymentStatus !== "paid") throw notPaid();
+  if (!isPaymentSecured(paymentStatus)) throw notPaid();
   const now = services.clock.now();
   const lead = services.timings.arrivalLeadMinutes;
   const timing = arrivalTiming(booking.slot, now, lead);
@@ -274,7 +276,7 @@ export async function startCharging(
   const { booking, session } = context;
   if (session !== null && isOpenSession(session.status)) return;
   if (booking.status === "active" || scheduledStartPending(context)) return;
-  if (context.paymentStatus !== "paid") throw notPaid();
+  if (!isPaymentSecured(context.paymentStatus)) throw notPaid();
   if (booking.status !== "arrived") {
     throw new HttpProblem(
       409,
@@ -377,7 +379,11 @@ async function sendRemoteStop(
  * The host's emergency stop: the booking session charging on their charger
  * gets RemoteStopTransaction, as if the driver had stopped it; the gateway
  * closes it when StopTransaction arrives. 404 unless the user hosts the
- * charger, 409 when nothing is charging on it. No payment is taken here.
+ * charger, 409 when nothing is charging on it. It counts as the host
+ * cancelling (docs/adr/0006-hold-then-charge.md): the driver's hold is to be
+ * released, not captured, recorded before the stop is sent; the release
+ * itself follows when the session closes. (A booking charged upfront before
+ * holds is not refunded automatically.)
  */
 export async function emergencyStop(
   services: SessionServices,
@@ -390,6 +396,12 @@ export async function emergencyStop(
   const transactionId = open?.session.ocppTransactionId ?? null;
   if (open === undefined || transactionId === null) {
     throw new HttpProblem(409, "nothing-charging", "No booking is charging on this charger");
+  }
+  if (await decideBookingHold(services.db, open.booking.id, "release")) {
+    services.log.info(
+      { bookingId: open.booking.id },
+      "host stopped the booking; hold to be released",
+    );
   }
   await sendRemoteStop(services, charger.chargeboxId, transactionId);
   services.realtime.sessionChanged(open.booking.id);

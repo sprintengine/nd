@@ -6,7 +6,7 @@ import { SESSION_STATUSES } from "./status.ts";
 // Rules for starting and stopping a charging session from the app: when the
 // driver may say they have arrived, when a start may be scheduled, how long a
 // remote start may take, and the live figures shown while charging. Pure
-// functions; the API applies them. The booking was paid upfront, so none of
+// functions; the API applies them. The booked price is fixed, so none of
 // this decides what anyone pays.
 
 const MINUTE_MS = 60_000;

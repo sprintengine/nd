@@ -13,11 +13,12 @@ import {
   hosts,
   hostTaxDetails,
   payments,
+  reviewReports,
   reviews,
   users,
 } from "@nd/db";
 import { TERMINAL_BOOKING_STATUSES } from "@nd/domain";
-import { and, asc, eq, inArray, isNull, lte, notInArray, or, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNotNull, isNull, lte, notInArray, or, sql } from "drizzle-orm";
 
 import { hasRefundInFlight } from "../data/payments.ts";
 import type { StripePayments } from "../stripe/payments.ts";
@@ -26,7 +27,8 @@ import type { StripePayments } from "../stripe/payments.ts";
 // window: the user is signed out everywhere at once, and `processDueDeletions`
 // anonymises the account once the window has passed. Bookings, sessions,
 // payments and refunds are kept for accounting; they keep pointing at the
-// user's row, which becomes a tombstone with no personal data in it. The
+// user's row, which becomes a tombstone with no personal data in it. Reviews
+// by and about the user keep their ratings and lose their comments. The
 // driver's Stripe Customer (name, email, saved cards) is deleted; a host's
 // tax details are kept, still encrypted, while platform reporting needs them.
 
@@ -287,7 +289,19 @@ async function anonymise(
     );
 
   await tx.update(bookings).set({ vehiclePlate: null }).where(eq(bookings.driverId, userId));
-  await tx.update(reviews).set({ comment: null }).where(eq(reviews.reviewerId, userId));
+  // Reviews stay, so ratings keep counting in averages, but lose their words:
+  // those the user wrote and those written about them (ADR 0007). The
+  // reviewer shows without a name from now on.
+  await tx
+    .update(reviews)
+    .set({ comment: null })
+    .where(
+      and(
+        or(eq(reviews.reviewerId, userId), eq(reviews.revieweeId, userId)),
+        isNotNull(reviews.comment),
+      ),
+    );
+  await tx.update(reviewReports).set({ details: null }).where(eq(reviewReports.reporterId, userId));
 
   const [host] = await tx.select({ id: hosts.id }).from(hosts).where(eq(hosts.userId, userId));
   if (host !== undefined) {

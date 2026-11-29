@@ -55,7 +55,7 @@ export function sessionContext(
     booking,
     charger: { id: CHARGER_ID, chargeboxId: "NDTEST0001", location: { lat: 53.326, lng: -6.256 } },
     hostUserId: HOST_USER_ID,
-    paymentStatus: overrides.paymentStatus === undefined ? "paid" : overrides.paymentStatus,
+    paymentStatus: overrides.paymentStatus === undefined ? "authorised" : overrides.paymentStatus,
     session:
       overrides.session === null || overrides.session === undefined
         ? null

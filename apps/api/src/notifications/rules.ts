@@ -36,6 +36,8 @@ export interface NotificationFacts {
   readonly settled?: SettledAmounts | undefined;
   /** The host of the charger, for charger alerts. */
   readonly chargerHostUserId?: string | undefined;
+  /** For a review prompt: who has reviewed the booking, and whether its window is open. */
+  readonly review?: { readonly reviewerIds: readonly string[]; readonly windowOpen: boolean };
 }
 
 /** A captured payment: the amount billed to the driver and the host's share, in cents. */
@@ -195,6 +197,18 @@ export function messageFor(
         data: bookingData,
       };
     }
+    case "rate_your_stay":
+      return {
+        title: "Rate your stay",
+        body: `How was charging on ${slot}? Your host won't see your review until they've left theirs.`,
+        data: bookingData,
+      };
+    case "rate_your_driver":
+      return {
+        title: "Rate your driver",
+        body: `How did ${slot} go? Your guest won't see your review until they've left theirs.`,
+        data: bookingData,
+      };
   }
 }
 
@@ -242,6 +256,14 @@ function recipients(
       return [{ userId: host, kind: "session_ended" }];
     case "start_failed":
       return [{ userId: driver, kind: "start_failed" }];
+    case "review_prompt": {
+      const review = facts.review;
+      if (review === undefined || !review.windowOpen || booking.status !== "completed") return [];
+      return [
+        { userId: driver, kind: "rate_your_stay" as const },
+        { userId: host, kind: "rate_your_driver" as const },
+      ].filter((recipient) => !review.reviewerIds.includes(recipient.userId));
+    }
   }
 }
 

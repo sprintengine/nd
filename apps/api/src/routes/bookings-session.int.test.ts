@@ -73,11 +73,11 @@ interface Booking {
   readonly slot: { start: Date; end: Date };
 }
 
-/** A confirmed, paid booking of the driver at a new charger of the host, starting `startIn` from now. */
+/** A confirmed booking of the driver, its price held, at a new charger of the host, starting `startIn` from now. */
 async function newBooking({
   startIn = -10 * MINUTE,
   hours = 2,
-  paid = true,
+  held = true,
 } = {}): Promise<Booking> {
   const [hostRow] = await h.database.db
     .insert(hosts)
@@ -123,7 +123,7 @@ async function newBooking({
   await h.database.db.insert(payments).values({
     bookingId: booking.id,
     amountCents: quote(slot, 250),
-    status: paid ? "paid" : "authorised",
+    status: held ? "authorised" : "pending",
   });
   return { id: booking.id, chargerId: charger.id, chargeboxId, idTag, slot };
 }
@@ -238,7 +238,7 @@ describe("POST /bookings/:id/arrive", () => {
     expect(strangerSocket.messages.filter((message) => message.type !== "ready")).toEqual([]);
   });
 
-  it("refuses an arrival too early, one after the slot, and one not paid for", async () => {
+  it("refuses an arrival too early, one after the slot, and one whose price is not held", async () => {
     // Drivers may arrive and plug in up to 4 hours ahead.
     const later = await newBooking({ startIn: 5 * 60 * MINUTE });
     const early = await call("POST", `/bookings/${later.id}/arrive`, driver, {});
@@ -247,7 +247,7 @@ describe("POST /bookings/:id/arrive", () => {
     clock.current = new Date(later.slot.start.getTime() - 4 * 60 * MINUTE);
     expect((await call("POST", `/bookings/${later.id}/arrive`, driver, {})).statusCode).toBe(200);
 
-    const unpaid = await newBooking({ paid: false });
+    const unpaid = await newBooking({ held: false });
     const refused = await call("POST", `/bookings/${unpaid.id}/arrive`, driver, {});
     expect(refused.statusCode).toBe(409);
     expect(refused.json<{ code: string }>().code).toBe("payment-pending");
@@ -508,7 +508,7 @@ describe("scheduled start", () => {
     // Starting again keeps the schedule.
     expect((await start(booking)).status).toBe("scheduled");
 
-    // Nothing is counted while charging waits: the booking was paid upfront.
+    // Nothing is counted while charging waits: the booked price is fixed.
     clock.current = new Date(clock.current.getTime() + 60 * MINUTE);
     expect(await sessionOf(booking.id)).toMatchObject({ status: "scheduled", elapsed: 0 });
 

@@ -44,6 +44,7 @@ describe("runMigrations", () => {
           "meter_values",
           "ocpp_messages",
           "payments",
+          "review_reports",
           "reviews",
           "sessions",
           "refunds",

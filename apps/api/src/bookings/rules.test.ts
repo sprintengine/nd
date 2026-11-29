@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   coveringRule,
   driverSeesAddress,
+  horizonProblem,
   ID_TAG_LENGTH,
   isSlotTaken,
   localDay,
@@ -91,6 +92,18 @@ describe("localDay", () => {
       start: new Date("2027-07-13T23:00:00Z"),
       end: new Date("2027-07-14T23:00:00Z"),
     });
+  });
+});
+
+describe("horizonProblem", () => {
+  const now = new Date("2027-01-11T12:00:00Z");
+
+  it("accepts a slot ending up to 6 days after now, and explains a later one", () => {
+    expect(horizonProblem(window("2027-01-16T22:00Z", "2027-01-17T12:00Z"), now)).toBeUndefined();
+    const problem = horizonProblem(window("2027-01-17T10:00Z", "2027-01-17T12:01Z"), now);
+    expect(problem).toContain("within 6 days");
+    expect(problem).toContain("2027-01-17T12:00:00.000Z");
+    expect(problem).toContain("held on your card");
   });
 });
 

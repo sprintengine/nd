@@ -33,6 +33,7 @@ describe("schema", () => {
       "ocpp_messages",
       "payments",
       "refunds",
+      "review_reports",
       "reviews",
       "sessions",
       "stripe_webhook_events",
@@ -40,10 +41,11 @@ describe("schema", () => {
     ]);
   });
 
-  it("cascades deletes only to availability rules and device tokens", () => {
+  it("cascades deletes only to availability rules, device tokens and review reports", () => {
     const cascading = foreignKeys.filter((foreignKey) => foreignKey.onDelete !== "no action");
     expect(cascading).toEqual([
       { from: "availability_rules", to: "chargers", onDelete: "cascade" },
+      { from: "review_reports", to: "reviews", onDelete: "cascade" },
       { from: "device_tokens", to: "users", onDelete: "cascade" },
     ]);
   });

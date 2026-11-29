@@ -18,6 +18,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { type Harness, startHarness } from "../../test/harness.ts";
 import { APP_ORIGIN } from "../../test/http.ts";
+import { decideBookingHold } from "../data/payments.ts";
 import { stripePaymentsFrom } from "../stripe/payments.ts";
 import { DEFAULT_TIMINGS } from "../timings.ts";
 import { reconcileSessionJob, settlementSweepJob } from "./jobs.ts";
@@ -109,7 +110,7 @@ interface Booked {
   slot: { start: Date; end: Date };
 }
 
-/** A 4-hour booking tomorrow night (1000 cents), paid upfront with the driver's card. */
+/** A 4-hour booking tomorrow night (1000 cents), held on the driver's card. */
 async function book(): Promise<Booked> {
   const chargerId = await listCharger();
   const start = nightIn(1);
@@ -123,7 +124,7 @@ async function book(): Promise<Booked> {
   expect(response.statusCode, response.body).toBe(201);
   const body = response.json<{ id: string; quotedAmountCents: number; payment: object }>();
   expect(body.quotedAmountCents).toBe(1000);
-  expect(body.payment).toEqual({ status: "paid", amountCents: 1000 });
+  expect(body.payment).toEqual({ status: "authorised", amountCents: 1000 });
   return { bookingId: body.id, chargerId, slot: { start, end } };
 }
 
@@ -190,6 +191,12 @@ async function paymentOf(bookingId: string) {
 async function refundsOf(bookingId: string) {
   const payment = await paymentOf(bookingId);
   return h.database.db.select().from(refunds).where(eq(refunds.paymentId, payment.id));
+}
+
+/** Where the booking's hold stands at stripe-mock: requires_capture, succeeded or canceled. */
+async function holdAt(bookingId: string) {
+  const payment = await paymentOf(bookingId);
+  return h.stripeMock.intents.get(payment.stripePaymentIntentId ?? "")?.status;
 }
 
 /** Money stripe-mock saw move for a booking: captures and refunds of its PaymentIntent. */
@@ -268,7 +275,7 @@ describe("reconciliation", () => {
   let booked: Booked;
   let sessionId: string;
 
-  it("records the energy on session_stopped and moves no money: the booking was paid upfront", async () => {
+  it("records the energy on session_stopped, then captures the booked price", async () => {
     booked = await book();
     sessionId = await insertSession(booked, STOPPED_219);
     const event = {
@@ -297,9 +304,14 @@ describe("reconciliation", () => {
       { timeout: 10_000, interval: 200 },
     );
     expect(await sessionRow(sessionId)).toMatchObject({ kwh: 22.5, reviewReason: null });
-    // Stopping 21 minutes early changes nothing: the driver paid for the booked hours.
-    expect(await paymentOf(booked.bookingId)).toMatchObject({ status: "paid", amountCents: 1000 });
-    expect(await moneyMoved(booked.bookingId)).toEqual({ captures: 0, refunds: 0 });
+    // Stopping 21 minutes early changes nothing: the whole booked price is captured.
+    expect(await paymentOf(booked.bookingId)).toMatchObject({
+      status: "paid",
+      holdAction: "capture",
+      amountCents: 1000,
+    });
+    expect(h.stripeMock.captures.filter((c) => c.amount === 1000).length).toBeGreaterThan(0);
+    expect(await moneyMoved(booked.bookingId)).toEqual({ captures: 1, refunds: 0 });
   });
 
   it("is a no-op when run again", async () => {
@@ -307,10 +319,10 @@ describe("reconciliation", () => {
     await h.jobs.runNow(reconcileSessionJob, { sessionId });
     await h.jobs.runNow(settlementSweepJob, {});
     await h.jobs.drain();
-    expect(await moneyMoved(booked.bookingId)).toEqual({ captures: 0, refunds: 0 });
+    expect(await moneyMoved(booked.bookingId)).toEqual({ captures: 1, refunds: 0 });
   });
 
-  it("shows the driver a receipt: the price paid, and the session as evidence", async () => {
+  it("shows the driver a receipt: the price held then charged, and the session as evidence", async () => {
     const response = await call("GET", `/bookings/${booked.bookingId}/receipt`, driver);
     expect(response.statusCode, response.body).toBe(200);
     expect(response.json()).toEqual({
@@ -322,7 +334,10 @@ describe("reconciliation", () => {
       end: booked.slot.end.toISOString(),
       bookedMinutes: 240,
       pricePerHourCents: 250,
-      paidCents: 1000,
+      heldCents: 1000,
+      chargedCents: 1000,
+      paymentOutcome: "charged",
+      paymentSummary: "Held €10.00 at booking · Charged €10.00 after your session",
       refunds: [],
       refundedCents: 0,
       totalCents: 1000,
@@ -361,17 +376,13 @@ describe("reconciliation", () => {
       role: "host",
       card: null,
       hostEarnings: { grossCents: 1000, cardFeeCents: 40, platformFeeCents: 0, netCents: 960 },
-      canReview: false,
+      canReview: true,
     });
     const other = await call("GET", `/bookings/${booked.bookingId}/receipt`, stranger);
     expect(other.statusCode).toBe(404);
   });
 
-  it("lets the driver review once, and the listing shows the rating", async () => {
-    const byHost = await call("POST", `/bookings/${booked.bookingId}/review`, hostCookie, {
-      rating: 5,
-    });
-    expect(byHost.statusCode).toBe(403);
+  it("lets each side review once, and the receipt shows the viewer's own review", async () => {
     const first = await call("POST", `/bookings/${booked.bookingId}/review`, driver, {
       rating: 4,
       comment: "Easy to find, worked first time",
@@ -384,14 +395,27 @@ describe("reconciliation", () => {
     expect(again.statusCode).toBe(409);
     expect(again.json()).toMatchObject({ code: "already-reviewed" });
 
-    const listing = await call("GET", `/chargers/${booked.chargerId}`);
-    expect(listing.json()).toMatchObject({
-      rating: 4,
-      reviewCount: 1,
-      host: { rating: 4, reviewCount: 1 },
+    // The host still may review, and sees no review of theirs on the receipt yet.
+    const hostReceipt = await call("GET", `/bookings/${booked.bookingId}/receipt`, hostCookie);
+    expect(hostReceipt.json()).toMatchObject({ review: null, canReview: true });
+    const byHost = await call("POST", `/bookings/${booked.bookingId}/review`, hostCookie, {
+      rating: 5,
     });
+    expect(byHost.statusCode, byHost.body).toBe(201);
+
     const receipt = await call("GET", `/bookings/${booked.bookingId}/receipt`, driver);
     expect(receipt.json()).toMatchObject({ review: { rating: 4 }, canReview: false });
+    expect(
+      (await call("GET", `/bookings/${booked.bookingId}/receipt`, hostCookie)).json(),
+    ).toMatchObject({ review: { rating: 5 }, canReview: false });
+    // Both reviewed, so the driver's counts; one review is too few for an average.
+    const listing = await call("GET", `/chargers/${booked.chargerId}`);
+    expect(listing.json()).toMatchObject({
+      rating: null,
+      reviewCount: 1,
+      isNew: true,
+      host: { rating: null, reviewCount: 1, isNew: true },
+    });
   });
 
   it("has no receipt or review before the booking finishes", async () => {
@@ -409,7 +433,7 @@ describe("reconciliation", () => {
       .where(eq(bookings.id, pending.bookingId));
   });
 
-  it("flags a meter that does not add up, and support refunds by hand", async () => {
+  it("flags a meter that does not add up, captures all the same, and support refunds by hand", async () => {
     const mismatch = await book();
     const id = await insertSession(mismatch, {
       ...STOPPED_219,
@@ -420,7 +444,8 @@ describe("reconciliation", () => {
       status: "needs_review",
       reviewReason: "meter_mismatch",
     });
-    expect(await moneyMoved(mismatch.bookingId)).toEqual({ captures: 0, refunds: 0 });
+    // The price is for the slot, not the energy: captured; support settles any complaint.
+    expect(await moneyMoved(mismatch.bookingId)).toEqual({ captures: 1, refunds: 0 });
 
     // Support refunds part of it; only admins may, and never more than was paid.
     const path = `/admin/bookings/${mismatch.bookingId}/refund`;
@@ -437,7 +462,7 @@ describe("reconciliation", () => {
     // A retried request (same operation id) returns the same refund: nothing more is refunded.
     const retried = await call("POST", path, stranger, ask(500));
     expect(retried.json()).toMatchObject({ amountCents: 500, status: "succeeded" });
-    expect(await moneyMoved(mismatch.bookingId)).toEqual({ captures: 0, refunds: 1 });
+    expect(await moneyMoved(mismatch.bookingId)).toEqual({ captures: 1, refunds: 1 });
     expect(await refundsOf(mismatch.bookingId)).toMatchObject([
       { amountCents: 500, reason: "support", note, issuedById: admins[0], operationId },
     ]);
@@ -470,7 +495,7 @@ describe("a session that delivered nothing", () => {
     return { booked, sessionId };
   }
 
-  it("is refunded in full when the charger ended it or faulted, and not otherwise", async () => {
+  it("is released, never charged, when the charger ended it or faulted, and charged otherwise", async () => {
     const powerLoss = await emptySession("PowerLoss");
     const faulted = await emptySession("Remote");
     await h.database.db.insert(ocppMessages).values({
@@ -488,17 +513,23 @@ describe("a session that delivered nothing", () => {
       expect((await sessionRow(sessionId)).status).toBe("reconciled");
     }
     for (const { booked } of [powerLoss, faulted]) {
-      expect(await refundsOf(booked.bookingId)).toMatchObject([
-        { amountCents: 1000, reason: "charger_fault", status: "succeeded" },
-      ]);
+      expect(await paymentOf(booked.bookingId)).toMatchObject({
+        status: "cancelled",
+        holdAction: "release",
+      });
+      expect(await holdAt(booked.bookingId)).toBe("canceled");
+      expect(await moneyMoved(booked.bookingId)).toEqual({ captures: 0, refunds: 0 });
     }
-    expect(await refundsOf(unplugged.booked.bookingId)).toEqual([]);
-    // Running it again refunds nothing more.
+    // The driver unplugged: not the charger's doing, so the booked price is charged.
+    expect(await paymentOf(unplugged.booked.bookingId)).toMatchObject({ status: "paid" });
+    expect(await moneyMoved(unplugged.booked.bookingId)).toEqual({ captures: 1, refunds: 0 });
+    // Running it again moves nothing more.
     await h.jobs.runNow(reconcileSessionJob, { sessionId: powerLoss.sessionId });
-    expect(await moneyMoved(powerLoss.booked.bookingId)).toEqual({ captures: 0, refunds: 1 });
+    expect(await moneyMoved(powerLoss.booked.bookingId)).toEqual({ captures: 0, refunds: 0 });
+    expect(await holdAt(powerLoss.booked.bookingId)).toBe("canceled");
   });
 
-  it("is refunded in full when the charger dropped it without delivering anything", async () => {
+  it("is released when the charger dropped it without delivering anything", async () => {
     clock.current = new Date();
     const booked = await book();
     const sessionId = await insertSession(booked, {
@@ -511,9 +542,29 @@ describe("a session that delivered nothing", () => {
     await h.jobs.runNow(settlementSweepJob, {});
     await h.jobs.drain();
     expect(await sessionRow(sessionId)).toMatchObject({ status: "reconciled", kwh: 0 });
-    expect(await refundsOf(booked.bookingId)).toMatchObject([
-      { amountCents: 1000, reason: "charger_fault" },
-    ]);
+    expect(await paymentOf(booked.bookingId)).toMatchObject({ status: "cancelled" });
+    expect(await refundsOf(booked.bookingId)).toEqual([]);
+  });
+});
+
+describe("a session the host stopped in an emergency", () => {
+  it("counts as the host cancelling: the hold is released when the session closes, never captured", async () => {
+    clock.current = new Date();
+    const booked = await book();
+    const sessionId = await insertSession(booked, STOPPED_219);
+    // What POST /hosts/chargers/:id/stop records before the remote stop is sent.
+    await expect(decideBookingHold(h.database.db, booked.bookingId, "release")).resolves.toBe(true);
+    await expect(decideBookingHold(h.database.db, booked.bookingId, "capture")).resolves.toBe(
+      false,
+    );
+    await h.jobs.runNow(reconcileSessionJob, { sessionId });
+    expect((await sessionRow(sessionId)).status).toBe("reconciled");
+    expect(await paymentOf(booked.bookingId)).toMatchObject({
+      status: "cancelled",
+      holdAction: "release",
+    });
+    expect(await moneyMoved(booked.bookingId)).toEqual({ captures: 0, refunds: 0 });
+    expect(await holdAt(booked.bookingId)).toBe("canceled");
   });
 });
 
@@ -556,7 +607,7 @@ describe("a session without a StopTransaction", () => {
       .from(bookings)
       .where(eq(bookings.id, booked.bookingId));
     expect(booking?.status).toBe("completed");
-    expect(await moneyMoved(booked.bookingId)).toEqual({ captures: 0, refunds: 0 });
+    expect(await moneyMoved(booked.bookingId)).toEqual({ captures: 1, refunds: 0 });
     expect(
       (await call("GET", `/bookings/${booked.bookingId}/receipt`, driver)).json(),
     ).toMatchObject({ totalCents: 1000, session: { kwh: 21, stopReason: "NoStopTransaction" } });
@@ -582,13 +633,13 @@ describe("an arrival that never got a session", () => {
     return row?.status;
   };
 
-  it("is a no-show, not refunded, when the driver never plugged in", async () => {
+  it("is a no-show, captured in full, when the driver never plugged in", async () => {
     const booked = await arrivedBooking();
     clock.current = new Date(booked.slot.end.getTime() + 11 * MINUTE);
     await h.jobs.runNow(settlementSweepJob, {});
     await h.jobs.drain();
     expect(await statusOf(booked.bookingId)).toBe("no_show");
-    expect(await refundsOf(booked.bookingId)).toEqual([]);
+    expect(await moneyMoved(booked.bookingId)).toEqual({ captures: 1, refunds: 0 });
   });
 
   /** A start that timed out, and the connector state the charger reported just after. */
@@ -612,7 +663,7 @@ describe("an arrival that never got a session", () => {
     });
   }
 
-  it("is not refunded when the driver alone stopped the start, or nothing was plugged in", async () => {
+  it("is captured when the driver alone stopped the start, or nothing was plugged in", async () => {
     const stoppedByDriver = await arrivedBooking();
     await h.database.db
       .update(bookings)
@@ -630,11 +681,11 @@ describe("an arrival that never got a session", () => {
     await h.jobs.drain();
     for (const booked of [stoppedByDriver, unplugged]) {
       expect(await statusOf(booked.bookingId)).toBe("no_show");
-      expect(await refundsOf(booked.bookingId)).toEqual([]);
+      expect(await moneyMoved(booked.bookingId)).toEqual({ captures: 1, refunds: 0 });
     }
   });
 
-  it("is refunded in full when the start timed out with the charger saying it was charging", async () => {
+  it("is released when the start timed out with the charger saying it was charging", async () => {
     // A charger that thinks it is charging but never sent StartTransaction.
     const booked = await arrivedBooking();
     await timedOut(booked, "Charging");
@@ -642,24 +693,26 @@ describe("an arrival that never got a session", () => {
     await h.jobs.runNow(settlementSweepJob, {});
     await h.jobs.drain();
     expect(await statusOf(booked.bookingId)).toBe("completed");
-    expect(await refundsOf(booked.bookingId)).toMatchObject([{ reason: "charger_fault" }]);
+    expect(await holdAt(booked.bookingId)).toBe("canceled");
+    expect(await moneyMoved(booked.bookingId)).toEqual({ captures: 0, refunds: 0 });
   });
 
-  it("is refunded in full, automatically, when the charger never started", async () => {
+  it("is released, automatically, when the charger never started", async () => {
     const booked = await arrivedBooking();
     await timedOut(booked, "Preparing");
     clock.current = new Date(booked.slot.end.getTime() + 11 * MINUTE);
     await h.jobs.runNow(settlementSweepJob, {});
     await h.jobs.drain();
     expect(await statusOf(booked.bookingId)).toBe("completed");
-    expect(await refundsOf(booked.bookingId)).toMatchObject([
-      { amountCents: 1000, reason: "charger_fault", status: "succeeded" },
-    ]);
-    expect(await moneyMoved(booked.bookingId)).toEqual({ captures: 0, refunds: 1 });
-    // Running the sweep again refunds nothing more.
+    expect(await paymentOf(booked.bookingId)).toMatchObject({
+      status: "cancelled",
+      holdAction: "release",
+    });
+    expect(await refundsOf(booked.bookingId)).toEqual([]);
+    // Running the sweep again moves nothing.
     await h.jobs.runNow(settlementSweepJob, {});
     await h.jobs.drain();
-    expect(await moneyMoved(booked.bookingId)).toEqual({ captures: 0, refunds: 1 });
+    expect(await moneyMoved(booked.bookingId)).toEqual({ captures: 0, refunds: 0 });
   });
 });
 
@@ -683,9 +736,31 @@ describe("the sweep", () => {
       .from(bookings)
       .where(eq(bookings.id, booked.bookingId));
     expect(row?.status).toBe("no_show");
+    expect(await moneyMoved(booked.bookingId)).toEqual({ captures: 1, refunds: 0 });
   });
 
-  it("resumes a charge whose outcome was never recorded, with the same idempotency key", async () => {
+  it("finishes a capture that was decided but never made, with its key, once", async () => {
+    clock.current = new Date();
+    const booked = await book();
+    // The process stopped after recording the capture, before calling Stripe.
+    await h.database.db
+      .update(bookings)
+      .set({ status: "no_show" })
+      .where(eq(bookings.id, booked.bookingId));
+    await h.database.db
+      .update(payments)
+      .set({ holdAction: "capture" })
+      .where(eq(payments.bookingId, booked.bookingId));
+    await h.jobs.runNow(settlementSweepJob, {});
+    await h.jobs.drain();
+    expect(await paymentOf(booked.bookingId)).toMatchObject({ status: "paid" });
+    expect(await moneyMoved(booked.bookingId)).toEqual({ captures: 1, refunds: 0 });
+    await h.jobs.runNow(settlementSweepJob, {});
+    await h.jobs.drain();
+    expect(await moneyMoved(booked.bookingId)).toEqual({ captures: 1, refunds: 0 });
+  });
+
+  it("resumes a hold whose outcome was never recorded, with the same idempotency key", async () => {
     clock.current = new Date();
     const booked = await book();
     const before = await paymentOf(booked.bookingId);
@@ -704,7 +779,7 @@ describe("the sweep", () => {
     }
     const after = await paymentOf(booked.bookingId);
     expect(after).toMatchObject({
-      status: "paid",
+      status: "authorised",
       stripePaymentIntentId: before.stripePaymentIntentId,
     });
     // The replayed request made no new PaymentIntent.

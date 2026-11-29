@@ -43,6 +43,7 @@ import { registerHostDashboardRoutes } from "./routes/hosts-dashboard.ts";
 import { registerMeRoutes } from "./routes/me.ts";
 import { registerPaymentMethodRoutes } from "./routes/payment-methods.ts";
 import { registerReceiptRoutes } from "./routes/receipts.ts";
+import { registerReviewRoutes } from "./routes/reviews.ts";
 import { registerTaxDetailRoutes } from "./routes/tax-details.ts";
 import { registerStripeWebhook } from "./routes/webhooks.ts";
 import type { Services } from "./services.ts";
@@ -254,6 +255,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     registerStripeWebhook(scope, services, config.stripeWebhookSecret);
     registerTaxDetailRoutes(scope, deps);
     registerReceiptRoutes(scope, services);
+    registerReviewRoutes(scope, services, config.searchRateLimitPerMinute);
     registerBookingDisputeRoutes(scope, services);
     registerHostSessionRoutes(scope, sessionServices);
     registerAdminRoutes(scope, services, config.adminUserIds);

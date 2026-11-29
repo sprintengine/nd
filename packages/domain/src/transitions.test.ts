@@ -83,6 +83,7 @@ describe("payment transitions", () => {
     ["authorised", "paid"],
     ["authorised", "cancelled"],
     ["authorised", "failed"],
+    ["authorised", "unpaid"],
   ] as const)("allow %s -> %s", (from, to) => {
     expect(canTransitionPayment(from, to)).toBe(true);
   });
@@ -92,6 +93,8 @@ describe("payment transitions", () => {
     ["cancelled", "authorised"],
     ["failed", "paid"],
     ["paid", "pending"],
+    ["pending", "unpaid"],
+    ["unpaid", "paid"],
   ] as const)("refuse %s -> %s", (from, to) => {
     expect(canTransitionPayment(from, to)).toBe(false);
   });

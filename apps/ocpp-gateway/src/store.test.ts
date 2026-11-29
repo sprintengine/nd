@@ -220,10 +220,10 @@ describe("status notifications", () => {
 });
 
 describe("idTag facts", () => {
-  it("reads the booking, the host tag and whether a paid booking holds the slot", async () => {
+  it("reads the booking, the host tag and whether a booking with its price held holds the slot", async () => {
     const { store, queries } = setup([
       [
-        /from "bookings" inner join "payments" .*"payments"\."status" = \$2/,
+        /from "bookings" inner join "payments" .*"payments"\."status" in \(\$2, \$3\)/,
         [[BOOKING, "arrived", true]],
       ],
       [/^select "host_id_tag"/, [["HOST1"]]],
@@ -234,8 +234,15 @@ describe("idTag facts", () => {
       hostIdTag: "HOST1",
       paidWindow: true,
     });
-    // Only a paid booking's tag counts.
-    expect(queries[0]?.params).toEqual([at.toISOString(), "paid", CHARGER.id, "TAG", 1]);
+    // Only the tag of a booking whose price is held (or captured) counts.
+    expect(queries[0]?.params).toEqual([
+      at.toISOString(),
+      "authorised",
+      "paid",
+      CHARGER.id,
+      "TAG",
+      1,
+    ]);
   });
 
   it("knows nothing about an unknown tag on an unknown charger", async () => {

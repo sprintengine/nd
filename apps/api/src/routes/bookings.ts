@@ -25,7 +25,9 @@ import {
   hostBookingIds,
 } from "../data/bookings.ts";
 import { HttpProblem, problemResponses } from "../http/problem.ts";
+import { type DriverStanding, driverStandings } from "../reviews/reviews.ts";
 import type { Services } from "../services.ts";
+import { driverStandingSchema } from "./reviews.ts";
 
 const dateTime = z.iso.datetime({ offset: true }).describe("ISO 8601 date-time with offset");
 
@@ -51,7 +53,10 @@ export const bookingSchema = z
     status: bookingStatusSchema,
     start: z.iso.datetime(),
     end: z.iso.datetime(),
-    quotedAmountCents: z.number().int().describe("The booking's price, paid upfront"),
+    quotedAmountCents: z
+      .number()
+      .int()
+      .describe("The booking's price, held on the card at booking and charged after the session"),
     pricePerHourCents: z.number().int(),
     currency: currencySchema,
     kwhCap: z.number().nullable(),
@@ -64,7 +69,7 @@ export const bookingSchema = z
     payment: z
       .object({
         status: paymentStatusSchema.describe(
-          "`authorised` while a request's price is held on the card, `paid` once charged",
+          "`pending` until the hold is in place (or while the driver's bank wants authentication), `authorised` while the price is held on the card, `paid` once charged after the session, `cancelled` once released, `failed` when the card was declined, `unpaid` when a charge that was owed could not be taken",
         ),
         amountCents: z.number().int(),
       })
@@ -75,13 +80,38 @@ export const bookingSchema = z
     address: z.string().nullable(),
     location: latLngSchema.nullable(),
     timezone: z.string().describe("The charger's time zone"),
+    driver: driverStandingSchema
+      .nullable()
+      .describe("The driver's rating and completed bookings; shown to the host only"),
   })
   .meta({ id: "Booking" });
 
 type BookingView = z.infer<typeof bookingSchema>;
 
-/** A booking as its driver or host sees it. */
-export function bookingView(detail: BookingDetail, viewerId: string): BookingView {
+const createdBookingSchema = bookingSchema
+  .extend({
+    paymentAction: z
+      .object({
+        clientSecret: z
+          .string()
+          .describe("The PaymentIntent's client secret, for Stripe's SDK in the app"),
+      })
+      .nullable()
+      .describe(
+        "Set when the driver's bank wants authentication (3-D Secure) before the hold is placed: complete it with Stripe's SDK within 15 minutes, or the booking is cancelled. Null otherwise.",
+      ),
+  })
+  .meta({ id: "CreatedBooking" });
+
+/**
+ * A booking as its driver or host sees it. The host also sees the driver's
+ * standing, from `standings` (by driver id) when given.
+ */
+export function bookingView(
+  detail: BookingDetail,
+  viewerId: string,
+  standings?: ReadonlyMap<string, DriverStanding>,
+): BookingView {
   const { booking, charger, host, driver, payment } = detail;
   const role = host.userId === viewerId ? "host" : "driver";
   const addressVisible = role === "host" || driverSeesAddress(booking.status);
@@ -107,6 +137,7 @@ export function bookingView(detail: BookingDetail, viewerId: string): BookingVie
     address: addressVisible ? charger.address : null,
     location: addressVisible ? charger.location : null,
     timezone: charger.timezone,
+    driver: role === "host" ? (standings?.get(booking.driverId) ?? null) : null,
   };
 }
 
@@ -153,6 +184,16 @@ export function registerBookingRoutes(
   const { db } = services;
   const typed = app.withTypeProvider<ZodTypeProvider>();
 
+  /** Views of bookings for one viewer, with each driver's standing where the viewer hosts. */
+  async function viewsOf(details: readonly BookingDetail[], viewerId: string) {
+    const hosted = details.filter((detail) => detail.host.userId === viewerId);
+    const standings = await driverStandings(
+      services,
+      hosted.map((detail) => detail.booking.driverId),
+    );
+    return details.map((detail) => bookingView(detail, viewerId, standings));
+  }
+
   async function viewFor(bookingId: string, viewerId: string): Promise<BookingView> {
     const detail = await findBookingDetail(db, bookingId);
     if (
@@ -161,7 +202,9 @@ export function registerBookingRoutes(
     ) {
       throw new HttpProblem(404, "booking-not-found", "No such booking");
     }
-    return bookingView(detail, viewerId);
+    const [view] = await viewsOf([detail], viewerId);
+    if (view === undefined) throw new Error("no booking view");
+    return view;
   }
 
   typed.post(
@@ -178,11 +221,11 @@ export function registerBookingRoutes(
       schema: {
         summary: "Book a slot",
         description:
-          "Books a charger for a slot inside one of its availability windows; the slot is the charging window. The price is the slot's minutes at the hourly price, with no fee added, and is paid upfront: with instant book the booking is confirmed and the card charged at once; otherwise the price is held on the card until the host approves (charged) or declines or lets the request expire after 24 hours (released). A driver may have at most 3 requests waiting, and make a limited number of bookings an hour (429). An overlapping slot is 409 and nothing is charged; a declined card is 402. When the payment provider does not answer, the booking is returned with its payment `pending` and finished in the background.",
+          "Books a charger for a slot inside one of its availability windows; the slot is the charging window. The price is the slot's minutes at the hourly price, with no fee added. It is held on the card now and charged after the session (docs/adr/0006-hold-then-charge.md): with instant book the booking is confirmed at once; otherwise it waits for the host to approve (the hold is kept) or decline or let the request expire after 24 hours (the hold is released). The slot must end within 6 days (422 `beyond-booking-horizon`), so the hold outlives it; a card whose hold would lapse too soon after the slot is 422 `hold-too-short`. A driver may have at most 3 requests waiting, and make a limited number of bookings an hour (429). An overlapping slot is 409 and nothing is held; a declined card is 402. When the driver's bank wants authentication, `paymentAction` carries the client secret to complete it in the app. When the payment provider does not answer, the booking is returned with its payment `pending` and finished in the background.",
         tags: ["bookings"],
         body: createBookingBody,
         response: {
-          201: bookingSchema,
+          201: createdBookingSchema,
           ...problemResponses(400, 401, 402, 403, 404, 409, 422, 429, 503),
         },
       },
@@ -190,7 +233,7 @@ export function registerBookingRoutes(
     async (request, reply) => {
       const { userId } = sessionOf(request);
       const body = request.body;
-      const bookingId = await createBooking(services, {
+      const { bookingId, paymentAction } = await createBooking(services, {
         driverId: userId,
         chargerId: body.chargerId,
         window: { start: new Date(body.from), end: new Date(body.to) },
@@ -198,7 +241,7 @@ export function registerBookingRoutes(
         paymentMethodId: body.paymentMethodId,
       });
       void reply.code(201);
-      return viewFor(bookingId, userId);
+      return { ...(await viewFor(bookingId, userId)), paymentAction };
     },
   );
 
@@ -220,8 +263,7 @@ export function registerBookingRoutes(
         ...(request.query.status === undefined ? {} : { statuses: request.query.status }),
         limit: request.query.limit,
       });
-      const details = await findBookingDetails(db, ids);
-      return { bookings: details.map((detail) => bookingView(detail, userId)) };
+      return { bookings: await viewsOf(await findBookingDetails(db, ids), userId) };
     },
   );
 
@@ -231,7 +273,8 @@ export function registerBookingRoutes(
       onRequest: requireUser,
       schema: {
         summary: "Bookings at the host's chargers",
-        description: "Latest slot first; filter by status and by a window the slot overlaps.",
+        description:
+          "Latest slot first; filter by status and by a window the slot overlaps. Each carries the driver's rating and completed bookings (`driver`), so the host can decide on requests.",
         tags: ["bookings", "hosts"],
         querystring: hostListQuery,
         response: { 200: bookingList, ...problemResponses(400, 401) },
@@ -247,8 +290,7 @@ export function registerBookingRoutes(
           : { window: { start: new Date(from), end: new Date(to) } }),
         limit,
       });
-      const details = await findBookingDetails(db, ids);
-      return { bookings: details.map((detail) => bookingView(detail, userId)) };
+      return { bookings: await viewsOf(await findBookingDetails(db, ids), userId) };
     },
   );
 
@@ -275,10 +317,10 @@ export function registerBookingRoutes(
       schema: {
         summary: "Approve a booking request",
         description:
-          "The host of the charger confirms a requested booking; its idTag is issued and the price held on the driver's card is charged. 409 if the slot has been taken since or the hold is not in place yet; 402 when the hold has lapsed, which cancels the booking.",
+          "The host of the charger confirms a requested booking; its idTag is issued. The price held on the driver's card stays held and is charged after the session, like any booking. 409 if the slot has been taken since or the hold is not in place yet.",
         tags: ["bookings", "hosts"],
         params: bookingParams,
-        response: { 200: bookingSchema, ...problemResponses(400, 401, 402, 403, 404, 409) },
+        response: { 200: bookingSchema, ...problemResponses(400, 401, 403, 404, 409) },
       },
     },
     async (request) => {
@@ -315,7 +357,7 @@ export function registerBookingRoutes(
       schema: {
         summary: "Cancel a booking",
         description:
-          "The driver or the host cancels a requested or confirmed booking. A request's hold is released. A confirmed booking is refunded in full when the host cancels or the driver cancels before the host's cutoff (default 2 hours before the start), and not at all when the driver cancels after it. Once the driver has arrived a booking can only be stopped (409).",
+          "The driver or the host cancels a requested or confirmed booking. A request's hold is released. A confirmed booking's hold is released when the host cancels or the driver cancels before the host's cutoff (default 2 hours before the start), and charged in full when the driver cancels after it. Once the driver has arrived a booking can only be stopped (409).",
         tags: ["bookings"],
         params: bookingParams,
         body: reasonBody,

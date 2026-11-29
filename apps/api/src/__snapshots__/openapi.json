@@ -82,7 +82,7 @@
             "type": "integer",
             "minimum": 0,
             "maximum": 9007199254740991,
-            "description": "Seconds since charging started; the booking was paid upfront, so nothing is billed by time or energy"
+            "description": "Seconds since charging started; the booked price is fixed, so nothing is billed by time or energy"
           },
           "lastSeenAt": {
             "anyOf": [
@@ -246,6 +246,246 @@
         },
         "required": ["deletionDueAt"]
       },
+      "OwnReviewInput": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "side": {
+            "type": "string",
+            "enum": ["driver", "host"],
+            "description": "`driver`: you rated the host; `host`: you rated the driver"
+          },
+          "rating": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "comment": {
+            "type": ["string", "null"]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          },
+          "visibleAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+            "description": "When the other side can see it: once they have reviewed too, or when the review window closes"
+          }
+        },
+        "required": ["id", "side", "rating", "comment", "createdAt", "visibleAt"]
+      },
+      "OtherSideReviewInput": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "rating": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "comment": {
+            "type": ["string", "null"]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          }
+        },
+        "required": ["id", "rating", "comment", "createdAt"]
+      },
+      "BookingReviewsInput": {
+        "type": "object",
+        "properties": {
+          "bookingId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "side": {
+            "type": "string",
+            "enum": ["driver", "host"],
+            "description": "The caller's side of the booking"
+          },
+          "canReview": {
+            "type": "boolean"
+          },
+          "reviewWindowClosesAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          },
+          "mine": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OwnReviewInput"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "theirs": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OtherSideReviewInput"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Hidden (null) until you have reviewed too or the window has closed"
+          },
+          "theirsSubmitted": {
+            "type": "boolean",
+            "description": "Whether the other side has reviewed yet"
+          }
+        },
+        "required": [
+          "bookingId",
+          "side",
+          "canReview",
+          "reviewWindowClosesAt",
+          "mine",
+          "theirs",
+          "theirsSubmitted"
+        ]
+      },
+      "PublicReviewInput": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "rating": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "comment": {
+            "type": ["string", "null"]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          },
+          "reviewerFirstName": {
+            "description": "Null once the reviewer deleted their account",
+            "type": ["string", "null"]
+          }
+        },
+        "required": ["id", "rating", "comment", "createdAt", "reviewerFirstName"]
+      },
+      "ReviewPageInput": {
+        "type": "object",
+        "properties": {
+          "reviews": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PublicReviewInput"
+            },
+            "description": "Newest first"
+          },
+          "nextCursor": {
+            "description": "Pass as `cursor` for the next page",
+            "type": ["string", "null"]
+          }
+        },
+        "required": ["reviews", "nextCursor"]
+      },
+      "PendingReviewInput": {
+        "type": "object",
+        "properties": {
+          "bookingId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "chargerId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "side": {
+            "type": "string",
+            "enum": ["driver", "host"],
+            "description": "`driver`: rate the host; `host`: rate the driver"
+          },
+          "start": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          },
+          "end": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          },
+          "otherFirstName": {
+            "type": "string"
+          },
+          "otherReviewed": {
+            "type": "boolean",
+            "description": "The other side has reviewed; yours reveals both"
+          },
+          "reviewWindowClosesAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          }
+        },
+        "required": [
+          "bookingId",
+          "chargerId",
+          "side",
+          "start",
+          "end",
+          "otherFirstName",
+          "otherReviewed",
+          "reviewWindowClosesAt"
+        ]
+      },
+      "DriverStandingInput": {
+        "type": "object",
+        "properties": {
+          "rating": {
+            "description": "Average of visible reviews, to one decimal place; null while fewer than 3 (show \"New\")",
+            "type": ["number", "null"]
+          },
+          "reviewCount": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "Visible reviews"
+          },
+          "isNew": {
+            "type": "boolean",
+            "description": "Fewer than 3 visible reviews: show \"New\""
+          },
+          "completedBookings": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "Bookings the driver has completed, with any host"
+          }
+        },
+        "required": ["rating", "reviewCount", "isNew", "completedBookings"],
+        "description": "The driver's rating from hosts' visible reviews (no average below 3) and completed bookings"
+      },
       "BookingInput": {
         "type": "object",
         "properties": {
@@ -290,7 +530,7 @@
             "type": "integer",
             "minimum": -9007199254740991,
             "maximum": 9007199254740991,
-            "description": "The booking's price, paid upfront"
+            "description": "The booking's price, held on the card at booking and charged after the session"
           },
           "pricePerHourCents": {
             "type": "integer",
@@ -349,8 +589,8 @@
                 "properties": {
                   "status": {
                     "type": "string",
-                    "enum": ["pending", "authorised", "paid", "cancelled", "failed"],
-                    "description": "`authorised` while a request's price is held on the card, `paid` once charged"
+                    "enum": ["pending", "authorised", "paid", "cancelled", "failed", "unpaid"],
+                    "description": "`pending` until the hold is in place (or while the driver's bank wants authentication), `authorised` while the price is held on the card, `paid` once charged after the session, `cancelled` once released, `failed` when the card was declined, `unpaid` when a charge that was owed could not be taken"
                   },
                   "amountCents": {
                     "type": "integer",
@@ -394,6 +634,17 @@
           "timezone": {
             "type": "string",
             "description": "The charger's time zone"
+          },
+          "driver": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DriverStandingInput"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The driver's rating and completed bookings; shown to the host only"
           }
         },
         "required": [
@@ -417,7 +668,213 @@
           "addressVisible",
           "address",
           "location",
-          "timezone"
+          "timezone",
+          "driver"
+        ]
+      },
+      "CreatedBookingInput": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "chargerId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "role": {
+            "type": "string",
+            "enum": ["driver", "host"],
+            "description": "How the caller relates to this booking"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "requested",
+              "confirmed",
+              "arrived",
+              "active",
+              "completed",
+              "cancelled",
+              "no_show"
+            ]
+          },
+          "start": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          },
+          "end": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          },
+          "quotedAmountCents": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "The booking's price, held on the card at booking and charged after the session"
+          },
+          "pricePerHourCents": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "currency": {
+            "type": "string",
+            "enum": ["EUR", "GBP"]
+          },
+          "kwhCap": {
+            "type": ["number", "null"]
+          },
+          "vehiclePlate": {
+            "type": ["string", "null"]
+          },
+          "driverFirstName": {
+            "description": "Shown to the host only",
+            "type": ["string", "null"]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          },
+          "cancelledAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "cancelledBy": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": ["driver", "host", "system"]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "cancellationReason": {
+            "type": ["string", "null"]
+          },
+          "payment": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "status": {
+                    "type": "string",
+                    "enum": ["pending", "authorised", "paid", "cancelled", "failed", "unpaid"],
+                    "description": "`pending` until the hold is in place (or while the driver's bank wants authentication), `authorised` while the price is held on the card, `paid` once charged after the session, `cancelled` once released, `failed` when the card was declined, `unpaid` when a charge that was owed could not be taken"
+                  },
+                  "amountCents": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  }
+                },
+                "required": ["status", "amountCents"]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "addressVisible": {
+            "type": "boolean",
+            "description": "For the driver, only while the booking is confirmed, arrived or active"
+          },
+          "address": {
+            "type": ["string", "null"]
+          },
+          "location": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "lat": {
+                    "type": "number"
+                  },
+                  "lng": {
+                    "type": "number"
+                  }
+                },
+                "required": ["lat", "lng"]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "timezone": {
+            "type": "string",
+            "description": "The charger's time zone"
+          },
+          "driver": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DriverStandingInput"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The driver's rating and completed bookings; shown to the host only"
+          },
+          "paymentAction": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "clientSecret": {
+                    "type": "string",
+                    "description": "The PaymentIntent's client secret, for Stripe's SDK in the app"
+                  }
+                },
+                "required": ["clientSecret"]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Set when the driver's bank wants authentication (3-D Secure) before the hold is placed: complete it with Stripe's SDK within 15 minutes, or the booking is cancelled. Null otherwise."
+          }
+        },
+        "required": [
+          "id",
+          "chargerId",
+          "role",
+          "status",
+          "start",
+          "end",
+          "quotedAmountCents",
+          "pricePerHourCents",
+          "currency",
+          "kwhCap",
+          "vehiclePlate",
+          "driverFirstName",
+          "createdAt",
+          "cancelledAt",
+          "cancelledBy",
+          "cancellationReason",
+          "payment",
+          "addressVisible",
+          "address",
+          "location",
+          "timezone",
+          "driver",
+          "paymentAction"
         ]
       },
       "LatLngInput": {
@@ -477,12 +934,18 @@
             "type": "boolean"
           },
           "rating": {
+            "description": "Average of visible reviews, to one decimal place; null while fewer than 3 (show \"New\")",
             "type": ["number", "null"]
           },
           "reviewCount": {
             "type": "integer",
             "minimum": -9007199254740991,
-            "maximum": 9007199254740991
+            "maximum": 9007199254740991,
+            "description": "Visible reviews"
+          },
+          "isNew": {
+            "type": "boolean",
+            "description": "Fewer than 3 visible reviews: show \"New\""
           }
         },
         "required": [
@@ -498,8 +961,10 @@
           "kwhCap",
           "instantBook",
           "rating",
-          "reviewCount"
-        ]
+          "reviewCount",
+          "isNew"
+        ],
+        "description": "The rating is the host's, from drivers' reviews of all their chargers"
       },
       "SlotInput": {
         "type": "object",
@@ -589,12 +1054,18 @@
             "description": "Whether any window can be booked without approval"
           },
           "rating": {
+            "description": "Average of visible reviews, to one decimal place; null while fewer than 3 (show \"New\")",
             "type": ["number", "null"]
           },
           "reviewCount": {
             "type": "integer",
             "minimum": -9007199254740991,
-            "maximum": 9007199254740991
+            "maximum": 9007199254740991,
+            "description": "Visible reviews"
+          },
+          "isNew": {
+            "type": "boolean",
+            "description": "Fewer than 3 visible reviews: show \"New\""
           },
           "host": {
             "type": "object",
@@ -608,15 +1079,22 @@
                 "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
               },
               "rating": {
+                "description": "Average of visible reviews, to one decimal place; null while fewer than 3 (show \"New\")",
                 "type": ["number", "null"]
               },
               "reviewCount": {
                 "type": "integer",
                 "minimum": -9007199254740991,
-                "maximum": 9007199254740991
+                "maximum": 9007199254740991,
+                "description": "Visible reviews"
+              },
+              "isNew": {
+                "type": "boolean",
+                "description": "Fewer than 3 visible reviews: show \"New\""
               }
             },
-            "required": ["firstName", "memberSince", "rating", "reviewCount"]
+            "required": ["firstName", "memberSince", "rating", "reviewCount", "isNew"],
+            "description": "The host's rating from drivers' reviews of all their chargers"
           },
           "slots": {
             "type": "array",
@@ -657,6 +1135,7 @@
           "instantBook",
           "rating",
           "reviewCount",
+          "isNew",
           "host",
           "slots",
           "addressVisible",
@@ -1050,6 +1529,9 @@
           },
           "vehiclePlate": {
             "type": ["string", "null"]
+          },
+          "driver": {
+            "$ref": "#/components/schemas/DriverStandingInput"
           }
         },
         "required": [
@@ -1061,7 +1543,8 @@
           "quotedAmountCents",
           "currency",
           "driverFirstName",
-          "vehiclePlate"
+          "vehiclePlate",
+          "driver"
         ]
       },
       "HostChargerCardInput": {
@@ -1493,11 +1976,26 @@
             "minimum": -9007199254740991,
             "maximum": 9007199254740991
           },
-          "paidCents": {
+          "heldCents": {
             "type": "integer",
             "minimum": -9007199254740991,
             "maximum": 9007199254740991,
-            "description": "The booking's price, paid upfront"
+            "description": "The booking's price, held on the card when the booking was made"
+          },
+          "chargedCents": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "What was captured of the hold: the booked price, or 0 when it was not charged"
+          },
+          "paymentOutcome": {
+            "type": "string",
+            "enum": ["charged", "released", "held", "unpaid"],
+            "description": "`charged`: captured; `released`: let go without charging; `held`: still held, to be charged once the session is settled; `unpaid`: the capture could not be made and support will follow up"
+          },
+          "paymentSummary": {
+            "type": "string",
+            "description": "One line for the receipt, e.g. “Held €12.00 at booking · Charged €12.00 after your session”"
           },
           "refunds": {
             "type": "array",
@@ -1542,7 +2040,7 @@
             "type": "integer",
             "minimum": -9007199254740991,
             "maximum": 9007199254740991,
-            "description": "What the driver paid, less refunds"
+            "description": "What the driver was charged, less refunds"
           },
           "session": {
             "anyOf": [
@@ -1660,7 +2158,7 @@
                 "type": "null"
               }
             ],
-            "description": "What was paid divided by the energy delivered, for comparison only"
+            "description": "What was charged divided by the energy delivered, for comparison only"
           },
           "card": {
             "anyOf": [
@@ -1743,11 +2241,11 @@
                 "type": "null"
               }
             ],
-            "description": "The driver's review of this booking"
+            "description": "The viewer's own review of this booking"
           },
           "canReview": {
             "type": "boolean",
-            "description": "The driver can still rate this booking"
+            "description": "The viewer can still review the other side (POST /bookings/:id/review)"
           }
         },
         "required": [
@@ -1759,7 +2257,10 @@
           "end",
           "bookedMinutes",
           "pricePerHourCents",
-          "paidCents",
+          "heldCents",
+          "chargedCents",
+          "paymentOutcome",
+          "paymentSummary",
           "refunds",
           "refundedCents",
           "totalCents",
@@ -1770,25 +2271,6 @@
           "review",
           "canReview"
         ]
-      },
-      "ReviewInput": {
-        "type": "object",
-        "properties": {
-          "rating": {
-            "type": "integer",
-            "minimum": -9007199254740991,
-            "maximum": 9007199254740991
-          },
-          "comment": {
-            "type": ["string", "null"]
-          },
-          "createdAt": {
-            "type": "string",
-            "format": "date-time",
-            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
-          }
-        },
-        "required": ["rating", "comment", "createdAt"]
       },
       "TaxDetailsInput": {
         "type": "object",
@@ -1929,7 +2411,7 @@
             "type": "integer",
             "minimum": 0,
             "maximum": 9007199254740991,
-            "description": "Seconds since charging started; the booking was paid upfront, so nothing is billed by time or energy"
+            "description": "Seconds since charging started; the booked price is fixed, so nothing is billed by time or energy"
           },
           "lastSeenAt": {
             "anyOf": [
@@ -2099,6 +2581,253 @@
         "required": ["deletionDueAt"],
         "additionalProperties": false
       },
+      "OwnReview": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "side": {
+            "type": "string",
+            "enum": ["driver", "host"],
+            "description": "`driver`: you rated the host; `host`: you rated the driver"
+          },
+          "rating": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "comment": {
+            "type": ["string", "null"]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          },
+          "visibleAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+            "description": "When the other side can see it: once they have reviewed too, or when the review window closes"
+          }
+        },
+        "required": ["id", "side", "rating", "comment", "createdAt", "visibleAt"],
+        "additionalProperties": false
+      },
+      "OtherSideReview": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "rating": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "comment": {
+            "type": ["string", "null"]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          }
+        },
+        "required": ["id", "rating", "comment", "createdAt"],
+        "additionalProperties": false
+      },
+      "BookingReviews": {
+        "type": "object",
+        "properties": {
+          "bookingId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "side": {
+            "type": "string",
+            "enum": ["driver", "host"],
+            "description": "The caller's side of the booking"
+          },
+          "canReview": {
+            "type": "boolean"
+          },
+          "reviewWindowClosesAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          },
+          "mine": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OwnReview"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "theirs": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OtherSideReview"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Hidden (null) until you have reviewed too or the window has closed"
+          },
+          "theirsSubmitted": {
+            "type": "boolean",
+            "description": "Whether the other side has reviewed yet"
+          }
+        },
+        "required": [
+          "bookingId",
+          "side",
+          "canReview",
+          "reviewWindowClosesAt",
+          "mine",
+          "theirs",
+          "theirsSubmitted"
+        ],
+        "additionalProperties": false
+      },
+      "PublicReview": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "rating": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "comment": {
+            "type": ["string", "null"]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          },
+          "reviewerFirstName": {
+            "description": "Null once the reviewer deleted their account",
+            "type": ["string", "null"]
+          }
+        },
+        "required": ["id", "rating", "comment", "createdAt", "reviewerFirstName"],
+        "additionalProperties": false
+      },
+      "ReviewPage": {
+        "type": "object",
+        "properties": {
+          "reviews": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PublicReview"
+            },
+            "description": "Newest first"
+          },
+          "nextCursor": {
+            "description": "Pass as `cursor` for the next page",
+            "type": ["string", "null"]
+          }
+        },
+        "required": ["reviews", "nextCursor"],
+        "additionalProperties": false
+      },
+      "PendingReview": {
+        "type": "object",
+        "properties": {
+          "bookingId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "chargerId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "side": {
+            "type": "string",
+            "enum": ["driver", "host"],
+            "description": "`driver`: rate the host; `host`: rate the driver"
+          },
+          "start": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          },
+          "end": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          },
+          "otherFirstName": {
+            "type": "string"
+          },
+          "otherReviewed": {
+            "type": "boolean",
+            "description": "The other side has reviewed; yours reveals both"
+          },
+          "reviewWindowClosesAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          }
+        },
+        "required": [
+          "bookingId",
+          "chargerId",
+          "side",
+          "start",
+          "end",
+          "otherFirstName",
+          "otherReviewed",
+          "reviewWindowClosesAt"
+        ],
+        "additionalProperties": false
+      },
+      "DriverStanding": {
+        "type": "object",
+        "properties": {
+          "rating": {
+            "description": "Average of visible reviews, to one decimal place; null while fewer than 3 (show \"New\")",
+            "type": ["number", "null"]
+          },
+          "reviewCount": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "Visible reviews"
+          },
+          "isNew": {
+            "type": "boolean",
+            "description": "Fewer than 3 visible reviews: show \"New\""
+          },
+          "completedBookings": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "Bookings the driver has completed, with any host"
+          }
+        },
+        "required": ["rating", "reviewCount", "isNew", "completedBookings"],
+        "additionalProperties": false,
+        "description": "The driver's rating from hosts' visible reviews (no average below 3) and completed bookings"
+      },
       "Booking": {
         "type": "object",
         "properties": {
@@ -2143,7 +2872,7 @@
             "type": "integer",
             "minimum": -9007199254740991,
             "maximum": 9007199254740991,
-            "description": "The booking's price, paid upfront"
+            "description": "The booking's price, held on the card at booking and charged after the session"
           },
           "pricePerHourCents": {
             "type": "integer",
@@ -2202,8 +2931,8 @@
                 "properties": {
                   "status": {
                     "type": "string",
-                    "enum": ["pending", "authorised", "paid", "cancelled", "failed"],
-                    "description": "`authorised` while a request's price is held on the card, `paid` once charged"
+                    "enum": ["pending", "authorised", "paid", "cancelled", "failed", "unpaid"],
+                    "description": "`pending` until the hold is in place (or while the driver's bank wants authentication), `authorised` while the price is held on the card, `paid` once charged after the session, `cancelled` once released, `failed` when the card was declined, `unpaid` when a charge that was owed could not be taken"
                   },
                   "amountCents": {
                     "type": "integer",
@@ -2249,6 +2978,17 @@
           "timezone": {
             "type": "string",
             "description": "The charger's time zone"
+          },
+          "driver": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DriverStanding"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The driver's rating and completed bookings; shown to the host only"
           }
         },
         "required": [
@@ -2272,7 +3012,217 @@
           "addressVisible",
           "address",
           "location",
-          "timezone"
+          "timezone",
+          "driver"
+        ],
+        "additionalProperties": false
+      },
+      "CreatedBooking": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "chargerId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "role": {
+            "type": "string",
+            "enum": ["driver", "host"],
+            "description": "How the caller relates to this booking"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "requested",
+              "confirmed",
+              "arrived",
+              "active",
+              "completed",
+              "cancelled",
+              "no_show"
+            ]
+          },
+          "start": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          },
+          "end": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          },
+          "quotedAmountCents": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "The booking's price, held on the card at booking and charged after the session"
+          },
+          "pricePerHourCents": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "currency": {
+            "type": "string",
+            "enum": ["EUR", "GBP"]
+          },
+          "kwhCap": {
+            "type": ["number", "null"]
+          },
+          "vehiclePlate": {
+            "type": ["string", "null"]
+          },
+          "driverFirstName": {
+            "description": "Shown to the host only",
+            "type": ["string", "null"]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          },
+          "cancelledAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "cancelledBy": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": ["driver", "host", "system"]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "cancellationReason": {
+            "type": ["string", "null"]
+          },
+          "payment": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "status": {
+                    "type": "string",
+                    "enum": ["pending", "authorised", "paid", "cancelled", "failed", "unpaid"],
+                    "description": "`pending` until the hold is in place (or while the driver's bank wants authentication), `authorised` while the price is held on the card, `paid` once charged after the session, `cancelled` once released, `failed` when the card was declined, `unpaid` when a charge that was owed could not be taken"
+                  },
+                  "amountCents": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  }
+                },
+                "required": ["status", "amountCents"],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "addressVisible": {
+            "type": "boolean",
+            "description": "For the driver, only while the booking is confirmed, arrived or active"
+          },
+          "address": {
+            "type": ["string", "null"]
+          },
+          "location": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "lat": {
+                    "type": "number"
+                  },
+                  "lng": {
+                    "type": "number"
+                  }
+                },
+                "required": ["lat", "lng"],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "timezone": {
+            "type": "string",
+            "description": "The charger's time zone"
+          },
+          "driver": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DriverStanding"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The driver's rating and completed bookings; shown to the host only"
+          },
+          "paymentAction": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "clientSecret": {
+                    "type": "string",
+                    "description": "The PaymentIntent's client secret, for Stripe's SDK in the app"
+                  }
+                },
+                "required": ["clientSecret"],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Set when the driver's bank wants authentication (3-D Secure) before the hold is placed: complete it with Stripe's SDK within 15 minutes, or the booking is cancelled. Null otherwise."
+          }
+        },
+        "required": [
+          "id",
+          "chargerId",
+          "role",
+          "status",
+          "start",
+          "end",
+          "quotedAmountCents",
+          "pricePerHourCents",
+          "currency",
+          "kwhCap",
+          "vehiclePlate",
+          "driverFirstName",
+          "createdAt",
+          "cancelledAt",
+          "cancelledBy",
+          "cancellationReason",
+          "payment",
+          "addressVisible",
+          "address",
+          "location",
+          "timezone",
+          "driver",
+          "paymentAction"
         ],
         "additionalProperties": false
       },
@@ -2334,12 +3284,18 @@
             "type": "boolean"
           },
           "rating": {
+            "description": "Average of visible reviews, to one decimal place; null while fewer than 3 (show \"New\")",
             "type": ["number", "null"]
           },
           "reviewCount": {
             "type": "integer",
             "minimum": -9007199254740991,
-            "maximum": 9007199254740991
+            "maximum": 9007199254740991,
+            "description": "Visible reviews"
+          },
+          "isNew": {
+            "type": "boolean",
+            "description": "Fewer than 3 visible reviews: show \"New\""
           }
         },
         "required": [
@@ -2355,9 +3311,11 @@
           "kwhCap",
           "instantBook",
           "rating",
-          "reviewCount"
+          "reviewCount",
+          "isNew"
         ],
-        "additionalProperties": false
+        "additionalProperties": false,
+        "description": "The rating is the host's, from drivers' reviews of all their chargers"
       },
       "Slot": {
         "type": "object",
@@ -2448,12 +3406,18 @@
             "description": "Whether any window can be booked without approval"
           },
           "rating": {
+            "description": "Average of visible reviews, to one decimal place; null while fewer than 3 (show \"New\")",
             "type": ["number", "null"]
           },
           "reviewCount": {
             "type": "integer",
             "minimum": -9007199254740991,
-            "maximum": 9007199254740991
+            "maximum": 9007199254740991,
+            "description": "Visible reviews"
+          },
+          "isNew": {
+            "type": "boolean",
+            "description": "Fewer than 3 visible reviews: show \"New\""
           },
           "host": {
             "type": "object",
@@ -2467,16 +3431,23 @@
                 "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
               },
               "rating": {
+                "description": "Average of visible reviews, to one decimal place; null while fewer than 3 (show \"New\")",
                 "type": ["number", "null"]
               },
               "reviewCount": {
                 "type": "integer",
                 "minimum": -9007199254740991,
-                "maximum": 9007199254740991
+                "maximum": 9007199254740991,
+                "description": "Visible reviews"
+              },
+              "isNew": {
+                "type": "boolean",
+                "description": "Fewer than 3 visible reviews: show \"New\""
               }
             },
-            "required": ["firstName", "memberSince", "rating", "reviewCount"],
-            "additionalProperties": false
+            "required": ["firstName", "memberSince", "rating", "reviewCount", "isNew"],
+            "additionalProperties": false,
+            "description": "The host's rating from drivers' reviews of all their chargers"
           },
           "slots": {
             "type": "array",
@@ -2517,6 +3488,7 @@
           "instantBook",
           "rating",
           "reviewCount",
+          "isNew",
           "host",
           "slots",
           "addressVisible",
@@ -2922,6 +3894,9 @@
           },
           "vehiclePlate": {
             "type": ["string", "null"]
+          },
+          "driver": {
+            "$ref": "#/components/schemas/DriverStanding"
           }
         },
         "required": [
@@ -2933,7 +3908,8 @@
           "quotedAmountCents",
           "currency",
           "driverFirstName",
-          "vehiclePlate"
+          "vehiclePlate",
+          "driver"
         ],
         "additionalProperties": false
       },
@@ -3378,11 +4354,26 @@
             "minimum": -9007199254740991,
             "maximum": 9007199254740991
           },
-          "paidCents": {
+          "heldCents": {
             "type": "integer",
             "minimum": -9007199254740991,
             "maximum": 9007199254740991,
-            "description": "The booking's price, paid upfront"
+            "description": "The booking's price, held on the card when the booking was made"
+          },
+          "chargedCents": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "What was captured of the hold: the booked price, or 0 when it was not charged"
+          },
+          "paymentOutcome": {
+            "type": "string",
+            "enum": ["charged", "released", "held", "unpaid"],
+            "description": "`charged`: captured; `released`: let go without charging; `held`: still held, to be charged once the session is settled; `unpaid`: the capture could not be made and support will follow up"
+          },
+          "paymentSummary": {
+            "type": "string",
+            "description": "One line for the receipt, e.g. “Held €12.00 at booking · Charged €12.00 after your session”"
           },
           "refunds": {
             "type": "array",
@@ -3428,7 +4419,7 @@
             "type": "integer",
             "minimum": -9007199254740991,
             "maximum": 9007199254740991,
-            "description": "What the driver paid, less refunds"
+            "description": "What the driver was charged, less refunds"
           },
           "session": {
             "anyOf": [
@@ -3549,7 +4540,7 @@
                 "type": "null"
               }
             ],
-            "description": "What was paid divided by the energy delivered, for comparison only"
+            "description": "What was charged divided by the energy delivered, for comparison only"
           },
           "card": {
             "anyOf": [
@@ -3635,11 +4626,11 @@
                 "type": "null"
               }
             ],
-            "description": "The driver's review of this booking"
+            "description": "The viewer's own review of this booking"
           },
           "canReview": {
             "type": "boolean",
-            "description": "The driver can still rate this booking"
+            "description": "The viewer can still review the other side (POST /bookings/:id/review)"
           }
         },
         "required": [
@@ -3651,7 +4642,10 @@
           "end",
           "bookedMinutes",
           "pricePerHourCents",
-          "paidCents",
+          "heldCents",
+          "chargedCents",
+          "paymentOutcome",
+          "paymentSummary",
           "refunds",
           "refundedCents",
           "totalCents",
@@ -3662,26 +4656,6 @@
           "review",
           "canReview"
         ],
-        "additionalProperties": false
-      },
-      "Review": {
-        "type": "object",
-        "properties": {
-          "rating": {
-            "type": "integer",
-            "minimum": -9007199254740991,
-            "maximum": 9007199254740991
-          },
-          "comment": {
-            "type": ["string", "null"]
-          },
-          "createdAt": {
-            "type": "string",
-            "format": "date-time",
-            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
-          }
-        },
-        "required": ["rating", "comment", "createdAt"],
         "additionalProperties": false
       },
       "TaxDetails": {
@@ -3896,7 +4870,7 @@
       "get": {
         "summary": "Search bookable chargers near a point for a window",
         "tags": ["chargers"],
-        "description": "Online chargers accepting bookings, with an availability window covering the whole slot and no booking overlapping it, nearest first. Positions are approximate.",
+        "description": "Online chargers accepting bookings, with an availability window covering the whole slot and no booking overlapping it, nearest first. Positions are approximate. Each carries its host's rating from drivers' visible reviews, with no average below 3 reviews (`isNew`).",
         "parameters": [
           {
             "schema": {
@@ -4001,7 +4975,7 @@
       "get": {
         "summary": "A charger's listing",
         "tags": ["chargers"],
-        "description": "Listing, host summary, rating and free slots for the next 7 days. The address and exact position are included only for a driver with a confirmed, arrived or active booking at this charger.",
+        "description": "Listing, host summary, ratings and free slots for the next 7 days. Ratings count only reviews visible to everyone (double-blind until both sides have reviewed or 14 days have passed) and show no average below 3 reviews (`isNew`). The address and exact position are included only for a driver with a confirmed, arrived or active booking at this charger.",
         "parameters": [
           {
             "schema": {
@@ -4521,7 +5495,7 @@
       "get": {
         "summary": "The host's home screen",
         "tags": ["hosts"],
-        "description": "This month's earnings, sessions and kWh, an 8-week weekly series, a card per charger (status pill, listing switch, next booking), tonight's bookings and requests waiting for an answer. Periods are in the host's time zone and a booking counts in the period its slot starts in. Each booking is paid upfront as a destination charge to the host's account: a period shows what drivers paid (less refunds), the card fees passed on to the host, and what the host keeps, in the currency the host is paid in.",
+        "description": "This month's earnings, sessions and kWh, an 8-week weekly series, a card per charger (status pill, listing switch, next booking), tonight's bookings and requests waiting for an answer, each with the driver's rating and completed bookings. Periods are in the host's time zone and a booking counts in the period its slot starts in. Each booking is held on the driver's card at booking and charged after the session as a destination charge to the host's account: a period shows what drivers were charged (less refunds), the card fees passed on to the host, and what the host keeps, in the currency the host is paid in.",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -4912,7 +5886,7 @@
       "post": {
         "summary": "Book a slot",
         "tags": ["bookings"],
-        "description": "Books a charger for a slot inside one of its availability windows; the slot is the charging window. The price is the slot's minutes at the hourly price, with no fee added, and is paid upfront: with instant book the booking is confirmed and the card charged at once; otherwise the price is held on the card until the host approves (charged) or declines or lets the request expire after 24 hours (released). A driver may have at most 3 requests waiting, and make a limited number of bookings an hour (429). An overlapping slot is 409 and nothing is charged; a declined card is 402. When the payment provider does not answer, the booking is returned with its payment `pending` and finished in the background.",
+        "description": "Books a charger for a slot inside one of its availability windows; the slot is the charging window. The price is the slot's minutes at the hourly price, with no fee added. It is held on the card now and charged after the session (docs/adr/0006-hold-then-charge.md): with instant book the booking is confirmed at once; otherwise it waits for the host to approve (the hold is kept) or decline or let the request expire after 24 hours (the hold is released). The slot must end within 6 days (422 `beyond-booking-horizon`), so the hold outlives it; a card whose hold would lapse too soon after the slot is 422 `hold-too-short`. A driver may have at most 3 requests waiting, and make a limited number of bookings an hour (429). An overlapping slot is 409 and nothing is held; a declined card is 402. When the driver's bank wants authentication, `paymentAction` carries the client secret to complete it in the app. When the payment provider does not answer, the booking is returned with its payment `pending` and finished in the background.",
         "requestBody": {
           "required": true,
           "content": {
@@ -4958,7 +5932,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Booking"
+                  "$ref": "#/components/schemas/CreatedBooking"
                 }
               }
             }
@@ -5129,7 +6103,7 @@
       "get": {
         "summary": "Bookings at the host's chargers",
         "tags": ["bookings", "hosts"],
-        "description": "Latest slot first; filter by status and by a window the slot overlaps.",
+        "description": "Latest slot first; filter by status and by a window the slot overlaps. Each carries the driver's rating and completed bookings (`driver`), so the host can decide on requests.",
         "parameters": [
           {
             "schema": {
@@ -5283,7 +6257,7 @@
       "post": {
         "summary": "Approve a booking request",
         "tags": ["bookings", "hosts"],
-        "description": "The host of the charger confirms a requested booking; its idTag is issued and the price held on the driver's card is charged. 409 if the slot has been taken since or the hold is not in place yet; 402 when the hold has lapsed, which cancels the booking.",
+        "description": "The host of the charger confirms a requested booking; its idTag is issued. The price held on the driver's card stays held and is charged after the session, like any booking. 409 if the slot has been taken since or the hold is not in place yet.",
         "parameters": [
           {
             "schema": {
@@ -5318,16 +6292,6 @@
             }
           },
           "401": {
-            "description": "Default Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "402": {
             "description": "Default Response",
             "content": {
               "application/json": {
@@ -5489,7 +6453,7 @@
       "post": {
         "summary": "Cancel a booking",
         "tags": ["bookings"],
-        "description": "The driver or the host cancels a requested or confirmed booking. A request's hold is released. A confirmed booking is refunded in full when the host cancels or the driver cancels before the host's cutoff (default 2 hours before the start), and not at all when the driver cancels after it. Once the driver has arrived a booking can only be stopped (409).",
+        "description": "The driver or the host cancels a requested or confirmed booking. A request's hold is released. A confirmed booking's hold is released when the host cancels or the driver cancels before the host's cutoff (default 2 hours before the start), and charged in full when the driver cancels after it. Once the driver has arrived a booking can only be stopped (409).",
         "requestBody": {
           "required": true,
           "content": {
@@ -5758,7 +6722,7 @@
                     "type": "object",
                     "properties": {
                       "startAt": {
-                        "description": "Start charging later, inside the slot (for a cheaper night rate). The driver plugs in now; the booked hours were paid upfront and waiting is never billed.",
+                        "description": "Start charging later, inside the slot (for a cheaper night rate). The driver plugs in now; the booked hours are what is charged, and waiting is never billed.",
                         "type": "string",
                         "format": "date-time",
                         "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
@@ -6477,7 +7441,7 @@
       "get": {
         "summary": "A booking's receipt",
         "tags": ["bookings"],
-        "description": "For the driver or the host, once a paid booking has finished or its session has stopped (409 before). The driver paid the booked hours upfront; the receipt shows that price, any refunds, and the session as evidence of what the charger did: start and stop, kWh delivered (meter start to stop), meter readings and power samples. Nothing is billed by energy or by minutes used. The driver sees their card; the host sees the card fee passed on to them and what they keep.",
+        "description": "For the driver or the host, once a booking whose price was held has finished or its session has stopped (409 before). The price of the booked hours was held on the card at booking, then charged after the session (or after a late cancellation or no-show) or released; the receipt shows both (`paymentSummary`, e.g. “Held €12.00 at booking · Charged €12.00 after your session”), any refunds, and the session as evidence of what the charger did: start and stop, kWh delivered (meter start to stop), meter readings and power samples. Nothing is billed by energy or by minutes used. The driver sees their card; the host sees the card fee passed on to them and what they keep.",
         "parameters": [
           {
             "schema": {
@@ -6546,9 +7510,9 @@
     },
     "/bookings/{id}/review": {
       "post": {
-        "summary": "Rate the host",
-        "tags": ["bookings"],
-        "description": "The driver rates a completed booking from 1 to 5, with an optional comment, once. The host's listing shows the average.",
+        "summary": "Review the other side of a booking",
+        "tags": ["reviews"],
+        "description": "The driver rates the host (the charger and the stay), or the host rates the driver, whichever the caller is: 1 to 5, with an optional comment of at most 500 characters and no links or phone numbers. The driver can review a completed booking; the host a completed booking or a no-show; nobody a cancelled booking. Once per side, within 14 days of the slot's end, and never changed afterwards. Reviews are double-blind: the other side sees a review only once they have reviewed too, or when the review window closes 14 days after the slot ends; until then it counts in no average. 404 for anyone but the booking's driver and host; 409 when the booking cannot be reviewed (yet, or any more) or was already reviewed.",
         "requestBody": {
           "required": true,
           "content": {
@@ -6559,12 +7523,13 @@
                   "rating": {
                     "type": "integer",
                     "minimum": 1,
-                    "maximum": 5
+                    "maximum": 5,
+                    "description": "1 (poor) to 5 (excellent)"
                   },
                   "comment": {
+                    "description": "Optional, at most 500 characters after trimming; no links or phone numbers",
                     "type": "string",
-                    "minLength": 1,
-                    "maxLength": 1000
+                    "maxLength": 500
                   }
                 },
                 "required": ["rating"]
@@ -6590,7 +7555,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Review"
+                  "$ref": "#/components/schemas/OwnReview"
                 }
               }
             }
@@ -6615,7 +7580,394 @@
               }
             }
           },
-          "403": {
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/bookings/{id}/reviews": {
+      "get": {
+        "summary": "A booking's reviews",
+        "tags": ["reviews"],
+        "description": "For the booking's driver or host: their own review, always, and the other side's once it is visible. Reviews are double-blind: the other side sees a review only once they have reviewed too, or when the review window closes 14 days after the slot ends; until then it counts in no average.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BookingReviews"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/bookings/{id}/driver-reviews": {
+      "get": {
+        "summary": "Hosts' reviews of a booking's driver",
+        "tags": ["reviews"],
+        "description": "For the booking's host (to decide on a request) or its driver: what hosts said about the driver, visible reviews only, newest first. Reviewers appear by first name; nothing about their bookings is shown.",
+        "parameters": [
+          {
+            "schema": {
+              "default": 20,
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50
+            },
+            "in": "query",
+            "name": "limit",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "description": "`nextCursor` from the previous page"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/chargers/{id}/reviews": {
+      "get": {
+        "summary": "Drivers' reviews of a charger's host",
+        "tags": ["reviews", "chargers"],
+        "description": "What drivers said about the host, across all their chargers: visible reviews only, newest first. Public for a listed charger, like the listing. Reviewers appear by first name; nothing about their bookings is shown.",
+        "parameters": [
+          {
+            "schema": {
+              "default": 20,
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50
+            },
+            "in": "query",
+            "name": "limit",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "description": "`nextCursor` from the previous page"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/me/reviews/pending": {
+      "get": {
+        "summary": "Bookings waiting for your review",
+        "tags": ["reviews"],
+        "description": "Finished bookings the caller can still review, as driver or host, latest first, so the app can prompt after a session. Each stays here until reviewed or until its window closes 14 days after the slot ends.",
+        "parameters": [
+          {
+            "schema": {
+              "default": 50,
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            },
+            "in": "query",
+            "name": "limit",
+            "required": false
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "pending": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/PendingReview"
+                      }
+                    }
+                  },
+                  "required": ["pending"],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/reviews/{id}/report": {
+      "post": {
+        "summary": "Report a review",
+        "tags": ["reviews"],
+        "description": "Flags a visible review for support to look at: one about the caller, about a host, or about a driver the caller hosts. Not your own review; once per review. Reporting changes nothing by itself.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "reason": {
+                    "type": "string",
+                    "enum": [
+                      "offensive",
+                      "personal_information",
+                      "not_about_this_booking",
+                      "spam",
+                      "other"
+                    ]
+                  },
+                  "details": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 1000
+                  }
+                },
+                "required": ["reason"]
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "reportId": {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    }
+                  },
+                  "required": ["reportId"],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
             "description": "Default Response",
             "content": {
               "application/json": {
@@ -6770,7 +8122,7 @@
       "post": {
         "summary": "Emergency stop",
         "tags": ["hosts"],
-        "description": "The host stops the booking session charging on their charger now (RemoteStopTransaction). The session closes when the charger reports the stop; the booking was paid upfront and is not refunded automatically. 404 for another host's charger, 409 when nothing is charging or the charger rejects the stop, 503 when it does not answer.",
+        "description": "The host stops the booking session charging on their charger now (RemoteStopTransaction). The session closes when the charger reports the stop; it counts as the host cancelling, so the driver's hold is released, never charged (docs/adr/0006-hold-then-charge.md). 404 for another host's charger, 409 when nothing is charging or the charger rejects the stop, 503 when it does not answer.",
         "parameters": [
           {
             "schema": {
@@ -6865,7 +8217,7 @@
       "post": {
         "summary": "Refund a booking",
         "tags": ["admin"],
-        "description": "Support refunds a paid booking in full or in part, for anything the automatic rules do not cover (a session that went partly wrong, a dispute). The host's share and the application fee are reversed in proportion. Never more than what is left to refund (422). A retried request with the same `operationId` returns the refund it already made. Admins only (ADMIN_USER_IDS).",
+        "description": "Support refunds a charged booking (its hold captured) in full or in part, for anything the automatic rules do not cover (a session that went partly wrong, a dispute). The host's share and the application fee are reversed in proportion. Never more than what is left to refund (422). A retried request with the same `operationId` returns the refund it already made. Admins only (ADMIN_USER_IDS).",
         "requestBody": {
           "required": true,
           "content": {

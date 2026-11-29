@@ -481,9 +481,9 @@ describe("sessions", () => {
     expect(session).toMatchObject({ status: "stopped", stopReason: "DeAuthorized" });
   });
 
-  it("refuses the tag of a booking that is not paid yet", async () => {
+  it("refuses the tag of a booking whose price is not held yet", async () => {
     const charger = await seedCharger(database.db);
-    const booking = await seedOpenBooking(database.db, charger.id, "arrived", { paid: false });
+    const booking = await seedOpenBooking(database.db, charger.id, "arrived", { held: false });
     const zappi = await sim(charger);
     await configured(charger.id);
     await expect(zappi.enterPin(booking.idTag)).resolves.toEqual({

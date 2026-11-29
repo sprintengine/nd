@@ -17,12 +17,15 @@ import {
   devicePlatformSchema,
   DISPUTE_STATUSES,
   disputeStatusSchema,
+  HOLD_ACTIONS,
+  holdActionSchema,
   holdsSlot,
   HOST_COUNTRIES,
   HOST_PAYOUT_STATUSES,
   hostCountrySchema,
   hostPayoutStatusSchema,
   isOpenSession,
+  isPaymentSecured,
   OCPP_MESSAGE_DIRECTIONS,
   OCPP_MESSAGE_TYPES,
   ocppMessageDirectionSchema,
@@ -34,6 +37,7 @@ import {
   REFUND_STATUSES,
   refundReasonSchema,
   refundStatusSchema,
+  SECURED_PAYMENT_STATUSES,
   SESSION_REVIEW_REASONS,
   SESSION_STATUSES,
   sessionReviewReasonSchema,
@@ -111,8 +115,26 @@ describe("session statuses", () => {
 });
 
 describe("payment and refund statuses", () => {
-  it("model paying upfront with a destination charge", () => {
-    expect(PAYMENT_STATUSES).toEqual(["pending", "authorised", "paid", "cancelled", "failed"]);
+  it("model a hold at booking, captured or released after", () => {
+    expect(PAYMENT_STATUSES).toEqual([
+      "pending",
+      "authorised",
+      "paid",
+      "cancelled",
+      "failed",
+      "unpaid",
+    ]);
     expect(REFUND_STATUSES).toEqual(expect.arrayContaining(["pending", "succeeded"]));
+    expect(HOLD_ACTIONS).toEqual(["capture", "release"]);
+    expect(holdActionSchema.safeParse("refund").success).toBe(false);
+  });
+
+  it("secure a booking's price while held or once captured, and not otherwise", () => {
+    expect(SECURED_PAYMENT_STATUSES).toEqual(["authorised", "paid"]);
+    for (const status of PAYMENT_STATUSES) {
+      expect(isPaymentSecured(status)).toBe(status === "authorised" || status === "paid");
+    }
+    expect(isPaymentSecured(null)).toBe(false);
+    expect(isPaymentSecured(undefined)).toBe(false);
   });
 });

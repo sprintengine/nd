@@ -1,6 +1,6 @@
 # 0005. Payments: pay upfront with destination charges
 
-- Status: Accepted
+- Status: Superseded in part by [0006](0006-hold-then-charge.md) (paying upfront and the refund rules; the rest stands)
 - Date: 2026-11-27
 - Supersedes: [0003](0003-payments-flow.md)
 

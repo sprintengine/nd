@@ -142,6 +142,7 @@ export interface HostBookingItem {
   readonly currency: Currency;
   readonly driverFirstName: string;
   readonly vehiclePlate: string | null;
+  readonly driverId: string;
 }
 
 interface BookingRow extends Record<string, unknown> {
@@ -154,6 +155,7 @@ interface BookingRow extends Record<string, unknown> {
   currency: Currency;
   driver_name: string;
   vehicle_plate: string | null;
+  driver_id: string;
 }
 
 const bookingItem = (row: BookingRow): HostBookingItem => ({
@@ -166,11 +168,12 @@ const bookingItem = (row: BookingRow): HostBookingItem => ({
   currency: row.currency,
   driverFirstName: row.driver_name.trim().split(/\s+/)[0] ?? "",
   vehiclePlate: row.vehicle_plate,
+  driverId: row.driver_id,
 });
 
 const bookingColumns = sql`
   b.id, b.charger_id, b.status, lower(b.slot) as start_at, upper(b.slot) as end_at,
-  b.quoted_amount_cents, b.currency, u.name as driver_name, b.vehicle_plate
+  b.quoted_amount_cents, b.currency, u.name as driver_name, b.vehicle_plate, b.driver_id
 `;
 
 /**

@@ -1,6 +1,8 @@
 import {
+  cancellationHold,
   cancellationRefund,
   chargeSplit,
+  holdOutlivesSlot,
   isCancellable,
   noShowAt,
   quote,
@@ -19,14 +21,15 @@ import {
   updateBookingFrom,
 } from "../data/bookings.ts";
 import { chargerRules } from "../data/listing.ts";
-import { updateBookingWithRefund } from "../data/payments.ts";
+import { updateBookingWithHold, updateBookingWithRefund } from "../data/payments.ts";
 import { HttpProblem } from "../http/problem.ts";
 import { queueNotification } from "../notifications/queue.ts";
-import { captureHold, chargeBooking, releaseHold, sendRefund } from "../payments/charges.ts";
+import { chargeBooking, type MoneyOutcome, sendRefund, settleHold } from "../payments/charges.ts";
 import type { Services } from "../services.ts";
 import { expireRequestJob, noShowJob, resumePaymentJob } from "./jobs.ts";
 import {
   coveringRule,
+  horizonProblem,
   isSlotTaken,
   localDay,
   MAX_OPEN_REQUESTS,
@@ -35,13 +38,16 @@ import {
   windowProblem,
 } from "./rules.ts";
 
-// The booking lifecycle, paid upfront: an instant booking is charged in full
-// when it is made; a request holds the price on the card until the host
-// approves (captured) or declines or lets it expire (released). Cancelling
-// refunds by fixed rules. Every change first claims the booking's status
-// transition (a guarded update, so a racing change loses cleanly) and only
-// then moves money; a Stripe call that fails half way is resumed by
-// `resumePayment` from what the rows say.
+// The booking lifecycle, held then charged (docs/adr/0006-hold-then-charge.md):
+// every booking, instant or request, holds its price on the card when it is
+// made. Approving a request keeps the hold. The hold is released when the
+// host declines or cancels, a request expires, or the driver cancels before
+// the host's cutoff; it is captured in full when the driver cancels after the
+// cutoff, does not show up, or once the session is closed (settlement).
+// Every change first claims the booking's status transition (a guarded
+// update, so a racing change loses cleanly), recording the hold action it
+// decides in the same transaction, and only then moves money; a Stripe call
+// that fails half way is resumed by `resumePayment` from what the rows say.
 
 const notFound = () => new HttpProblem(404, "booking-not-found", "No such booking");
 
@@ -127,6 +133,24 @@ export async function cancelForPayment(
   return changed;
 }
 
+/**
+ * Carries out the capture or release recorded on a booking's payment, read
+ * afresh so the decision just saved is the one acted on; queues a resume
+ * when Stripe does not answer.
+ */
+export async function settleBookingHold(
+  services: Services,
+  bookingId: string,
+): Promise<MoneyOutcome> {
+  const payment = (await findBookingDetail(services.db, bookingId))?.payment ?? null;
+  if (payment === null) return "unknown";
+  const outcome = await settleHold(services, payment);
+  if (outcome === "unknown" && payment.holdAction !== null) {
+    await queueResume(services, payment.id);
+  }
+  return outcome;
+}
+
 /** Queues what follows a booking reaching `status`: a no-show check, or a request's expiry. */
 async function scheduleFollowUp(
   services: Services,
@@ -152,6 +176,39 @@ async function scheduleFollowUp(
   }
 }
 
+/**
+ * Refuses a booking whose hold lapses too soon after the slot to be captured
+ * (Stripe gives the hold's expiry with the charge): the booking is cancelled
+ * and the hold released, and the driver gets 422. Does nothing when the hold
+ * outlives the slot, or Stripe did not say when it lapses.
+ */
+async function refuseShortHold(services: Services, bookingId: string): Promise<void> {
+  const detail = await findBookingDetail(services.db, bookingId);
+  const payment = detail?.payment ?? null;
+  const expiresAt = payment?.holdExpiresAt ?? null;
+  if (detail === undefined || payment === null || expiresAt === null) return;
+  if (holdOutlivesSlot(expiresAt, detail.booking.slot.end)) return;
+  const changed = await updateBookingWithHold(
+    services.db,
+    bookingId,
+    ["requested", "confirmed"],
+    {
+      status: "cancelled",
+      cancelledAt: services.clock.now(),
+      cancelledBy: "system",
+      cancellationReason: "hold_too_short",
+    },
+    { paymentId: payment.id, action: "release" },
+  );
+  if (changed) await settleBookingHold(services, bookingId);
+  throw new HttpProblem(
+    422,
+    "hold-too-short",
+    "Your card cannot hold this booking long enough",
+    `Your bank holds the payment only until ${expiresAt.toISOString()}, too soon after this slot ends to charge it. Nothing was charged. Book a slot that ends earlier.`,
+  );
+}
+
 const hostCannotTakePayments = () =>
   new HttpProblem(
     409,
@@ -160,15 +217,26 @@ const hostCannotTakePayments = () =>
     "The host has not finished setting up payouts.",
   );
 
+/** A booking just made, and what the app must do for its hold, if anything. */
+export interface CreatedBooking {
+  readonly bookingId: string;
+  /** The driver's bank wants authentication: confirm this PaymentIntent with Stripe's SDK. */
+  readonly paymentAction: { readonly clientSecret: string } | null;
+}
+
 /**
  * Books a slot: checks the charger is listed, the window sits inside one
- * availability window and the driver has room for another request, then
- * inserts the booking under the host's daily cap (confirmed with an idTag on
- * instant book, otherwise requested) and charges the price upfront: in full
- * for an instant booking, held on the card for a request. An overlap is
- * refused before any call to Stripe; a declined card cancels the booking.
+ * availability window and ends within the booking horizon, and the driver
+ * has room for another request, then inserts the booking under the host's
+ * daily cap (confirmed with an idTag on instant book, otherwise requested)
+ * and holds the price on the card, to be captured after the session. An
+ * overlap is refused before any call to Stripe; a declined card cancels the
+ * booking, and so does a hold that would lapse before it can be captured.
  */
-export async function createBooking(services: Services, request: BookingRequest): Promise<string> {
+export async function createBooking(
+  services: Services,
+  request: BookingRequest,
+): Promise<CreatedBooking> {
   const { db, clock } = services;
   const now = clock.now();
   const { window } = request;
@@ -191,6 +259,10 @@ export async function createBooking(services: Services, request: BookingRequest)
   const shape = windowProblem(window, now, services.timings.minBookingMinutes);
   if (shape !== undefined) {
     throw new HttpProblem(422, "invalid-slot", "This slot cannot be booked", shape);
+  }
+  const tooFar = horizonProblem(window, now);
+  if (tooFar !== undefined) {
+    throw new HttpProblem(422, "beyond-booking-horizon", "This slot is too far ahead", tooFar);
   }
   const rule = coveringRule(await chargerRules(db, charger.id), window, charger.timezone);
   if (rule === undefined) {
@@ -235,7 +307,7 @@ export async function createBooking(services: Services, request: BookingRequest)
       amountCents: split.amountCents,
       platformFeeCents: split.platformFeeCents,
       cardFeeCents: split.cardFeeCents,
-      captureMethod: status === "confirmed" ? "automatic" : "manual",
+      captureMethod: "manual",
     },
     {
       hostId: charger.hostId,
@@ -266,7 +338,7 @@ export async function createBooking(services: Services, request: BookingRequest)
   const payment = detail?.payment ?? null;
   if (detail === undefined || payment === null) throw new Error(`booking ${bookingId} not saved`);
 
-  const outcome = await chargeBooking(services, payment, {
+  const { outcome, clientSecret } = await chargeBooking(services, payment, {
     customerId: card.customerId,
     destination,
   });
@@ -279,10 +351,15 @@ export async function createBooking(services: Services, request: BookingRequest)
       "Nothing was charged. Use another card, or check this one with your bank.",
     );
   }
-  if (outcome === "unknown" || outcome === "pending") await queueResume(services, payment.id);
+  if (outcome === "authorised") await refuseShortHold(services, bookingId);
+  if (outcome === "unknown" || outcome === "pending" || outcome === "requires_action") {
+    await queueResume(services, payment.id);
+  }
   await scheduleFollowUp(services, bookingId, status, detail.booking);
   await queueNotification(services, { type: "booking_created", bookingId });
-  return bookingId;
+  const paymentAction =
+    outcome === "requires_action" && clientSecret !== null ? { clientSecret } : null;
+  return { bookingId, paymentAction };
 }
 
 /** The booking, if the user is the host of its charger; otherwise 404. */
@@ -308,10 +385,9 @@ const paymentInProgress = () =>
   );
 
 /**
- * The host accepts a request: the booking is confirmed (its idTag issued),
- * then the held price is captured. A hold that has lapsed cancels the
- * booking (402); a capture Stripe did not answer is resumed later, and the
- * driver cannot start charging until it has gone through.
+ * The host accepts a request: the booking is confirmed and its idTag issued.
+ * The hold placed with the request is kept, not captured: like any booking,
+ * it is captured after the session. 409 until the hold is in place.
  */
 export async function approveBooking(
   services: Services,
@@ -320,8 +396,7 @@ export async function approveBooking(
 ): Promise<void> {
   const detail = await hostsBooking(services, userId, bookingId);
   if (detail.booking.status !== "requested") throw notRequested();
-  const payment = detail.payment;
-  if (payment?.status !== "authorised") throw paymentInProgress();
+  if (detail.payment?.status !== "authorised") throw paymentInProgress();
   let changed: boolean;
   try {
     changed = await updateBookingFrom(services.db, bookingId, ["requested"], {
@@ -333,29 +408,15 @@ export async function approveBooking(
     throw error;
   }
   if (!changed) throw notRequested();
-  const outcome = await captureHold(services, payment);
-  if (outcome === "failed") {
-    await cancelForPayment(services, bookingId, "authorisation_expired");
-    throw new HttpProblem(
-      402,
-      "payment-failed",
-      "The driver's payment could not be taken",
-      "The hold on the driver's card had lapsed, so the booking was cancelled.",
-    );
-  }
-  if (outcome === "unknown") await queueResume(services, payment.id);
   await scheduleFollowUp(services, bookingId, "confirmed", detail.booking);
   await queueNotification(services, { type: "booking_approved", bookingId });
 }
 
-/** Releases a request's hold after the booking was cancelled; resumes it later if that fails. */
-async function letGoOfHold(services: Services, payment: Payment | null): Promise<void> {
-  if (payment === null) return;
-  const outcome = await releaseHold(services, payment);
-  if (outcome === "unknown") await queueResume(services, payment.id);
-}
+/** The release a cancelled request owes, when it has a payment. */
+const releaseOf = (payment: Payment | null) =>
+  payment === null ? undefined : { paymentId: payment.id, action: "release" as const };
 
-/** The host turns a request down: the booking is cancelled, then the hold released. */
+/** The host turns a request down: the booking is cancelled and its release recorded, then the hold released. */
 export async function declineBooking(
   services: Services,
   userId: string,
@@ -364,24 +425,31 @@ export async function declineBooking(
 ): Promise<void> {
   const detail = await hostsBooking(services, userId, bookingId);
   if (detail.booking.status !== "requested") throw notRequested();
-  const changed = await updateBookingFrom(services.db, bookingId, ["requested"], {
-    status: "cancelled",
-    cancelledAt: services.clock.now(),
-    cancelledBy: "host",
-    cancellationReason: reason ?? "declined",
-  });
+  const changed = await updateBookingWithHold(
+    services.db,
+    bookingId,
+    ["requested"],
+    {
+      status: "cancelled",
+      cancelledAt: services.clock.now(),
+      cancelledBy: "host",
+      cancellationReason: reason ?? "declined",
+    },
+    releaseOf(detail.payment),
+  );
   if (!changed) throw notRequested();
-  await letGoOfHold(services, detail.payment);
+  await settleBookingHold(services, bookingId);
   await queueNotification(services, { type: "booking_declined", bookingId });
 }
 
 /**
  * Cancels a booking for its driver or host. A request's hold is released. A
- * confirmed booking is refunded in full when the host cancels or the driver
+ * confirmed booking's hold is released when the host cancels or the driver
  * cancels before the host's cutoff (default 2 hours before the start), and
- * not at all when the driver cancels after it. The cancellation and the
- * refund it owes are saved together, then the refund is sent. Nothing can be
- * cancelled once the driver has arrived.
+ * captured in full when the driver cancels after it. The cancellation and the
+ * hold action it decides are saved together, then Stripe is called. A
+ * booking charged upfront before holds is refunded by the same rules instead.
+ * Nothing can be cancelled once the driver has arrived.
  */
 export async function cancelBooking(
   services: Services,
@@ -419,17 +487,42 @@ export async function cancelBooking(
     new HttpProblem(409, "cannot-cancel", "This booking can no longer be cancelled");
 
   if (booking.status === "requested") {
-    if (!(await updateBookingFrom(services.db, bookingId, ["requested"], cancellation))) {
-      throw cannotCancel();
-    }
-    await letGoOfHold(services, payment);
+    const changed = await updateBookingWithHold(
+      services.db,
+      bookingId,
+      ["requested"],
+      cancellation,
+      releaseOf(payment),
+    );
+    if (!changed) throw cannotCancel();
+    await settleBookingHold(services, bookingId);
     await queueNotification(services, { type: "booking_cancelled", bookingId });
     return;
   }
 
+  const cutoffMinutes = detail.host.cancellationCutoffMinutes;
+  if (payment?.status === "authorised") {
+    const { action } = cancellationHold({ cutoffMinutes }, role, now, booking.slot.start);
+    const changed = await updateBookingWithHold(
+      services.db,
+      bookingId,
+      ["confirmed"],
+      cancellation,
+      {
+        paymentId: payment.id,
+        action,
+      },
+    );
+    if (!changed) throw cannotCancel();
+    await settleBookingHold(services, bookingId);
+    await queueNotification(services, { type: "booking_cancelled", bookingId });
+    return;
+  }
+
+  // A booking charged upfront, before holds: the same rules, as refunds.
   if (payment?.status !== "paid") throw paymentInProgress();
   const { refundCents } = cancellationRefund(
-    { cutoffMinutes: detail.host.cancellationCutoffMinutes, paidCents: payment.amountCents },
+    { cutoffMinutes, paidCents: payment.amountCents },
     role,
     now,
     booking.slot.start,
@@ -457,17 +550,16 @@ export async function cancelBooking(
 
 /**
  * The no-show job, at slot end + 15 minutes: a booking still confirmed (the
- * driver never arrived) becomes a no-show, and the driver, who paid upfront,
- * is not refunded. A booking whose payment never went through is not a
- * no-show: the platform cancels it, and resuming the payment releases the
- * hold or refunds a charge that settles later.
+ * driver never arrived) becomes a no-show, and its hold is captured in full.
+ * A booking whose hold never went through is not a no-show: the platform
+ * cancels it, and resuming the payment releases a hold that settles later.
  */
 export async function markNoShow(services: Services, bookingId: string): Promise<void> {
   const detail = await findBookingDetail(services.db, bookingId);
   if (detail?.booking.status !== "confirmed") return;
   if (services.clock.now().getTime() < noShowAt(detail.booking.slot.end).getTime()) return;
   const payment = detail.payment;
-  if (payment?.status !== "paid") {
+  if (payment?.status !== "authorised" && payment?.status !== "paid") {
     const cancelled = await updateBookingFrom(services.db, bookingId, ["confirmed"], {
       status: "cancelled",
       cancelledAt: services.clock.now(),
@@ -477,9 +569,16 @@ export async function markNoShow(services: Services, bookingId: string): Promise
     if (cancelled && payment !== null) await queueResume(services, payment.id);
     return;
   }
-  if (await updateBookingFrom(services.db, bookingId, ["confirmed"], { status: "no_show" })) {
-    services.log.info({ bookingId }, "booking marked no-show; not refunded");
-  }
+  const changed = await updateBookingWithHold(
+    services.db,
+    bookingId,
+    ["confirmed"],
+    { status: "no_show" },
+    payment.status === "authorised" ? { paymentId: payment.id, action: "capture" } : undefined,
+  );
+  if (!changed) return;
+  services.log.info({ bookingId }, "booking marked no-show; charged in full");
+  await settleBookingHold(services, bookingId);
 }
 
 /**
@@ -491,13 +590,19 @@ export async function expireRequest(services: Services, bookingId: string): Prom
   if (detail?.booking.status !== "requested") return;
   const { booking } = detail;
   if (services.clock.now() < requestExpiresAt(booking.createdAt, booking.slot.start)) return;
-  const changed = await updateBookingFrom(services.db, bookingId, ["requested"], {
-    status: "cancelled",
-    cancelledAt: services.clock.now(),
-    cancelledBy: "system",
-    cancellationReason: "host_did_not_respond",
-  });
+  const changed = await updateBookingWithHold(
+    services.db,
+    bookingId,
+    ["requested"],
+    {
+      status: "cancelled",
+      cancelledAt: services.clock.now(),
+      cancelledBy: "system",
+      cancellationReason: "host_did_not_respond",
+    },
+    releaseOf(detail.payment),
+  );
   if (!changed) return;
-  await letGoOfHold(services, detail.payment);
+  await settleBookingHold(services, bookingId);
   await queueNotification(services, { type: "booking_expired", bookingId });
 }

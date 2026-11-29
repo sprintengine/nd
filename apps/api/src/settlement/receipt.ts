@@ -1,11 +1,13 @@
 import {
   bookingStatusSchema,
   centsPerKwh,
+  type Currency,
   currencySchema,
   hostEarnings,
   isOpenSession,
   refundReasonSchema,
   refundStatusSchema,
+  reviewEligibility,
   sessionStatusSchema,
   slotMinutes,
   TERMINAL_BOOKING_STATUSES,
@@ -19,11 +21,13 @@ import { HttpProblem } from "../http/problem.ts";
 import type { Services } from "../services.ts";
 import type { SavedCard } from "../stripe/payments.ts";
 
-// The receipt for a paid booking, for its driver or its host: the price paid
-// upfront for the booked hours, any refunds, and the session as evidence of
-// what the charger did (start and stop, kWh, meter readings and power
-// samples). Nothing on it depends on the energy or the minutes used. The host
-// also sees the card fee passed on to them and what they keep.
+// The receipt for a booking, for its driver or its host: the price held on the
+// card at booking for the booked hours, and whether it was then charged after
+// the session (or after a late cancellation or no-show) or released; any
+// refunds; and the session as evidence of what the charger did (start and
+// stop, kWh, meter readings and power samples). Nothing on it depends on the
+// energy or the minutes used. The host also sees the card fee passed on to
+// them and what they keep.
 
 /** Most meter samples a receipt lists. */
 export const RECEIPT_SAMPLE_LIMIT = 500;
@@ -40,7 +44,24 @@ export const receiptSchema = z
     end: isoDateTime,
     bookedMinutes: z.number().int(),
     pricePerHourCents: z.number().int(),
-    paidCents: z.number().int().describe("The booking's price, paid upfront"),
+    heldCents: z
+      .number()
+      .int()
+      .describe("The booking's price, held on the card when the booking was made"),
+    chargedCents: z
+      .number()
+      .int()
+      .describe("What was captured of the hold: the booked price, or 0 when it was not charged"),
+    paymentOutcome: z
+      .enum(["charged", "released", "held", "unpaid"])
+      .describe(
+        "`charged`: captured; `released`: let go without charging; `held`: still held, to be charged once the session is settled; `unpaid`: the capture could not be made and support will follow up",
+      ),
+    paymentSummary: z
+      .string()
+      .describe(
+        "One line for the receipt, e.g. “Held €12.00 at booking · Charged €12.00 after your session”",
+      ),
     refunds: z.array(
       z.object({
         amountCents: z.number().int(),
@@ -50,7 +71,7 @@ export const receiptSchema = z
       }),
     ),
     refundedCents: z.number().int().describe("Refunded, or being refunded"),
-    totalCents: z.number().int().describe("What the driver paid, less refunds"),
+    totalCents: z.number().int().describe("What the driver was charged, less refunds"),
     session: z
       .object({
         sessionId: z.uuid(),
@@ -78,7 +99,7 @@ export const receiptSchema = z
       .number()
       .int()
       .nullable()
-      .describe("What was paid divided by the energy delivered, for comparison only"),
+      .describe("What was charged divided by the energy delivered, for comparison only"),
     card: z
       .object({ brand: z.string(), last4: z.string() })
       .nullable()
@@ -99,8 +120,10 @@ export const receiptSchema = z
         createdAt: isoDateTime,
       })
       .nullable()
-      .describe("The driver's review of this booking"),
-    canReview: z.boolean().describe("The driver can still rate this booking"),
+      .describe("The viewer's own review of this booking"),
+    canReview: z
+      .boolean()
+      .describe("The viewer can still review the other side (POST /bookings/:id/review)"),
   })
   .meta({ id: "Receipt" });
 
@@ -115,19 +138,75 @@ export interface ReceiptInput {
   readonly samples: readonly Sample[];
   readonly refunds: readonly Refund[];
   readonly card: SavedCard | undefined;
+  /** The viewer's own review of the booking. */
   readonly review: { rating: number; comment: string | null; createdAt: Date } | undefined;
+  readonly now: Date;
 }
 
 const toKwh = (wh: number | null) => (wh === null ? null : wh / 1000);
 
-/** Builds a paid booking's receipt. */
+/** An amount as the receipt shows it: "€12.00", "£8.50". */
+export function formatMoney(cents: number, currency: Currency): string {
+  return new Intl.NumberFormat(currency === "GBP" ? "en-GB" : "en-IE", {
+    style: "currency",
+    currency,
+  }).format(cents / 100);
+}
+
+type PaymentOutcome = Receipt["paymentOutcome"];
+
+/** What became of a booking's hold, from its payment's status. */
+function outcomeOf(status: NonNullable<BookingDetail["payment"]>["status"]): PaymentOutcome {
+  if (status === "paid") return "charged";
+  if (status === "unpaid") return "unpaid";
+  if (status === "authorised") return "held";
+  return "released";
+}
+
+/** The receipt's one-line account of the payment. */
+function paymentSummary(
+  outcome: PaymentOutcome,
+  input: {
+    readonly amountCents: number;
+    readonly currency: Currency;
+    readonly bookingStatus: Receipt["bookingStatus"];
+    readonly chargedUpfront: boolean;
+  },
+): string {
+  const amount = formatMoney(input.amountCents, input.currency);
+  // A booking charged upfront, before holds replaced that.
+  if (input.chargedUpfront) return `Charged ${amount} at booking`;
+  const held = `Held ${amount} at booking`;
+  switch (outcome) {
+    case "charged":
+      if (input.bookingStatus === "no_show") return `${held} · Charged ${amount}: no-show`;
+      if (input.bookingStatus === "cancelled") {
+        return `${held} · Charged ${amount}: cancelled after the cutoff`;
+      }
+      return `${held} · Charged ${amount} after your session`;
+    case "released":
+      return `${held} · Released`;
+    case "held":
+      return `${held} · To be charged after your session`;
+    case "unpaid":
+      return `${held} · Not charged yet: we will be in touch`;
+  }
+}
+
+/** Builds a booking's receipt. */
 export function buildReceipt(input: ReceiptInput): Receipt {
   const { detail, role, session, review } = input;
   const { booking, payment } = detail;
   const refundedCents = input.refunds
     .filter((refund) => refund.status !== "failed")
     .reduce((total, refund) => total + refund.amountCents, 0);
-  const totalCents = payment.amountCents - refundedCents;
+  const paymentOutcome = outcomeOf(payment.status);
+  const chargedCents = paymentOutcome === "charged" ? payment.amountCents : 0;
+  const totalCents = chargedCents - refundedCents;
+  const charged =
+    paymentOutcome === "charged"
+      ? payment
+      : { amountCents: 0, platformFeeCents: 0, cardFeeCents: 0 };
   const start = session?.meterStartWh ?? null;
   const stop = session?.meterStopWh ?? null;
   const deliveredWh = start !== null && stop !== null && stop >= start ? stop - start : null;
@@ -140,7 +219,15 @@ export function buildReceipt(input: ReceiptInput): Receipt {
     end: booking.slot.end.toISOString(),
     bookedMinutes: slotMinutes(booking.slot),
     pricePerHourCents: booking.pricePerHourCents ?? 0,
-    paidCents: payment.amountCents,
+    heldCents: payment.amountCents,
+    chargedCents,
+    paymentOutcome,
+    paymentSummary: paymentSummary(paymentOutcome, {
+      amountCents: payment.amountCents,
+      currency: booking.currency,
+      bookingStatus: booking.status,
+      chargedUpfront: payment.captureMethod === "automatic",
+    }),
     refunds: input.refunds.map((refund) => ({
       amountCents: refund.amountCents,
       reason: refund.reason,
@@ -172,7 +259,7 @@ export function buildReceipt(input: ReceiptInput): Receipt {
       role === "driver" && input.card !== undefined
         ? { brand: input.card.brand, last4: input.card.last4 }
         : null,
-    hostEarnings: role === "host" ? hostEarnings(payment, refundedCents) : null,
+    hostEarnings: role === "host" ? hostEarnings(charged, refundedCents) : null,
     review:
       review === undefined
         ? null
@@ -181,13 +268,25 @@ export function buildReceipt(input: ReceiptInput): Receipt {
             comment: review.comment,
             createdAt: review.createdAt.toISOString(),
           },
-    canReview: role === "driver" && review === undefined && booking.status === "completed",
+    canReview:
+      reviewEligibility({
+        side: role,
+        status: booking.status,
+        slotEnd: booking.slot.end,
+        now: input.now,
+        alreadyReviewed: review !== undefined,
+      }) === "open",
   };
 }
 
+/** Payment statuses a receipt can be shown for: the price was held at some point. */
+const RECEIPT_PAYMENT_STATUSES = ["authorised", "paid", "cancelled", "unpaid"] as const;
+
 /**
  * A booking's receipt for its driver or host; 404 for anyone else, 409 until
- * it was paid and has finished (or its session has stopped).
+ * its price was held and it has finished (or its session has stopped). A
+ * released payment needs a release on record: a hold that never went
+ * through has no receipt.
  */
 export async function loadReceipt(
   services: Services,
@@ -207,12 +306,16 @@ export async function loadReceipt(
   const finished =
     (TERMINAL_BOOKING_STATUSES as readonly string[]).includes(booking.status) ||
     (session !== undefined && !isOpenSession(session.status));
-  if (payment?.status !== "paid" || !finished) {
+  const held =
+    payment !== null &&
+    (RECEIPT_PAYMENT_STATUSES as readonly string[]).includes(payment.status) &&
+    (payment.status !== "cancelled" || payment.holdAction === "release");
+  if (payment === null || !held || !finished) {
     throw new HttpProblem(
       409,
       "receipt-not-ready",
       "There is no receipt yet",
-      "A receipt is ready once a paid booking has finished or its session has stopped.",
+      "A receipt is ready once a booking whose price was held has finished or its session has stopped.",
     );
   }
   const [card, refunds, samples, review] = await Promise.all([
@@ -226,7 +329,7 @@ export async function loadReceipt(
       : undefined,
     refundsOf(services.db, payment.id),
     session === undefined ? [] : meterSamples(services.db, session.id, RECEIPT_SAMPLE_LIMIT),
-    findReview(services.db, bookingId, booking.driverId),
+    findReview(services.db, bookingId, viewerId),
   ]);
   return buildReceipt({
     detail: { ...detail, payment },
@@ -236,5 +339,6 @@ export async function loadReceipt(
     refunds,
     card,
     review,
+    now: services.clock.now(),
   });
 }

@@ -1,26 +1,31 @@
 import { findBookingDetail, findPayment } from "../data/bookings.ts";
-import { insertRefund, unsentRefunds } from "../data/payments.ts";
+import { decideHold, insertRefund, unsentRefunds } from "../data/payments.ts";
 import {
-  captureHold,
+  AWAITING_AUTHENTICATION,
   chargeBooking,
   checkPendingRefunds,
+  dropUnauthenticatedHold,
   type MoneyOutcome,
   refreshCharge,
-  releaseHold,
   sendUnsentRefunds,
+  settleHold,
 } from "../payments/charges.ts";
 import type { Services } from "../services.ts";
 import { cancelForPayment } from "./lifecycle.ts";
 
-// Resuming a payment that stopped half way: Stripe did not answer, or the
-// process stopped between saving a booking change and the Stripe call that
-// follows it. What to do is read from the rows, and every Stripe call reuses
-// its action's idempotency key, so a resume never charges, captures or
-// refunds twice. The `resume-payment` job runs it; the settlement sweep
-// queues that job for whatever needs it.
+// Resuming a payment that stopped half way: Stripe did not answer, the
+// driver's bank is still waiting for authentication, or the process stopped
+// between saving a booking change (with the capture or release it decided)
+// and the Stripe call that follows it. What to do is read from the rows, and
+// every Stripe call reuses its action's idempotency key, so a resume never
+// holds, captures, releases or refunds twice. The `resume-payment` job runs
+// it; the settlement sweep queues that job for whatever needs it.
 
 /** What resuming did. */
 export type ResumeOutcome = MoneyOutcome | "booking_cancelled" | "refunds_sent" | "nothing";
+
+/** How long the driver has to complete authentication their bank asked for before the hold is dropped. */
+export const AUTHENTICATION_DEADLINE_MS = 15 * 60_000;
 
 /** Error thrown so the job retries a call Stripe still did not answer. */
 class StillUnknownError extends Error {
@@ -40,14 +45,24 @@ export async function resumePayment(services: Services, paymentId: string): Prom
     const destination = detail.host.stripeAccountId;
     let outcome;
     if (payment.stripePaymentIntentId !== null) {
-      // Stripe has the PaymentIntent (it was processing): ask how it ended.
+      // Stripe has the PaymentIntent (processing, or waiting for authentication): ask how it is.
       outcome = await refreshCharge(services, payment);
     } else if (customerId === null || destination === null) {
       services.log.error({ paymentId }, "a pending payment has no customer or host account");
       return "nothing";
     } else {
       // No answer at all: the same idempotency key, so Stripe answers with what it did then.
-      outcome = await chargeBooking(services, payment, { customerId, destination });
+      outcome = (await chargeBooking(services, payment, { customerId, destination })).outcome;
+    }
+    if (outcome === "requires_action") {
+      const waited = services.clock.now().getTime() - payment.createdAt.getTime();
+      if (waited < AUTHENTICATION_DEADLINE_MS) {
+        throw new StillUnknownError(`payment ${paymentId} is waiting for authentication`);
+      }
+      const reloaded = await findPayment(services.db, paymentId);
+      if (reloaded?.failureReason === AWAITING_AUTHENTICATION) {
+        outcome = await dropUnauthenticatedHold(services, reloaded);
+      }
     }
     if (outcome === "unknown") throw new StillUnknownError(`payment ${paymentId} is still unknown`);
     const reloaded = await findPayment(services.db, paymentId);
@@ -62,25 +77,22 @@ export async function resumePayment(services: Services, paymentId: string): Prom
     return "booking_cancelled";
   }
   if (payment.status === "authorised") {
-    if (booking.status === "cancelled") {
-      const outcome = await releaseHold(services, payment);
-      if (outcome === "unknown") throw new StillUnknownError(`release of ${paymentId} unanswered`);
-      return outcome;
+    if (payment.holdAction === null && booking.status === "cancelled") {
+      // Cancelled before the hold went through (by the platform, or a webhook): release it.
+      await decideHold(services.db, payment.id, "release");
+      payment = (await findPayment(services.db, paymentId)) ?? payment;
     }
-    if (booking.status === "confirmed") {
-      const outcome = await captureHold(services, payment);
-      if (outcome === "unknown") throw new StillUnknownError(`capture of ${paymentId} unanswered`);
-      if (outcome === "failed") {
-        await cancelForPayment(services, booking.id, "authorisation_expired");
-        return "booking_cancelled";
-      }
-      return outcome;
+    if (payment.holdAction === null) return "authorised";
+    const outcome = await settleHold(services, payment);
+    if (outcome === "unknown") {
+      throw new StillUnknownError(`${payment.holdAction} of ${paymentId} unanswered`);
     }
-    return "authorised";
+    return outcome;
   }
   if (payment.status === "paid") {
     // The platform cancelled the booking (its payment had not gone through):
-    // a charge that settled afterwards is refunded in full.
+    // a charge that settled afterwards (only possible for bookings charged
+    // upfront before holds) is refunded in full.
     if (booking.status === "cancelled" && booking.cancelledBy === "system") {
       await insertRefund(services.db, {
         paymentId,

@@ -1,11 +1,14 @@
+import { vi } from "vitest";
+
 import type { BookingDetail, Payment } from "../src/data/bookings.ts";
+import * as paymentData from "../src/data/payments.ts";
 
 export const BOOKING_ID = "11111111-1111-4111-8111-111111111111";
 export const CHARGER_ID = "22222222-2222-4222-8222-222222222222";
 export const PAYMENT_ID = "33333333-3333-4333-8333-333333333333";
 export const HOST_USER_ID = "user-niamh";
 
-/** A payment row for unit tests. */
+/** A payment row for unit tests: a hold in place, nothing decided yet. */
 export function payment(overrides: Partial<Payment> = {}): Payment {
   return {
     id: PAYMENT_ID,
@@ -18,8 +21,10 @@ export function payment(overrides: Partial<Payment> = {}): Payment {
     platformFeeCents: 0,
     cardFeeCents: 40,
     currency: "EUR",
-    status: "paid",
-    captureMethod: "automatic",
+    status: "authorised",
+    captureMethod: "manual",
+    holdAction: null,
+    holdExpiresAt: null,
     createdAt: new Date("2027-01-01T00:00:00Z"),
     updatedAt: new Date("2027-01-01T00:00:00Z"),
     ...overrides,
@@ -79,4 +84,29 @@ export function bookingDetail(
     driver: { name: "Cian Byrne", stripeCustomerId: "cus_1", ...overrides.driver },
     payment: overrides.payment === null ? null : payment(overrides.payment),
   };
+}
+
+/**
+ * Makes the mocked hold decisions of `../src/data/payments.ts` (which the
+ * test must `vi.mock`) behave as the database does: the booking changes, and
+ * the first decision lands on `detail`'s payment, so later reads see it.
+ */
+export function recordHoldDecisions(detail: BookingDetail): void {
+  const decide = (action: "capture" | "release") => {
+    const held = detail.payment;
+    if (held === null) return undefined;
+    if (held.status !== "authorised" && held.status !== "pending") return undefined;
+    held.holdAction ??= action;
+    return held.holdAction;
+  };
+  vi.mocked(paymentData.decideHold).mockImplementation((_db, _paymentId, action) =>
+    Promise.resolve(decide(action)),
+  );
+  vi.mocked(paymentData.updateBookingWithHold).mockImplementation(
+    (_db, _bookingId, _from, change, hold) => {
+      Object.assign(detail.booking, change);
+      if (hold !== undefined) decide(hold.action);
+      return Promise.resolve(true);
+    },
+  );
 }

@@ -19,7 +19,7 @@ export function registerHostSessionRoutes(app: FastifyInstance, services: Sessio
       schema: {
         summary: "Emergency stop",
         description:
-          "The host stops the booking session charging on their charger now (RemoteStopTransaction). The session closes when the charger reports the stop; the booking was paid upfront and is not refunded automatically. 404 for another host's charger, 409 when nothing is charging or the charger rejects the stop, 503 when it does not answer.",
+          "The host stops the booking session charging on their charger now (RemoteStopTransaction). The session closes when the charger reports the stop; it counts as the host cancelling, so the driver's hold is released, never charged (docs/adr/0006-hold-then-charge.md). 404 for another host's charger, 409 when nothing is charging or the charger rejects the stop, 503 when it does not answer.",
         tags: ["hosts"],
         params: chargerParams,
         response: {

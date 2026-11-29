@@ -1,9 +1,10 @@
-import type { CancelledBy } from "./status.ts";
+import type { CancelledBy, HoldAction } from "./status.ts";
 
 // Pricing and payment policy: pure functions over integer cents. Money is
-// never a float. The driver pays the whole booking upfront: the slot's
-// minutes at the host's hourly price. Card fees are passed on to the host as
-// the application fee of a destination charge.
+// never a float. The driver pays for the whole booking: the slot's minutes at
+// the host's hourly price, held on the card when the slot is booked and
+// captured after the session. Card fees are passed on to the host as the
+// application fee of a destination charge.
 
 const MINUTE_MS = 60_000;
 const HOUR_MS = 60 * MINUTE_MS;
@@ -19,6 +20,16 @@ export const NO_SHOW_GRACE_MINUTES = 15;
 
 /** A host has this long to answer a request (never past the slot start); the card hold lasts far longer. */
 export const REQUEST_RESPONSE_HOURS = 24;
+
+/**
+ * A slot must end within this many days of when it is booked. Stripe holds a
+ * customer-initiated card payment for 7 days, so a hold placed at booking
+ * outlives the slot and the capture after it (docs/adr/0006-hold-then-charge.md).
+ */
+export const BOOKING_HORIZON_DAYS = 6;
+
+/** A hold must stay valid at least this long after its slot ends, to be captured. */
+export const HOLD_CAPTURE_MARGIN_MINUTES = 120;
 
 /** Default card fee estimate passed on to the host: 1.5 % of the charge … */
 export const DEFAULT_CARD_FEE_BPS = 150;
@@ -84,8 +95,8 @@ export function slotMinutes(slot: Window): number {
 
 /**
  * The price of a slot: its length at the hourly price, prorated by the
- * minute. The driver pays exactly this, upfront; nothing is billed by
- * energy or by the minutes actually used.
+ * minute. The driver pays exactly this (held at booking, captured after
+ * the session); nothing is billed by energy or by the minutes actually used.
  */
 export function quote(slot: Window, pricePerHourCents: number): number {
   return minutesCost(slotMinutes(slot), pricePerHourCents);
@@ -232,6 +243,43 @@ export function cancellationRefund(
   if (cancelledBy !== "driver") return { refundCents: policy.paidCents, afterCutoff: false };
   const afterCutoff = now.getTime() >= slotStart.getTime() - cutoffMinutes * MINUTE_MS;
   return { refundCents: afterCutoff ? 0 : policy.paidCents, afterCutoff };
+}
+
+/**
+ * What a cancellation at `now` does with a booking's hold: release it when
+ * the host or the platform cancels, or when the driver cancels before the
+ * host's cutoff (default two hours before the start); capture it in full when
+ * the driver cancels after the cutoff.
+ */
+export function cancellationHold(
+  policy: { readonly cutoffMinutes?: number },
+  cancelledBy: CancelledBy,
+  now: Date,
+  slotStart: Date,
+): { readonly action: HoldAction; readonly afterCutoff: boolean } {
+  const { afterCutoff } = cancellationRefund(
+    { ...policy, paidCents: 0 },
+    cancelledBy,
+    now,
+    slotStart,
+  );
+  return { action: afterCutoff ? "capture" : "release", afterCutoff };
+}
+
+/** The latest a slot booked at `now` may end: {@link BOOKING_HORIZON_DAYS} later. */
+export function bookingHorizonEnd(now: Date): Date {
+  assertDate("now", now);
+  return new Date(now.getTime() + BOOKING_HORIZON_DAYS * 24 * HOUR_MS);
+}
+
+/**
+ * Whether a hold that lapses at `holdExpiresAt` can still be captured after a
+ * slot ending at `slotEnd`, with {@link HOLD_CAPTURE_MARGIN_MINUTES} to spare.
+ */
+export function holdOutlivesSlot(holdExpiresAt: Date, slotEnd: Date): boolean {
+  assertDate("holdExpiresAt", holdExpiresAt);
+  assertDate("slotEnd", slotEnd);
+  return holdExpiresAt.getTime() >= slotEnd.getTime() + HOLD_CAPTURE_MARGIN_MINUTES * MINUTE_MS;
 }
 
 /** When an unanswered request expires: 24 hours after it was made, and never after the slot starts. */

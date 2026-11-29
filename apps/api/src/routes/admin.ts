@@ -61,7 +61,7 @@ export function registerAdminRoutes(
       schema: {
         summary: "Refund a booking",
         description:
-          "Support refunds a paid booking in full or in part, for anything the automatic rules do not cover (a session that went partly wrong, a dispute). The host's share and the application fee are reversed in proportion. Never more than what is left to refund (422). A retried request with the same `operationId` returns the refund it already made. Admins only (ADMIN_USER_IDS).",
+          "Support refunds a charged booking (its hold captured) in full or in part, for anything the automatic rules do not cover (a session that went partly wrong, a dispute). The host's share and the application fee are reversed in proportion. Never more than what is left to refund (422). A retried request with the same `operationId` returns the refund it already made. Admins only (ADMIN_USER_IDS).",
         tags: ["admin"],
         params: bookingParams,
         body: refundBody,
@@ -76,7 +76,7 @@ export function registerAdminRoutes(
       }
       const payment = detail.payment;
       if (payment?.status !== "paid") {
-        throw new HttpProblem(409, "not-paid", "This booking has not been paid");
+        throw new HttpProblem(409, "not-paid", "This booking has not been charged");
       }
       const refund = await refundPayment(services, payment, {
         amountCents: request.body.amountCents ?? payment.amountCents,

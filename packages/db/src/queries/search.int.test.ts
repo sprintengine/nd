@@ -3,7 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { createMigratedDatabase, type MigratedDatabase } from "../../test/database.ts";
 import { insertBooking, insertCharger, insertUser, utcWindow } from "../../test/fixtures.ts";
-import { bookings, chargers } from "../schema/tables.ts";
+import { bookings, chargers, hosts, reviews } from "../schema/tables.ts";
 import { buildSeedData, seed, SEED_CENTRE } from "../seed.ts";
 import { searchChargers } from "./search.ts";
 
@@ -24,7 +24,13 @@ afterAll(async () => {
 });
 
 const search = (overrides: Partial<Parameters<typeof searchChargers>[1]> = {}) =>
-  searchChargers(database.db, { point: SEED_CENTRE, radiusM: 2_000, window, ...overrides });
+  searchChargers(database.db, {
+    point: SEED_CENTRE,
+    radiusM: 2_000,
+    window,
+    now: new Date(),
+    ...overrides,
+  });
 
 describe("searchChargers", () => {
   it("finds every seeded charger within 2 km of Ranelagh, nearest first", async () => {
@@ -73,8 +79,10 @@ describe("searchChargers", () => {
       kwhCap: 40,
       maxKw: 7.4,
       connectorType: "tethered",
-      rating: 5,
+      // One visible review from a driver: the host is still New.
+      rating: null,
       reviewCount: 1,
+      isNew: true,
     });
   });
 
@@ -155,6 +163,71 @@ describe("searchChargers", () => {
     // 19:30 to 21:30 Dublin summer time starts before the rules open.
     const early = await search({ window: utcWindow("2027-07-14T18:30:00Z", 2) });
     expect(early).toEqual([]);
+  });
+
+  it("rates the host across their chargers from drivers' visible reviews only", async () => {
+    const chargerId = await insertCharger(database.db, { lat: 53.3268, lng: -6.2552 });
+    const [host] = await database.db
+      .select({ userId: hosts.userId, hostId: hosts.id })
+      .from(chargers)
+      .innerJoin(hosts, eq(hosts.id, chargers.hostId))
+      .where(eq(chargers.id, chargerId));
+    if (host === undefined) throw new Error("no host");
+    // A second charger of the same host, off the listings: its reviews still count.
+    const [other] = await database.db
+      .insert(chargers)
+      .values({
+        hostId: host.hostId,
+        model: "zappi_glo",
+        serial: `2${chargerId.slice(0, 8)}`,
+        chargeboxId: `second-${chargerId}`,
+        maxKw: 7.4,
+        connectorType: "untethered",
+        location: { lat: 53.3, lng: -6.3 },
+        address: "2 Test Lane, Dublin",
+      })
+      .returning({ id: chargers.id });
+    if (other === undefined) throw new Error("no second charger");
+    const now = new Date("2027-02-01T12:00:00Z");
+    const past = new Date("2027-01-20T12:00:00Z");
+    const future = new Date("2027-02-05T12:00:00Z");
+    const review = async (
+      atCharger: string,
+      night: string,
+      rating: number,
+      visibleAt: Date,
+      side: "driver" | "host" = "driver",
+    ) => {
+      const driverId = await insertUser(database.db);
+      const [booking] = await insertBooking(database.db, atCharger, driverId, utcWindow(night, 4), {
+        status: "completed",
+      });
+      if (booking === undefined) throw new Error("no booking");
+      await database.db.insert(reviews).values({
+        bookingId: booking.id,
+        reviewerId: side === "driver" ? driverId : host.userId,
+        revieweeId: side === "driver" ? host.userId : driverId,
+        reviewerSide: side,
+        rating,
+        visibleAt,
+      });
+    };
+    await review(chargerId, "2027-01-02T22:00:00Z", 5, past);
+    await review(chargerId, "2027-01-03T22:00:00Z", 4, past);
+    const find = async () =>
+      (await search({ now })).find((result) => result.id === chargerId) ?? null;
+    expect(await find()).toMatchObject({ rating: null, reviewCount: 2, isNew: true });
+
+    await review(other.id, "2027-01-04T22:00:00Z", 4, past);
+    // Hidden until the window closes, and the host's own reviews of drivers, do not count.
+    await review(chargerId, "2027-01-05T22:00:00Z", 1, future);
+    await review(chargerId, "2027-01-06T22:00:00Z", 1, past, "host");
+    expect(await find()).toMatchObject({ rating: 4.3, reviewCount: 3, isNew: false });
+
+    // Once the hidden review is visible, it counts.
+    expect((await search({ now: future })).find((result) => result.id === chargerId)).toMatchObject(
+      { rating: 3.5, reviewCount: 4, isNew: false },
+    );
   });
 
   it("honours the limit", async () => {

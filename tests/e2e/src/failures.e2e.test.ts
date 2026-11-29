@@ -4,14 +4,16 @@ import { STALE_SESSION_GRACE_MINUTES, START_TIMEOUT_SECONDS } from "./config.ts"
 import { awaitBooking, awaitSession, book, newDriver, type SessionState } from "./driver.ts";
 import { dublinSpot, listCharger, type ListedCharger } from "./host.ts";
 import { upcomingSlot } from "./slots.ts";
-import { refundsFor } from "./stripe.ts";
+import { paymentIntentsFor, refundsFor } from "./stripe.ts";
 import { eventually, sleep, sleepUntil } from "./wait.ts";
 
 // Scenario 5: chargers that fail. The stack shortens the start timeout to
 // 8 seconds and the stale-session grace to one minute.
 
 interface Receipt {
-  readonly paidCents: number;
+  readonly heldCents: number;
+  readonly chargedCents: number;
+  readonly paymentOutcome: string;
   readonly refundedCents: number;
   readonly totalCents: number;
   readonly refunds: readonly { readonly reason: string; readonly amountCents: number }[];
@@ -25,8 +27,8 @@ afterAll(async () => {
 });
 
 describe.concurrent("a failing charger", () => {
-  it("fails a start the charger never confirms, and refunds the driver in full", async () => {
-    // One minute at €60/h: €1.00, paid upfront (a card payment is at least 50 cents).
+  it("fails a start the charger never confirms, and releases the driver's hold", async () => {
+    // One minute at €60/h: €1.00, held on the card (a card payment is at least 50 cents).
     const listed = await listCharger("Ronan", dublinSpot(3), {
       instantBook: true,
       pricePerHourCents: 6000,
@@ -36,7 +38,7 @@ describe.concurrent("a failing charger", () => {
     const driver = await newDriver("Aisling");
     const slot = upcomingSlot(1);
     const booking = await book(driver, listed.credentials.chargerId, slot);
-    expect(booking.payment?.status).toBe("paid");
+    expect(booking.payment?.status).toBe("authorised");
     await driver.api.post(`/bookings/${booking.id}/arrive`);
     listed.sim.plugIn();
     await sleepUntil(slot.start);
@@ -57,8 +59,8 @@ describe.concurrent("a failing charger", () => {
     expect(failed.failure?.code).toBe("start_timeout");
     expect(failed.failure?.message).toBeTruthy();
 
-    // The driver gives up; after the slot the charger's fault is refunded automatically.
-    const closed = await awaitBooking(
+    // The driver gives up; after the slot the charger's fault releases the hold automatically.
+    await awaitBooking(
       driver,
       booking.id,
       "completed",
@@ -66,29 +68,35 @@ describe.concurrent("a failing charger", () => {
       // Slot end, plus the one-minute grace, plus up to a minute for the sweep.
       4 * 60_000,
     );
-    expect(closed.payment?.status).toBe("paid");
-    const refunds = await eventually("the refund", async () => {
-      const made = await refundsFor(booking.id);
-      return made.length > 0 ? made : undefined;
+    const intents = await eventually("the hold to be released", async () => {
+      const found = await paymentIntentsFor(booking.id);
+      return found.length > 0 && found.every((intent) => intent.status === "canceled")
+        ? found
+        : undefined;
     });
-    expect(refunds).toEqual([
-      expect.objectContaining({
-        amount: booking.quotedAmountCents,
-        reverseTransfer: true,
-        refundApplicationFee: true,
-      }),
-    ]);
+    expect(intents).toHaveLength(1);
+    // Never charged, so there is nothing to refund.
+    expect(await refundsFor(booking.id)).toEqual([]);
+    const released = await awaitBooking(
+      driver,
+      booking.id,
+      "released",
+      (b) => b.payment?.status === "cancelled",
+    );
+    expect(released.status).toBe("completed");
     const receipt = await driver.api.get<Receipt>(`/bookings/${booking.id}/receipt`);
     expect(receipt).toMatchObject({
-      paidCents: booking.quotedAmountCents,
-      refundedCents: booking.quotedAmountCents,
+      heldCents: booking.quotedAmountCents,
+      chargedCents: 0,
+      paymentOutcome: "released",
+      refundedCents: 0,
       totalCents: 0,
-      refunds: [{ reason: "charger_fault" }],
+      refunds: [],
     });
   });
 
-  it("closes a session whose charger dropped before StopTransaction, after the grace", async () => {
-    // One minute at €60/h: €1.00, paid upfront.
+  it("closes a session whose charger dropped before StopTransaction, after the grace, and charges it", async () => {
+    // One minute at €60/h: €1.00, held at booking and charged after the session.
     const listed = await listCharger("Siobhan", dublinSpot(4), {
       instantBook: true,
       pricePerHourCents: 6000,
@@ -129,8 +137,8 @@ describe.concurrent("a failing charger", () => {
     const completed = await awaitBooking(
       driver,
       booking.id,
-      "completed",
-      (b) => b.status === "completed",
+      "completed and charged",
+      (b) => b.status === "completed" && b.payment?.status === "paid",
     );
     expect(completed.payment).toEqual({ status: "paid", amountCents: booking.quotedAmountCents });
     const receipt = await driver.api.get<Receipt>(`/bookings/${booking.id}/receipt`);

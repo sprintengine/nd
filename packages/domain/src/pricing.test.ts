@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  BOOKING_HORIZON_DAYS,
+  bookingHorizonEnd,
+  cancellationHold,
   cancellationRefund,
   centsPerKwh,
   chargeSplit,
@@ -8,6 +11,7 @@ import {
   DEFAULT_CARD_FEE_FIXED_CENTS,
   divideRoundHalfEven,
   divideRoundUp,
+  holdOutlivesSlot,
   hostEarnings,
   minutesCost,
   noShowAt,
@@ -268,6 +272,57 @@ describe("cancellationRefund", () => {
     expect(() => cancellationRefund(policy, "driver", now, new Date(Number.NaN))).toThrow(
       RangeError,
     );
+  });
+});
+
+describe("cancellationHold", () => {
+  it("releases the hold before the cutoff and captures it after, for the driver", () => {
+    const cutoff = minutesAfter(START, -120);
+    expect(cancellationHold({}, "driver", minutesAfter(cutoff, -1), START)).toEqual({
+      action: "release",
+      afterCutoff: false,
+    });
+    expect(cancellationHold({}, "driver", cutoff, START)).toEqual({
+      action: "capture",
+      afterCutoff: true,
+    });
+    expect(
+      cancellationHold({ cutoffMinutes: 0 }, "driver", minutesAfter(START, -1), START),
+    ).toEqual({
+      action: "release",
+      afterCutoff: false,
+    });
+  });
+
+  it("always releases when the host or the platform cancels", () => {
+    for (const by of ["host", "system"] as const) {
+      expect(cancellationHold({}, by, START, START).action).toBe("release");
+    }
+  });
+
+  it("refuses a bad cutoff", () => {
+    expect(() => cancellationHold({ cutoffMinutes: -1 }, "driver", START, START)).toThrow(
+      RangeError,
+    );
+  });
+});
+
+describe("booking horizon", () => {
+  it("ends 6 days after now, inside a 7-day card hold", () => {
+    expect(BOOKING_HORIZON_DAYS).toBe(6);
+    expect(bookingHorizonEnd(at("2027-01-11T12:00:00Z"))).toEqual(at("2027-01-17T12:00:00Z"));
+    expect(() => bookingHorizonEnd(new Date(Number.NaN))).toThrow(RangeError);
+  });
+});
+
+describe("holdOutlivesSlot", () => {
+  const end = at("2027-01-12T02:00:00Z");
+
+  it("needs the hold to last two hours past the slot", () => {
+    expect(holdOutlivesSlot(minutesAfter(end, 120), end)).toBe(true);
+    expect(holdOutlivesSlot(minutesAfter(end, 119), end)).toBe(false);
+    expect(holdOutlivesSlot(minutesAfter(end, -60), end)).toBe(false);
+    expect(() => holdOutlivesSlot(new Date(Number.NaN), end)).toThrow(RangeError);
   });
 });
 

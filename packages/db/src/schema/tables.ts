@@ -33,6 +33,8 @@ import {
   paymentStatus,
   refundReason,
   refundStatus,
+  reviewReportReason,
+  reviewSide,
   sessionReviewReason,
   sessionStatus,
 } from "./enums.ts";
@@ -326,9 +328,10 @@ export const ocppMessages = pgTable(
 );
 
 /**
- * The driver's payment for a booking: one destination charge (paid upfront)
- * to the host's connected account, its application fee being the platform
- * fee plus the card fee passed on to the host.
+ * The driver's payment for a booking: one destination charge to the host's
+ * connected account, held on the card at booking and captured after the
+ * session, its application fee being the platform fee plus the card fee
+ * passed on to the host.
  */
 export const payments = pgTable(
   "payments",
@@ -353,19 +356,29 @@ export const payments = pgTable(
     currency: currency("currency").notNull().default("EUR"),
     status: paymentStatus("status").notNull().default("pending"),
     /**
-     * `automatic` for an instant booking (charged at once), `manual` for a
-     * request (held until the host answers). Kept so a retried charge sends
-     * Stripe exactly what the first attempt did.
+     * `manual` (a hold, captured after the session) for every booking since
+     * holds replaced paying upfront; `automatic` for bookings charged at once
+     * before that. Kept so a retried charge sends Stripe exactly what the
+     * first attempt did.
      */
     captureMethod: text("capture_method", { enum: ["automatic", "manual"] })
       .notNull()
-      .default("automatic"),
+      .default("manual"),
+    /**
+     * What is to become of the hold: `capture` or `release`. Written once, in
+     * the same transaction as the booking or session change that decides it,
+     * before Stripe is called; null until then.
+     */
+    holdAction: text("hold_action", { enum: ["capture", "release"] }),
+    /** When the hold lapses at Stripe (the charge's `capture_before`), when Stripe said. */
+    holdExpiresAt: timestamptz("hold_expires_at"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
   (table) => [
     index("payments_status_idx").on(table.status),
     check("payments_capture_method", sql`${table.captureMethod} in ('automatic', 'manual')`),
+    check("payments_hold_action", sql`${table.holdAction} in ('capture', 'release')`),
     check(
       "payments_amounts_non_negative",
       sql`${table.amountCents} >= 0 and ${table.platformFeeCents} >= 0 and ${table.cardFeeCents} >= 0`,
@@ -415,7 +428,14 @@ export const refunds = pgTable(
   ],
 );
 
-/** A rating left by one side of a booking about the other. */
+/**
+ * A rating left by one side of a booking about the other (ADR 0007): the
+ * driver rates the host, the host rates the driver, once each. Double-blind:
+ * the other side sees a review only from `visible_at`, which is when the
+ * review window closes, or earlier once both sides have reviewed. Immutable
+ * once written: a trigger rejects changes other than revealing it sooner and
+ * removing the comment when its author's account is deleted.
+ */
 export const reviews = pgTable(
   "reviews",
   {
@@ -429,15 +449,45 @@ export const reviews = pgTable(
     revieweeId: text("reviewee_id")
       .notNull()
       .references(() => users.id),
+    /** `driver`: the driver rated the host; `host`: the host rated the driver. */
+    reviewerSide: reviewSide("reviewer_side").notNull(),
     rating: smallint("rating").notNull(),
     comment: text("comment"),
+    /** When the other side (and everyone else) may see it; ratings count in averages from then. */
+    visibleAt: timestamptz("visible_at").notNull(),
     createdAt: createdAt(),
   },
   (table) => [
     unique("reviews_booking_reviewer_unique").on(table.bookingId, table.reviewerId),
-    index("reviews_reviewee_id_idx").on(table.revieweeId),
+    unique("reviews_booking_side_unique").on(table.bookingId, table.reviewerSide),
+    index("reviews_reviewee_visible_idx").on(table.revieweeId, table.reviewerSide, table.visibleAt),
     check("reviews_rating_range", sql`${table.rating} between 1 and 5`),
     check("reviews_not_self", sql`${table.reviewerId} <> ${table.revieweeId}`),
+  ],
+);
+
+/** A flag on a review for support to look at, one per review and reporter. */
+export const reviewReports = pgTable(
+  "review_reports",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    reviewId: uuid("review_id")
+      .notNull()
+      .references(() => reviews.id, { onDelete: "cascade" }),
+    reporterId: text("reporter_id")
+      .notNull()
+      .references(() => users.id),
+    reason: reviewReportReason("reason").notNull(),
+    details: text("details"),
+    /** When support dealt with it. */
+    resolvedAt: timestamptz("resolved_at"),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    unique("review_reports_review_reporter_unique").on(table.reviewId, table.reporterId),
+    index("review_reports_unresolved_idx")
+      .on(table.createdAt)
+      .where(sql`${table.resolvedAt} is null`),
   ],
 );
 

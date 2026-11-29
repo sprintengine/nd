@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import {
   eventKeyOf,
   notificationTriggerSchema,
+  REVIEW_PROMPT_DELAY_MS,
   SESSION_ENDED_FALLBACK_MS,
   subjectKeyOf,
   triggersForChargerEvent,
@@ -42,12 +43,20 @@ describe("triggersForChargerEvent", () => {
       kwh: 8,
       reason: null,
     };
-    const [driver, host] = triggersForChargerEvent(event);
+    const [driver, host, review] = triggersForChargerEvent(event);
     expect(driver).toEqual({
       trigger: { type: "session_stopped", bookingId: BOOKING_ID, sessionId: SESSION_ID },
     });
     expect(host?.trigger.type).toBe("session_ended");
     expect(host?.startAfter?.getTime()).toBe(Date.parse(AT) + SESSION_ENDED_FALLBACK_MS);
+    // An hour later both sides are asked to review, once per booking.
+    expect(review).toEqual({
+      trigger: { type: "review_prompt", bookingId: BOOKING_ID },
+      startAfter: new Date(Date.parse(AT) + REVIEW_PROMPT_DELAY_MS),
+    });
+    if (review !== undefined) {
+      expect(eventKeyOf(review.trigger)).toBe(`booking:${BOOKING_ID}:review_prompt`);
+    }
   });
 
   it("reports a fault at once and an offline charger after 10 minutes", () => {

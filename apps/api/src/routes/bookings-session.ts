@@ -47,7 +47,7 @@ const startBody = z
       .datetime({ offset: true })
       .optional()
       .describe(
-        "Start charging later, inside the slot (for a cheaper night rate). The driver plugs in now; the booked hours were paid upfront and waiting is never billed.",
+        "Start charging later, inside the slot (for a cheaper night rate). The driver plugs in now; the booked hours are what is charged, and waiting is never billed.",
       ),
   })
   .nullish();

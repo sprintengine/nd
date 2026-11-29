@@ -2,6 +2,7 @@ import {
   CHARGER_FAULT_ALERT_COOLDOWN_MINUTES,
   notificationAllowed,
   type NotificationPreferences,
+  reviewWindowClosesAt,
 } from "@nd/domain";
 
 import {
@@ -16,6 +17,7 @@ import {
   removeDevices,
   settledAmounts,
 } from "../data/notifications.ts";
+import { reviewerIdsOf } from "../data/reviews.ts";
 import type { PushSender } from "../push/push.ts";
 import type { Services } from "../services.ts";
 import {
@@ -63,6 +65,14 @@ async function loadFacts(
   }
   const booking = await notificationBooking(db, trigger.bookingId);
   if (booking === undefined) return undefined;
+  if (trigger.type === "review_prompt") {
+    const windowOpen =
+      services.clock.now().getTime() < reviewWindowClosesAt(booking.slot.end).getTime();
+    return {
+      booking,
+      review: { reviewerIds: windowOpen ? await reviewerIdsOf(db, booking.id) : [], windowOpen },
+    };
+  }
   if (!("sessionId" in trigger)) return { booking };
   const session = await notificationSession(db, trigger.sessionId);
   if (session === undefined) return undefined;

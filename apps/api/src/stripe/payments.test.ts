@@ -75,7 +75,7 @@ const charge = {
   paymentMethodId: "pm_1",
   destination: "acct_host",
   applicationFeeCents: 40,
-  captureMethod: "automatic",
+  captureMethod: "manual",
   idempotencyKey: "booking-b1-charge",
 } as const;
 
@@ -140,15 +140,20 @@ describe("stripePaymentsFrom", () => {
     });
   });
 
-  it("charges off-session as a destination charge with the application fee", async () => {
+  it("holds the price on-session, with the driver booking, as a destination charge with the application fee", async () => {
     const { sdk, payments } = fakeSdk();
     sdk.paymentIntents.create.mockResolvedValueOnce(
-      intent({ status: "succeeded", latest_charge: "ch_1" }),
+      intent({
+        latest_charge: {
+          id: "ch_1",
+          payment_method_details: { card: { capture_before: 1_800_000_000 } },
+        },
+      }),
     );
     await expect(payments.charge(charge)).resolves.toEqual({
-      status: "paid",
+      status: "authorised",
       paymentIntentId: "pi_1",
-      chargeId: "ch_1",
+      holdExpiresAt: new Date(1_800_000_000 * 1000),
     });
     const [params, options] = sdk.paymentIntents.create.mock.calls[0] as unknown as [
       Record<string, unknown>,
@@ -157,25 +162,37 @@ describe("stripePaymentsFrom", () => {
     expect(params).toMatchObject({
       amount: 1000,
       currency: "eur",
-      capture_method: "automatic",
+      capture_method: "manual",
       confirm: true,
-      off_session: true,
       transfer_data: { destination: "acct_host" },
       application_fee_amount: 40,
       transfer_group: "b1",
       metadata: { bookingId: "b1" },
+      expand: ["latest_charge"],
     });
+    // A customer-initiated payment: Stripe holds it 7 days (a merchant-initiated Visa hold, 4 days 18 hours).
+    expect(params).not.toHaveProperty("off_session");
     expect(options).toEqual({ idempotencyKey: "booking-b1-charge" });
   });
 
-  it("holds a request's price with manual capture", async () => {
+  it("reads no expiry from a hold whose charge was not expanded, and charges a booking made before holds", async () => {
     const { sdk, payments } = fakeSdk();
-    await expect(payments.charge({ ...charge, captureMethod: "manual" })).resolves.toEqual({
+    sdk.paymentIntents.create.mockResolvedValueOnce(intent({ latest_charge: "ch_1" }));
+    await expect(payments.charge(charge)).resolves.toEqual({
       status: "authorised",
       paymentIntentId: "pi_1",
+      holdExpiresAt: null,
     });
-    expect(sdk.paymentIntents.create).toHaveBeenCalledWith(
-      expect.objectContaining({ capture_method: "manual" }),
+    sdk.paymentIntents.create.mockResolvedValueOnce(
+      intent({ status: "succeeded", latest_charge: "ch_1" }),
+    );
+    await expect(payments.charge({ ...charge, captureMethod: "automatic" })).resolves.toEqual({
+      status: "paid",
+      paymentIntentId: "pi_1",
+      chargeId: "ch_1",
+    });
+    expect(sdk.paymentIntents.create).toHaveBeenLastCalledWith(
+      expect.objectContaining({ capture_method: "automatic" }),
       { idempotencyKey: "booking-b1-charge" },
     );
     sdk.paymentIntents.create.mockResolvedValueOnce(intent({ status: "processing" }));
@@ -185,13 +202,25 @@ describe("stripePaymentsFrom", () => {
     });
   });
 
+  it("hands back the client secret when the driver's bank wants authentication", async () => {
+    const { sdk, payments } = fakeSdk();
+    sdk.paymentIntents.create.mockResolvedValueOnce(
+      intent({ status: "requires_action", client_secret: "pi_1_secret_y" }),
+    );
+    await expect(payments.charge(charge)).resolves.toEqual({
+      status: "requires_action",
+      paymentIntentId: "pi_1",
+      clientSecret: "pi_1_secret_y",
+    });
+  });
+
   it("reports an intent that did not go through, and card declines, as failures", async () => {
     const { sdk, payments } = fakeSdk();
-    sdk.paymentIntents.create.mockResolvedValueOnce(intent({ status: "requires_action" }));
+    sdk.paymentIntents.create.mockResolvedValueOnce(intent({ status: "requires_payment_method" }));
     await expect(payments.charge(charge)).resolves.toEqual({
       status: "failed",
       paymentIntentId: "pi_1",
-      reason: "requires_action",
+      reason: "requires_payment_method",
     });
     sdk.paymentIntents.create.mockRejectedValueOnce(
       new Stripe.errors.StripeCardError({
@@ -241,7 +270,7 @@ describe("stripePaymentsFrom", () => {
     ).rejects.toThrow("already canceled");
   });
 
-  it("captures the whole hold, and reports one that lapsed", async () => {
+  it("captures the whole hold, and reports one that lapsed or was captured already", async () => {
     const { sdk, payments } = fakeSdk();
     await expect(
       payments.capture({ paymentIntentId: "pi_1", idempotencyKey: "k" }),
@@ -256,6 +285,29 @@ describe("stripePaymentsFrom", () => {
     await expect(
       payments.capture({ paymentIntentId: "pi_1", idempotencyKey: "k" }),
     ).resolves.toEqual({ status: "failed", reason: "authorisation_expired" });
+    // An earlier capture whose answer was lost: Stripe has it as succeeded.
+    sdk.paymentIntents.capture.mockRejectedValueOnce(
+      new Stripe.errors.StripeInvalidRequestError({
+        message: "already captured",
+        code: "payment_intent_unexpected_state",
+      }),
+    );
+    sdk.paymentIntents.retrieve.mockResolvedValueOnce(
+      intent({ status: "succeeded", latest_charge: "ch_9" }),
+    );
+    await expect(
+      payments.capture({ paymentIntentId: "pi_1", idempotencyKey: "k" }),
+    ).resolves.toEqual({ status: "paid", chargeId: "ch_9" });
+    sdk.paymentIntents.capture.mockRejectedValueOnce(
+      new Stripe.errors.StripeInvalidRequestError({
+        message: "not capturable",
+        code: "payment_intent_unexpected_state",
+      }),
+    );
+    sdk.paymentIntents.retrieve.mockResolvedValueOnce(intent({ status: "requires_action" }));
+    await expect(
+      payments.capture({ paymentIntentId: "pi_1", idempotencyKey: "k" }),
+    ).resolves.toEqual({ status: "failed", reason: "requires_action" });
     sdk.paymentIntents.capture.mockRejectedValueOnce(new Error("network"));
     await expect(
       payments.capture({ paymentIntentId: "pi_1", idempotencyKey: "k" }),
@@ -355,6 +407,9 @@ describe("stripePaymentsFrom", () => {
     await expect(payments.retrieveCharge("pi_1")).resolves.toMatchObject({
       status: "failed",
       reason: "requires_payment_method",
+    });
+    expect(sdk.paymentIntents.retrieve).toHaveBeenCalledWith("pi_1", {
+      expand: ["latest_charge"],
     });
   });
 
