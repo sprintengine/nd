@@ -9,7 +9,25 @@
       content="Share your myenergi Zappi by the hour on the nights you choose, and get paid for every booking. Away from home? Book someone else's charger by the hour."
     />
     <meta name="theme-color" content="#05070c" />
+    <meta name="robots" content="index, follow" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="NightDock" />
+    <meta property="og:locale" content="en_IE" />
+    <meta property="og:title" content="NightDock · Earn from your home charger" />
+    <meta
+      property="og:description"
+      content="Share your myenergi Zappi by the hour on the nights you choose, and get paid for every booking. Away from home? Book someone else's charger by the hour."
+    />
+    <meta property="og:image" content="assets/og-image.jpg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta
+      property="og:image:alt"
+      content="A car parked on a wet driveway at night, beside a house with a wall-mounted charger."
+    />
+    <meta name="twitter:card" content="summary_large_image" />
     <link rel="icon" href="assets/favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="assets/apple-touch-icon.png" />
     <script>
       document.documentElement.classList.add("js");
     </script>
@@ -168,12 +186,18 @@
         height: 26px;
         width: auto;
       }
+      .mark .on-light,
+      .top.solid .mark .on-dark {
+        display: none;
+      }
+      .top.solid .mark .on-light {
+        display: block;
+      }
       .nav {
         display: flex;
         gap: 4px;
       }
-      .nav a,
-      .top .act a {
+      .nav a {
         font-size: 14px;
         font-weight: 500;
         text-decoration: none;
@@ -181,18 +205,11 @@
         border-radius: 6px;
         transition: background 0.2s;
       }
-      .nav a:hover,
-      .top .act a:hover {
+      .nav a:hover {
         background: rgba(255, 255, 255, 0.14);
       }
-      .top.solid .nav a:hover,
-      .top.solid .act a:hover {
+      .top.solid .nav a:hover {
         background: rgba(0, 0, 0, 0.05);
-      }
-      .top .act {
-        justify-self: end;
-        display: flex;
-        gap: 4px;
       }
 
       /* ---------- blur-extend: a sharp image held to a sane aspect ratio, over a blurred copy that fills the frame */
@@ -1419,17 +1436,6 @@
         align-items: center;
         padding: 0;
       }
-      footer nav {
-        display: flex;
-        gap: 22px;
-        flex-wrap: wrap;
-      }
-      footer a {
-        text-decoration: none;
-      }
-      footer a:hover {
-        color: #fff;
-      }
 
       /* ---------- reveal */
       .js .rv {
@@ -1793,7 +1799,12 @@
 
     <header class="top" id="top">
       <a class="mark" href="#" aria-label="NightDock home"
-        ><img src="assets/logo.svg" alt="" width="122" height="26"
+        ><img class="on-dark" src="assets/logo.svg" alt="" width="122" height="26" /><img
+          class="on-light"
+          src="assets/logo-on-light.svg"
+          alt=""
+          width="122"
+          height="26"
       /></a>
       <nav class="nav" aria-label="Main">
         <a href="#hosts">Hosts</a>
@@ -1801,7 +1812,6 @@
         <a href="#drivers">Drivers</a>
         <a href="#faq">Questions</a>
       </nav>
-      <div class="act"><a href="#">Sign in</a></div>
     </header>
 
     <main id="main">
@@ -2531,9 +2541,9 @@
 
       <section class="closing" aria-labelledby="close-h">
         <h2 id="close-h" class="rv">Share your charger.<br />Or charge at someone else’s.</h2>
-        <p class="rv">Starting in Dublin, with the myenergi Zappi.</p>
+        <p class="rv">Launching in Dublin, starting with the myenergi Zappi.</p>
         <div class="row rv">
-          <a class="btn btn-light" href="#host-steps">List your Zappi</a>
+          <a class="btn btn-light" href="#calc">List your Zappi</a>
           <a class="btn btn-glass" href="#drivers">Find a charger</a>
         </div>
       </section>
@@ -2541,10 +2551,7 @@
 
     <footer>
       <div class="wrap" style="max-width: 1200px; margin: 0 auto">
-        <span>NightDock · Working name · © 2026</span>
-        <nav aria-label="Footer">
-          <a href="#">Privacy</a><a href="#">Terms</a><a href="#">Help</a><a href="#">Contact</a>
-        </nav>
+        <span>© 2026 NightDock</span>
       </div>
     </footer>
 
@@ -2584,7 +2591,8 @@
         narrow.addEventListener?.("change", setVB);
 
         $("bk-go").addEventListener("click", () => {
-          $("bk-msg").textContent = "This is a mock-up, so nothing was booked or held.";
+          $("bk-msg").textContent =
+            "This is an example, so nothing was booked or held. Booking opens when we launch in Dublin.";
         });
 
         // Earnings estimate. Take-home = booking − card fee − electricity (a Zappi gives about 7.4 kWh an hour; assume the car takes up to 35 kWh).
