@@ -1,0 +1,46 @@
+import { useFonts } from "expo-font";
+import { Stack } from "expo-router";
+import * as SplashScreen from "expo-splash-screen";
+import { StatusBar } from "expo-status-bar";
+import { useEffect } from "react";
+
+import interBold from "../../assets/fonts/Inter-Bold.ttf";
+import interMedium from "../../assets/fonts/Inter-Medium.ttf";
+import interRegular from "../../assets/fonts/Inter-Regular.ttf";
+import interSemiBold from "../../assets/fonts/Inter-SemiBold.ttf";
+import youngSerif from "../../assets/fonts/YoungSerif-Regular.ttf";
+import { DataProvider } from "../data/DataProvider.tsx";
+import { color } from "../theme/tokens.ts";
+import { ToastProvider } from "../ui/Toast.tsx";
+
+void SplashScreen.preventAutoHideAsync();
+
+export default function RootLayout() {
+  // Loaded at runtime rather than embedded, so the same bundle also runs in Expo Go.
+  const [loaded, error] = useFonts({
+    "Inter-Regular": interRegular,
+    "Inter-Medium": interMedium,
+    "Inter-SemiBold": interSemiBold,
+    "Inter-Bold": interBold,
+    "YoungSerif-Regular": youngSerif,
+  });
+  const ready = loaded || error !== null;
+  useEffect(() => {
+    if (ready) void SplashScreen.hideAsync();
+  }, [ready]);
+  if (!ready) return null;
+  return (
+    <DataProvider>
+      <ToastProvider>
+        <StatusBar style="light" />
+        <Stack
+          screenOptions={{
+            headerShown: false,
+            contentStyle: { backgroundColor: color.bg2 },
+            animation: "default",
+          }}
+        />
+      </ToastProvider>
+    </DataProvider>
+  );
+}
