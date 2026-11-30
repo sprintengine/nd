@@ -11,3 +11,4 @@ Short records of decisions that shape the system: the context, what was decided 
 | [0005](0005-pay-upfront.md)                        | Pay upfront with destination charges; card fee passed on to the host         | Superseded in part by 0006 |
 | [0006](0006-hold-then-charge.md)                   | Hold the price at booking, charge it after the session                       | Accepted                   |
 | [0007](0007-two-way-reviews.md)                    | Two-way, double-blind reviews; ratings shown from three reviews              | Accepted                   |
+| [0008](0008-one-expo-app.md)                       | One cross-platform Expo app for drivers and hosts                            | Accepted                   |

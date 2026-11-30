@@ -1,20 +1,23 @@
 import { type Executor, hashChargerSecret } from "@nd/db";
 import {
-  chargerStatusSchema,
+  becomeHostBodySchema,
+  chargerCredentialsSchema,
+  chargerOnboardingQuerySchema,
+  chargerOnboardingSchema,
+  chargerSettingsPatchSchema,
   chargeSplit,
-  connectorTypeSchema,
+  createChargerBodySchema,
   currencyForCountry,
-  currencySchema,
   type FeeSettings,
-  hostCountrySchema,
-  hostPayoutStatusSchema,
+  type HostCharger,
+  hostChargerSchema,
+  hostOnboardingLinkSchema,
 } from "@nd/domain";
 import type { FastifyInstance } from "fastify";
 import type { ZodTypeProvider } from "fastify-type-provider-zod";
 import { z } from "zod";
 
 import { requireVerifiedPhone, sessionOf } from "../auth/session.ts";
-import { isTimeZone } from "../chargers/slots.ts";
 import {
   chargersWithSerial,
   ensureHost,
@@ -34,7 +37,6 @@ import {
 import type { AppDeps } from "../deps.ts";
 import { waitForCharger } from "../events/charger-events.ts";
 import {
-  CHARGER_MODELS,
   eligibilityProblem,
   firmwareAtLeast,
   MIN_FIRMWARE,
@@ -44,135 +46,6 @@ import {
   storedModel,
 } from "../hosts/rules.ts";
 import { HttpProblem, problemResponses } from "../http/problem.ts";
-
-const timeOfDay = z
-  .string()
-  .regex(/^([01]\d|2[0-3]):[0-5]\d$/, "must be HH:MM (24-hour)")
-  .describe("Local time of day, HH:MM");
-
-const latLngSchema = z.object({
-  lat: z.number().min(-90).max(90),
-  lng: z.number().min(-180).max(180),
-});
-
-const createHostBody = z
-  .object({
-    country: hostCountrySchema
-      .default("IE")
-      .describe(
-        "Country of the host's payouts account, fixed when it is created. Listings are priced in its currency: EUR for IE, GBP for GB",
-      ),
-  })
-  .nullish();
-
-const createHostResponse = z
-  .object({
-    hostId: z.uuid(),
-    payoutStatus: hostPayoutStatusSchema,
-    onboardingUrl: z.url().describe("Stripe-hosted payouts onboarding; single use"),
-    onboardingUrlExpiresAt: z.iso.datetime(),
-  })
-  .meta({ id: "HostOnboardingLink" });
-
-const createChargerBody = z.object({
-  serial: z.string().regex(/^\d{8}$/, "must be the 8-digit serial number"),
-  model: z.enum(CHARGER_MODELS).default("zappi"),
-  connectorType: connectorTypeSchema,
-  maxKw: z.number().positive().max(22).default(7.4),
-  address: z.string().trim().min(1).max(300),
-  location: latLngSchema.describe("Exact position; shown to drivers only once booked"),
-  timezone: z.string().refine(isTimeZone, "must be an IANA time zone").default("Europe/Dublin"),
-});
-
-const createChargerResponse = z
-  .object({
-    chargerId: z.uuid(),
-    chargeboxId: z.string().describe("Enter as the ChargeboxID in the charger's OCPP settings"),
-    wssUrl: z.string().describe("OCPP server URL to enter; ends in a slash"),
-    secret: z
-      .string()
-      .describe("OCPP password. Shown only in this response; it cannot be retrieved again"),
-  })
-  .meta({ id: "ChargerCredentials" });
-
-const onboardingQuery = z.object({
-  wait: z.coerce
-    .number()
-    .int()
-    .min(0)
-    .optional()
-    .describe("Seconds to wait for the charger to connect (capped by the server)"),
-});
-
-const onboardingResponse = z
-  .object({
-    chargerId: z.uuid(),
-    status: chargerStatusSchema,
-    connected: z.boolean().describe("The charger has sent its first BootNotification"),
-    firmware: z.string().nullable(),
-    firmwareSupported: z.boolean().nullable(),
-    maxKw: z.number(),
-    notice: z.string().nullable(),
-  })
-  .meta({ id: "ChargerOnboarding" });
-
-const availabilityWindow = z
-  .object({ weekday: z.number().int().min(1).max(7), start: timeOfDay, end: timeOfDay })
-  .refine((window) => window.start !== window.end, "start and end must differ")
-  .describe("A weekly window; one ending at or before its start runs past midnight")
-  .meta({ id: "AvailabilityWindow" });
-
-const patchChargerBody = z
-  .object({
-    pricePerHourCents: z.number().int().min(0).max(100_000).optional(),
-    kwhCap: z.number().positive().max(200).nullable().optional(),
-    instantBook: z.boolean().optional(),
-    availability: z.array(availabilityWindow).max(28).optional().describe("Replaces every window"),
-    maxSessionsPerDay: z.number().int().min(1).max(10).optional().describe("Applies to the host"),
-    nightRateWindow: z
-      .object({ start: timeOfDay, end: timeOfDay })
-      .nullable()
-      .optional()
-      .describe("The host's cheap electricity window"),
-    acceptingBookings: z.boolean().optional().describe("Publish or unpublish the listing"),
-  })
-  .strict();
-
-const blockerSchema = z.object({ code: z.string(), message: z.string() });
-
-const hostChargerSchema = z
-  .object({
-    id: z.uuid(),
-    chargeboxId: z.string(),
-    serial: z.string(),
-    model: z.string(),
-    status: chargerStatusSchema,
-    firmware: z.string().nullable(),
-    maxKw: z.number(),
-    connectorType: connectorTypeSchema,
-    address: z.string(),
-    location: latLngSchema,
-    timezone: z.string(),
-    acceptingBookings: z.boolean(),
-    pricePerHourCents: z.number().int().nullable(),
-    netPerHourCents: z
-      .number()
-      .int()
-      .nullable()
-      .describe(
-        "What the host receives for an hour's booking after the card fee passed on to them (and any platform fee); longer bookings spread the card fee's fixed part",
-      ),
-    currency: currencySchema,
-    kwhCap: z.number().nullable(),
-    instantBook: z.boolean(),
-    availability: z.array(
-      z.object({ weekday: z.number().int(), start: z.string(), end: z.string() }),
-    ),
-    maxSessionsPerDay: z.number().int(),
-    nightRateWindow: z.object({ start: z.string(), end: z.string() }).nullable(),
-    publishBlockers: z.array(blockerSchema).describe("Unmet conditions for publishing"),
-  })
-  .meta({ id: "HostCharger" });
 
 const chargerParams = z.object({ id: z.uuid() });
 
@@ -195,7 +68,11 @@ async function ownedCharger(db: Executor, userId: string, chargerId: string, loc
   return charger;
 }
 
-async function hostChargerView(db: Executor, chargerId: string, fees: FeeSettings) {
+async function hostChargerView(
+  db: Executor,
+  chargerId: string,
+  fees: FeeSettings,
+): Promise<HostCharger> {
   const [row, rules] = await Promise.all([
     findHostChargerView(db, chargerId),
     rulesOf(db, chargerId),
@@ -255,8 +132,8 @@ export function registerHostRoutes(app: FastifyInstance, deps: AppDeps): void {
         description:
           "Creates the host profile (once) and a Stripe Express account for payouts, and returns a fresh link to Stripe's onboarding.",
         tags: ["hosts"],
-        body: createHostBody,
-        response: { 200: createHostResponse, ...problemResponses(400, 401, 403, 503) },
+        body: becomeHostBodySchema,
+        response: { 200: hostOnboardingLinkSchema, ...problemResponses(400, 401, 403, 503) },
       },
     },
     async (request) => {
@@ -300,9 +177,9 @@ export function registerHostRoutes(app: FastifyInstance, deps: AppDeps): void {
         description:
           "Checks the charger can connect (Zappi v2.1, serial starting with 2, or Zappi GLO) and returns the OCPP URL, ChargeboxID and password to enter in the charger's account. The password is shown once and stored only as an argon2 hash. Asking again for a charger still connecting replaces its password.",
         tags: ["hosts"],
-        body: createChargerBody,
+        body: createChargerBodySchema,
         response: {
-          201: createChargerResponse,
+          201: chargerCredentialsSchema,
           ...problemResponses(400, 401, 403, 409, 422),
         },
       },
@@ -368,8 +245,8 @@ export function registerHostRoutes(app: FastifyInstance, deps: AppDeps): void {
           "Long-polls until the charger sends its first BootNotification, or `wait` seconds pass (capped by the server), then returns its state. Poll again while `connected` is false.",
         tags: ["hosts"],
         params: chargerParams,
-        querystring: onboardingQuery,
-        response: { 200: onboardingResponse, ...problemResponses(400, 401, 403, 404) },
+        querystring: chargerOnboardingQuerySchema,
+        response: { 200: chargerOnboardingSchema, ...problemResponses(400, 401, 403, 404) },
       },
     },
     async (request) => {
@@ -424,7 +301,7 @@ export function registerHostRoutes(app: FastifyInstance, deps: AppDeps): void {
           "Changes only the fields sent. `availability` replaces every window; price, kWh cap and instant book apply to every window. Publishing (`acceptingBookings: true`) needs the charger online on firmware 5.794 or later, payouts enabled, tax details given and at least one window, otherwise 409 lists what is missing.",
         tags: ["hosts"],
         params: chargerParams,
-        body: patchChargerBody,
+        body: chargerSettingsPatchSchema,
         response: { 200: hostChargerSchema, ...problemResponses(400, 401, 403, 404, 409, 422) },
       },
     },

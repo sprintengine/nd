@@ -1,3 +1,7 @@
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
 import { describe, expect, it, vi } from "vitest";
 
 import { apiEnvSchema } from "../env.ts";
@@ -60,5 +64,19 @@ describe("pushFromEnv", () => {
     expect(() => pushFromEnv(env, { messaging, readFile: () => "{}" })).toThrow(
       /FCM_SERVICE_ACCOUNT_FILE must hold a service account key/,
     );
+  });
+
+  it("reads the service account file from disk by default", () => {
+    const dir = mkdtempSync(join(tmpdir(), "nd-fcm-"));
+    try {
+      const file = join(dir, "fcm.json");
+      writeFileSync(file, JSON.stringify(ACCOUNT));
+      const messaging = fakeMessaging();
+      const env = apiEnvSchema.parse({ ...base, FCM_SERVICE_ACCOUNT_FILE: file });
+      expect(pushFromEnv(env, { messaging }).name).toBe("fcm");
+      expect(messaging).toHaveBeenCalledWith(ACCOUNT);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

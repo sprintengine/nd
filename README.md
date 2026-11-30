@@ -4,7 +4,7 @@ Peer-to-peer home EV charger sharing. Hosts list a home charger, drivers book an
 
 The first supported charger is the myenergi Zappi (v2.1 and GLO), connected over OCPP 1.6J. The target market is the UK and Ireland.
 
-> **Status:** early development. This repository holds the back end (API, OCPP gateway and shared packages) and the public landing page. The driver and host app will follow. The product name is not final; packages use the neutral `@nd/*` scope.
+> **Status:** early development. This repository holds the back end (API, OCPP gateway and shared packages), the driver and host app, and the public landing page. The app runs on demo data for now; connecting it to the API is the next phase. The product name is not final; packages use the neutral `@nd/*` scope.
 
 - [Architecture](docs/ARCHITECTURE.md)
 - [Architecture decision records](docs/adr/)
@@ -16,8 +16,9 @@ The first supported charger is the myenergi Zappi (v2.1 and GLO), connected over
 ```
 apps/
   api/            Fastify 5 HTTP + WebSocket API, background jobs, Stripe webhooks
+  landing/        Public landing page: a static site with no framework, built to dist/
+  mobile/         Driver and host app: Expo (React Native) for iOS and Android
   ocpp-gateway/   OCPP 1.6J central system the chargers connect to over WebSocket
-  web/            Public landing page: a static site with no framework, built to dist/
 packages/
   config/         Shared tsconfig, ESLint and Vitest presets; typed env parsing (Zod)
   db/             Drizzle ORM schema, migrations and access for Postgres + PostGIS
@@ -54,11 +55,11 @@ To run one app on another port: `PORT=3100 pnpm --filter @nd/api dev`.
 
 `pnpm dev` runs the TypeScript sources directly on Node.js (type stripping), so there is no build step in development. Each app reads its configuration from environment variables; see [`.env.example`](.env.example). Health checks: `GET /healthz` on either app.
 
-The landing page needs no database or dev server. Build it and serve the folder with any static file server (more in [apps/web/README.md](apps/web/README.md)):
+The landing page needs no database or dev server. Build it and serve the folder with any static file server (more in [apps/landing/README.md](apps/landing/README.md)):
 
 ```sh
-pnpm --filter @nd/web build
-python3 -m http.server -d apps/web/dist 8080   # http://localhost:8080
+pnpm --filter @nd/landing build
+python3 -m http.server -d apps/landing/dist 8080   # http://localhost:8080
 ```
 
 ## Checks
@@ -72,7 +73,7 @@ python3 -m http.server -d apps/web/dist 8080   # http://localhost:8080
 | `pnpm test`             | Unit tests with v8 coverage; each package enforces its own coverage thresholds                      |
 | `pnpm test:integration` | Integration tests against Postgres at `DATABASE_URL` (defaults to the dev compose)                  |
 | `pnpm test:e2e`         | Builds the images, starts `infra/compose.e2e.yml` and runs the end-to-end scenarios (Docker needed) |
-| `pnpm build`            | Compiles every package to `dist/`, and the landing page to `apps/web/dist`                          |
+| `pnpm build`            | Compiles every package to `dist/`, and the landing page to `apps/landing/dist`                      |
 | `pnpm knip`             | Unused files, exports and dependencies                                                              |
 
 The integration database URL is:

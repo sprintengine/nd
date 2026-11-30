@@ -8,7 +8,6 @@ import {
   isSlotTaken,
   localDay,
   newIdTag,
-  vehiclePlateSchema,
   windowProblem,
 } from "./rules.ts";
 
@@ -28,16 +27,6 @@ describe("newIdTag", () => {
     const tags = new Set(Array.from({ length: 50 }, newIdTag));
     expect(tags.size).toBe(50);
     for (const tag of tags) expect(tag).toMatch(new RegExp(`^[A-Z2-9]{${String(ID_TAG_LENGTH)}}$`));
-  });
-});
-
-describe("vehiclePlateSchema", () => {
-  it("normalises case and spaces", () => {
-    expect(vehiclePlateSchema.parse("  251 d   1234 ")).toBe("251 D 1234");
-  });
-
-  it.each(["A", "TOO-LONG-PLATE-1", "AB_12", " -12"])("rejects %j", (plate) => {
-    expect(vehiclePlateSchema.safeParse(plate).success).toBe(false);
   });
 });
 

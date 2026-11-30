@@ -2,7 +2,7 @@
 
 Peer-to-peer home EV charger sharing. A host lists a home charger, a driver books a slot (usually overnight), and the platform unlocks the charger over OCPP for that booking only, meters the session, and charges the driver after it: the price is held on the card when the slot is booked and captured, straight to the host, once the session is over.
 
-This document describes the back end. The driver and host app is designed separately and will be added to the repository later. Key decisions are recorded in [docs/adr/](adr/).
+This document describes the back end. The driver and host app is `apps/mobile`, one Expo app for iOS and Android ([ADR 0008](adr/0008-one-expo-app.md)); it uses the same contracts from `@nd/domain` and is described in its [README](../apps/mobile/README.md). Key decisions are recorded in [docs/adr/](adr/).
 
 ## 1. Scope of the first version
 
@@ -70,8 +70,9 @@ There are two deployable processes plus Postgres. There is no Redis and no separ
 ```
 apps/
   api/            Fastify 5 API, jobs, realtime, webhooks
+  landing/        Public landing page, a static site (not a process)
+  mobile/         Driver and host app (Expo), not deployed with the back end
   ocpp-gateway/   OCPP 1.6J central system
-  web/            Public landing page, a static site (not a process)
 packages/
   config/         tsconfig, ESLint and Vitest presets; typed env parsing
   db/             Drizzle ORM schema, migrations, queries
@@ -79,7 +80,7 @@ packages/
   ocpp-core/      OCPP 1.6J types, framing and validation, kept free of app code so it can be published on its own
 ```
 
-Both apps ship as Docker images and are configured only through environment variables ([ADR 0004](adr/0004-hosting-portability.md)). The landing page in `apps/web` is a folder of static files built to `apps/web/dist`; where it is hosted is not decided yet ([apps/web/README.md](../apps/web/README.md)).
+Both apps ship as Docker images and are configured only through environment variables ([ADR 0004](adr/0004-hosting-portability.md)). The landing page in `apps/landing` is a folder of static files built to `apps/landing/dist`; where it is hosted is not decided yet ([apps/landing/README.md](../apps/landing/README.md)).
 
 ## 4. Data model
 

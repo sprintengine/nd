@@ -1,0 +1,13 @@
+{
+  "extends": "@nd/config/tsconfig/base.json",
+  "compilerOptions": {
+    "lib": ["es2025"],
+    "module": "preserve",
+    "moduleResolution": "bundler",
+    "jsx": "react-jsx",
+    "types": ["node"],
+    "allowImportingTsExtensions": true,
+    "rewriteRelativeImportExtensions": false
+  },
+  "include": ["src", "e2e", "*.ts"]
+}

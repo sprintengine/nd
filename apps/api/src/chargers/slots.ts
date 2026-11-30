@@ -29,16 +29,6 @@ function formatterFor(timeZone: string): Intl.DateTimeFormat {
   return formatter;
 }
 
-/** Whether `timeZone` is an IANA time zone this runtime knows. */
-export function isTimeZone(timeZone: string): boolean {
-  try {
-    formatterFor(timeZone);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
 /** Wall-clock fields of an instant in a time zone. */
 function wallClock(instant: number, timeZone: string) {
   const parts = Object.fromEntries(

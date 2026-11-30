@@ -1,0 +1,43 @@
+import { memo, useId, useMemo } from "react";
+import { View } from "react-native";
+import { SvgXml } from "react-native-svg";
+
+import {
+  ZAPPI_BOX,
+  type ZappiFinish,
+  type ZappiModel,
+  type ZappiSize,
+  type ZappiState,
+  zappiXml,
+} from "./zappi-art.ts";
+
+export interface ZappiProps {
+  readonly model: ZappiModel;
+  readonly finish?: ZappiFinish;
+  readonly state?: ZappiState;
+  readonly size?: ZappiSize;
+  readonly tethered?: boolean;
+}
+
+/** The host's charger, drawn: the product hero on homes and a small glyph in lists. */
+export const Zappi = memo(function Zappi({
+  model,
+  finish = "black",
+  state = "available",
+  size = "md",
+  tethered = true,
+}: ZappiProps) {
+  const raw = useId();
+  const id = `z${raw.replaceAll(/[^a-zA-Z0-9]/g, "")}_`;
+  const xml = useMemo(
+    () => zappiXml({ model, finish, state, size, tethered: model === "glo" || tethered, id }),
+    [model, finish, state, size, tethered, id],
+  );
+  const box = ZAPPI_BOX[size];
+  const label = `Zappi ${model === "glo" ? "GLO" : "v2.1"} charger, ${state}`;
+  return (
+    <View accessible accessibilityRole="image" accessibilityLabel={label} style={box}>
+      <SvgXml xml={xml} width={box.width} height={box.height} />
+    </View>
+  );
+});

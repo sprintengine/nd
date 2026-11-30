@@ -1,32 +1,11 @@
-import { hostPayoutStatusSchema } from "@nd/domain";
+import { meSchema } from "@nd/domain";
 import type { FastifyInstance } from "fastify";
 import type { ZodTypeProvider } from "fastify-type-provider-zod";
-import { z } from "zod";
 
 import { requireUser, sessionOf } from "../auth/session.ts";
 import { findUserWithHost } from "../data/users.ts";
 import type { AppDeps } from "../deps.ts";
 import { HttpProblem, problemResponses } from "../http/problem.ts";
-
-export const meSchema = z
-  .object({
-    id: z.string(),
-    name: z.string(),
-    email: z.string(),
-    emailVerified: z.boolean(),
-    image: z.string().nullable(),
-    phoneNumber: z.string().nullable(),
-    phoneVerified: z.boolean().describe("Booking and hosting need a verified phone number"),
-    isHost: z.boolean(),
-    host: z
-      .object({
-        id: z.string(),
-        payoutStatus: hostPayoutStatusSchema,
-        payoutsEnabled: z.boolean(),
-      })
-      .nullable(),
-  })
-  .meta({ id: "Me" });
 
 export function registerMeRoutes(app: FastifyInstance, { database }: AppDeps): void {
   app.withTypeProvider<ZodTypeProvider>().get(

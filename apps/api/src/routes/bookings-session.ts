@@ -1,4 +1,9 @@
-import { sessionStateSchema } from "@nd/domain";
+import {
+  arrivalSchema,
+  arriveBodySchema,
+  sessionStateSchema,
+  startChargingBodySchema,
+} from "@nd/domain";
 import type { FastifyInstance } from "fastify";
 import type { ZodTypeProvider } from "fastify-type-provider-zod";
 import { z } from "zod";
@@ -9,48 +14,11 @@ import { HttpProblem, problemResponses } from "../http/problem.ts";
 import { arrive, contextFor, startCharging, stopCharging } from "../sessions/control.ts";
 import type { SessionServices } from "../sessions/services.ts";
 import { sessionState } from "../sessions/view.ts";
-import { bookingSchema, bookingView } from "./bookings.ts";
+import { bookingView } from "./bookings.ts";
 
 // Arrival, remote start and stop, and the live session of a booking.
 
 const bookingParams = z.object({ id: z.uuid() });
-
-const arriveBody = z
-  .object({
-    lat: z.number().min(-90).max(90).optional(),
-    lng: z.number().min(-180).max(180).optional(),
-  })
-  .refine((body) => (body.lat === undefined) === (body.lng === undefined), {
-    path: ["lng"],
-    error: "send both lat and lng, or neither",
-  })
-  .nullish();
-
-const arrivalResponse = z.object({
-  booking: bookingSchema,
-  arrival: z.object({
-    arrivedAt: z.iso.datetime().nullable(),
-    distanceM: z
-      .int()
-      .nullable()
-      .describe("How far from the charger the position given on arrival was, in metres"),
-    nearCharger: z
-      .boolean()
-      .nullable()
-      .describe("Within 300 m of the charger; recorded, never enforced"),
-  }),
-});
-
-const startBody = z
-  .object({
-    startAt: z.iso
-      .datetime({ offset: true })
-      .optional()
-      .describe(
-        "Start charging later, inside the slot (for a cheaper night rate). The driver plugs in now; the booked hours are what is charged, and waiting is never billed.",
-      ),
-  })
-  .nullish();
 
 export function registerSessionRoutes(app: FastifyInstance, services: SessionServices): void {
   const typed = app.withTypeProvider<ZodTypeProvider>();
@@ -68,8 +36,8 @@ export function registerSessionRoutes(app: FastifyInstance, services: SessionSer
           "The driver says they have arrived, from a few hours before the slot starts (ARRIVAL_LEAD_MINUTES, 4 hours by default) until it ends: a confirmed, paid booking becomes arrived and the window-end stop is scheduled. 409 `payment-pending` while the payment has not gone through. A position (lat and lng), when sent, is compared with the charger's; the distance is recorded but never refused. Checking in again changes nothing.",
         tags: ["sessions"],
         params: bookingParams,
-        body: arriveBody,
-        response: { 200: arrivalResponse, ...problemResponses(400, 401, 403, 404, 409) },
+        body: arriveBodySchema,
+        response: { 200: arrivalSchema, ...problemResponses(400, 401, 403, 404, 409) },
       },
     },
     async (request) => {
@@ -103,7 +71,7 @@ export function registerSessionRoutes(app: FastifyInstance, services: SessionSer
           "The driver of an arrived booking starts charging: the charger is sent a remote start with the booking's idTag. The answer is the session: `starting` until the charger reports StartTransaction (then `charging`, pushed as `session:update`), or `failed` with a reason and copy to show, after which starting again retries. A charger that refuses because a stale transaction is open is soft-reset and the start retried once. Before the slot starts (the driver plugged in early), or with `startAt` in the future, the session is `scheduled` and the remote start is sent at the slot start (or `startAt`); waiting is never billed. Starting while a start is pending or a session runs returns it unchanged. 409 `payment-pending` until the booking is paid.",
         tags: ["sessions"],
         params: bookingParams,
-        body: startBody,
+        body: startChargingBodySchema,
         response: {
           200: sessionStateSchema,
           ...problemResponses(400, 401, 403, 404, 409, 422),

@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { consolePushSender, type PushDevice, type PushSender, routedPushSender } from "./push.ts";
 
@@ -36,6 +36,15 @@ describe("consolePushSender", () => {
     );
     expect(lines[0]).toBe("[push] not sent to web device d-web: no push provider is configured");
     expect(lines.join()).not.toContain("secret");
+  });
+
+  it("writes to the console by default", async () => {
+    const info = vi.spyOn(console, "info").mockImplementation(() => undefined);
+    await consolePushSender().send([ios], message);
+    expect(info).toHaveBeenCalledWith(
+      "[push] to ios device d-ios: Charger fault: Your charger reported a fault.",
+    );
+    info.mockRestore();
   });
 });
 

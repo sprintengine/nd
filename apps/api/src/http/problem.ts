@@ -1,38 +1,15 @@
 import { STATUS_CODES } from "node:http";
 
+import { type Problem, problemSchema } from "@nd/domain";
 import type { FastifyError, FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { hasZodFastifySchemaValidationErrors } from "fastify-type-provider-zod";
 import Stripe from "stripe";
-import { z } from "zod";
 
 /** Media type of every error response (RFC 9457). */
 export const PROBLEM_CONTENT_TYPE = "application/problem+json";
 
 /** Prefix of the `type` URI of every problem; the rest is the stable `code`. */
 const PROBLEM_TYPE_PREFIX = "urn:nd:problem:";
-
-/** The body of every error response the API sends. */
-export const problemSchema = z
-  .object({
-    type: z.string().describe("URI naming the kind of problem: `urn:nd:problem:<code>`"),
-    code: z.string().describe("Stable, machine-readable problem code"),
-    title: z.string(),
-    status: z.number().int(),
-    detail: z.string().optional(),
-    instance: z.string().describe("Path of the request that failed"),
-    requestId: z.string(),
-    errors: z
-      .array(z.object({ path: z.string(), message: z.string() }))
-      .optional()
-      .describe("Each invalid input, for validation errors"),
-    reasons: z
-      .array(z.object({ code: z.string(), message: z.string() }))
-      .optional()
-      .describe("Each unmet condition, when an action is not allowed yet"),
-  })
-  .meta({ id: "Problem" });
-
-export type Problem = z.infer<typeof problemSchema>;
 
 type ProblemExtras = Pick<Problem, "errors" | "reasons">;
 

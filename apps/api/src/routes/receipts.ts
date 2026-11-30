@@ -1,3 +1,4 @@
+import { receiptSchema } from "@nd/domain";
 import type { FastifyInstance } from "fastify";
 import type { ZodTypeProvider } from "fastify-type-provider-zod";
 import { z } from "zod";
@@ -5,7 +6,7 @@ import { z } from "zod";
 import { requireUser, sessionOf } from "../auth/session.ts";
 import { problemResponses } from "../http/problem.ts";
 import type { Services } from "../services.ts";
-import { loadReceipt, receiptSchema } from "../settlement/receipt.ts";
+import { loadReceipt } from "../settlement/receipt.ts";
 
 const bookingParams = z.object({ id: z.uuid() });
 

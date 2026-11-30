@@ -53,7 +53,7 @@ describe("buildSite", () => {
   let out: string;
 
   beforeEach(async () => {
-    work = await mkdtemp(join(tmpdir(), "nd-web-"));
+    work = await mkdtemp(join(tmpdir(), "nd-landing-"));
     site = join(work, "site");
     out = join(work, "dist");
     await mkdir(join(site, "assets"), { recursive: true });

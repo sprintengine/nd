@@ -1,0 +1,85 @@
+import type { ReactNode } from "react";
+import { StyleSheet, Text, type TextProps, type TextStyle } from "react-native";
+
+import { color, font } from "../theme/tokens.ts";
+
+const variants = StyleSheet.create({
+  /** Page title. */
+  xl: {
+    fontFamily: font.serif,
+    fontSize: 34,
+    lineHeight: 38,
+    letterSpacing: -0.4,
+    color: color.fg,
+  },
+  /** Screen title on pushed screens and big headings. */
+  l: { fontFamily: font.serif, fontSize: 26, lineHeight: 31, letterSpacing: -0.2, color: color.fg },
+  /** Section heading. */
+  h: { fontFamily: font.serif, fontSize: 22, lineHeight: 27, color: color.fg },
+  m: {
+    fontFamily: font.semibold,
+    fontSize: 20,
+    lineHeight: 25,
+    letterSpacing: -0.2,
+    color: color.fg,
+  },
+  b: { fontFamily: font.medium, fontSize: 17, lineHeight: 23, color: color.fg },
+  body: { fontFamily: font.regular, fontSize: 16, lineHeight: 22, color: color.fg },
+  s: { fontFamily: font.regular, fontSize: 15, lineHeight: 21, color: color.fg2 },
+  xs: { fontFamily: font.regular, fontSize: 13, lineHeight: 17.5, color: color.fg2 },
+  big: {
+    fontFamily: font.semibold,
+    fontSize: 56,
+    lineHeight: 60,
+    letterSpacing: -1.7,
+    color: color.fg,
+  },
+});
+
+export type TextVariant = keyof typeof variants;
+
+const tones = {
+  fg: color.fg,
+  fg2: color.fg2,
+  fg3: color.fg3,
+  accent: color.accent,
+  warn: color.warn,
+  busy: color.busy,
+  bad: color.bad,
+  ink: "#000000",
+} as const;
+
+export type Tone = keyof typeof tones;
+
+const weights = {
+  regular: font.regular,
+  medium: font.medium,
+  semibold: font.semibold,
+  bold: font.bold,
+} as const;
+
+export interface TProps extends TextProps {
+  readonly v?: TextVariant;
+  readonly tone?: Tone;
+  /** Inter weight; ignored for the serif heading variants. */
+  readonly w?: keyof typeof weights;
+  /** Tabular figures, for numbers that change or line up. */
+  readonly num?: boolean;
+  readonly size?: number;
+  readonly center?: boolean;
+  readonly children?: ReactNode;
+}
+
+const SERIF: readonly TextVariant[] = ["xl", "l", "h"];
+
+/** Text in the app's type scale. Headings (xl, l, h) are Young Serif, the rest Inter. */
+export function T({ v = "body", tone, w, num, size, center, style, ...rest }: TProps) {
+  const extra: TextStyle = {
+    ...(tone === undefined ? {} : { color: tones[tone] }),
+    ...(w === undefined || SERIF.includes(v) ? {} : { fontFamily: weights[w] }),
+    ...(num === true ? { fontVariant: ["tabular-nums" as const] } : {}),
+    ...(size === undefined ? {} : { fontSize: size, lineHeight: Math.round(size * 1.3) }),
+    ...(center === true ? { textAlign: "center" as const } : {}),
+  };
+  return <Text maxFontSizeMultiplier={1.4} style={[variants[v], extra, style]} {...rest} />;
+}

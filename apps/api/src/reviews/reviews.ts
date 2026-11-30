@@ -1,6 +1,6 @@
 import {
+  type DriverStanding,
   firstNameOf,
-  type RatingSummary,
   REVIEW_WINDOW_DAYS,
   type ReviewEligibility,
   reviewEligibility,
@@ -339,12 +339,6 @@ export async function reportReview(
   }
   services.log.warn({ reviewId, reportId }, "review reported; needs support");
   return reportId;
-}
-
-/** What a host sees of a driver on a request or booking. */
-export interface DriverStanding extends RatingSummary {
-  /** Bookings the driver has completed, with any host. */
-  readonly completedBookings: number;
 }
 
 /** Each driver's rating from hosts' visible reviews and their completed bookings. */

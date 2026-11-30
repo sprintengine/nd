@@ -1,5 +1,5 @@
 {
-  "name": "@nd/web",
+  "name": "@nd/landing",
   "version": "0.0.0",
   "private": true,
   "description": "The public landing page: a static site with no framework, copied to dist/ by a small build script.",

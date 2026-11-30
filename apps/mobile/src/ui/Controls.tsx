@@ -1,0 +1,298 @@
+import { type ReactNode, useEffect, useState } from "react";
+import {
+  Animated,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  TextInput,
+  View,
+  type ViewStyle,
+} from "react-native";
+
+import { color, font, pad, radius } from "../theme/tokens.ts";
+import { Icon } from "./Icon.tsx";
+import { T } from "./T.tsx";
+
+export function Chip({
+  label,
+  pressed = false,
+  onPress,
+}: {
+  readonly label: string;
+  readonly pressed?: boolean;
+  readonly onPress?: () => void;
+}) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityState={{ selected: pressed }}
+      onPress={onPress}
+      testID={label}
+      style={[styles.chip, pressed && styles.chipOn]}
+    >
+      <T style={styles.chipText}>{label}</T>
+    </Pressable>
+  );
+}
+
+/** A horizontal row of chips that scrolls past the page padding. */
+export function Chips({
+  children,
+  style,
+}: {
+  readonly children: ReactNode;
+  readonly style?: ViewStyle;
+}) {
+  return (
+    <ScrollView
+      horizontal
+      showsHorizontalScrollIndicator={false}
+      contentContainerStyle={[styles.chips, style]}
+    >
+      {children}
+    </ScrollView>
+  );
+}
+
+/** An on/off switch, 52 × 32, with a 44 pt tall hit area. */
+export function Toggle({
+  value,
+  onChange,
+  label,
+}: {
+  readonly value: boolean;
+  readonly onChange: (next: boolean) => void;
+  readonly label: string;
+}) {
+  const [x] = useState(() => new Animated.Value(value ? 1 : 0));
+  useEffect(() => {
+    Animated.timing(x, { toValue: value ? 1 : 0, duration: 200, useNativeDriver: true }).start();
+  }, [value, x]);
+  return (
+    <Pressable
+      accessibilityRole="switch"
+      accessibilityLabel={label}
+      accessibilityState={{ checked: value }}
+      hitSlop={{ top: 6, bottom: 6, left: 2, right: 2 }}
+      testID={label}
+      onPress={() => {
+        onChange(!value);
+      }}
+      style={[styles.toggle, value && styles.toggleOn]}
+    >
+      <Animated.View
+        style={[
+          styles.knob,
+          {
+            transform: [
+              { translateX: x.interpolate({ inputRange: [0, 1], outputRange: [0, 20] }) },
+            ],
+          },
+        ]}
+      />
+    </Pressable>
+  );
+}
+
+/** Minus, a value, plus. */
+export function Stepper({
+  value,
+  onMinus,
+  onPlus,
+  label,
+  minusDisabled = false,
+  plusDisabled = false,
+}: {
+  readonly value: string;
+  readonly onMinus: () => void;
+  readonly onPlus: () => void;
+  readonly label: string;
+  readonly minusDisabled?: boolean;
+  readonly plusDisabled?: boolean;
+}) {
+  return (
+    <View style={styles.stepper}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`Less ${label}`}
+        testID={`Less ${label}`}
+        disabled={minusDisabled}
+        onPress={onMinus}
+        style={[styles.stepBtn, minusDisabled && styles.dim]}
+      >
+        <Icon name="minus" size={20} />
+      </Pressable>
+      <T num style={styles.stepValue}>
+        {value}
+      </T>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`More ${label}`}
+        testID={`More ${label}`}
+        disabled={plusDisabled}
+        onPress={onPlus}
+        style={[styles.stepBtn, plusDisabled && styles.dim]}
+      >
+        <Icon name="plus" size={20} />
+      </Pressable>
+    </View>
+  );
+}
+
+/** Underlined tabs. */
+export function Tabs<K extends string>({
+  tabs,
+  value,
+  onChange,
+}: {
+  readonly tabs: readonly { readonly key: K; readonly label: string }[];
+  readonly value: K;
+  readonly onChange: (key: K) => void;
+}) {
+  return (
+    <View style={styles.tabs} accessibilityRole="tablist">
+      {tabs.map((tab) => {
+        const on = tab.key === value;
+        return (
+          <Pressable
+            key={tab.key}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: on }}
+            testID={tab.label}
+            onPress={() => {
+              onChange(tab.key);
+            }}
+            style={[styles.tab, on && styles.tabOn]}
+          >
+            <T style={[styles.tabText, on && styles.tabTextOn]}>{tab.label}</T>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
+/** Five big stars to tap. */
+export function StarInput({
+  value,
+  onChange,
+}: {
+  readonly value: number;
+  readonly onChange: (n: number) => void;
+}) {
+  return (
+    <View
+      style={styles.starsIn}
+      accessibilityRole="adjustable"
+      accessibilityValue={{ min: 0, max: 5, now: value }}
+    >
+      {[1, 2, 3, 4, 5].map((n) => (
+        <Pressable
+          key={n}
+          accessibilityRole="button"
+          accessibilityLabel={`${String(n)} star${n === 1 ? "" : "s"}`}
+          testID={`${String(n)} stars`}
+          onPress={() => {
+            onChange(n);
+          }}
+          style={styles.starBtn}
+        >
+          <Icon
+            name="star"
+            size={34}
+            filled={n <= value}
+            color={n <= value ? color.fg : color.fg3}
+          />
+        </Pressable>
+      ))}
+    </View>
+  );
+}
+
+export function TextArea({
+  value,
+  onChange,
+  placeholder,
+  maxLength,
+}: {
+  readonly value: string;
+  readonly onChange: (text: string) => void;
+  readonly placeholder: string;
+  readonly maxLength: number;
+}) {
+  return (
+    <TextInput
+      multiline
+      value={value}
+      onChangeText={onChange}
+      placeholder={placeholder}
+      placeholderTextColor={color.fg3}
+      maxLength={maxLength}
+      testID={placeholder}
+      style={styles.area}
+      textAlignVertical="top"
+      keyboardAppearance="dark"
+    />
+  );
+}
+
+const styles = StyleSheet.create({
+  chips: { gap: 10, paddingHorizontal: pad, paddingTop: 4, paddingBottom: 12 },
+  chip: {
+    height: 44,
+    paddingHorizontal: 16,
+    borderRadius: radius.s,
+    borderWidth: 2,
+    borderColor: color.outline,
+    justifyContent: "center",
+  },
+  chipOn: { backgroundColor: color.card2, borderColor: color.card2 },
+  chipText: { fontFamily: font.medium, fontSize: 15, color: color.fg },
+  toggle: { width: 52, height: 32, borderRadius: 99, backgroundColor: "#45474c", padding: 3 },
+  toggleOn: { backgroundColor: color.accent },
+  knob: { width: 26, height: 26, borderRadius: 13, backgroundColor: "#ffffff" },
+  stepper: { flexDirection: "row", alignItems: "center", gap: 16 },
+  stepBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: radius.s,
+    backgroundColor: color.card2,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  dim: { opacity: 0.4 },
+  stepValue: {
+    fontFamily: font.semibold,
+    fontSize: 19,
+    color: color.fg,
+    minWidth: 64,
+    textAlign: "center",
+  },
+  tabs: { flexDirection: "row", borderBottomWidth: 1, borderBottomColor: color.line },
+  tab: {
+    flex: 1,
+    alignItems: "center",
+    paddingTop: 14,
+    paddingBottom: 16,
+    borderBottomWidth: 3,
+    borderBottomColor: "transparent",
+    marginBottom: -1,
+  },
+  tabOn: { borderBottomColor: color.fg },
+  tabText: { fontFamily: font.semibold, fontSize: 17, color: color.fg3 },
+  tabTextOn: { color: color.fg },
+  starsIn: { flexDirection: "row", gap: 4, marginLeft: -8 },
+  starBtn: { width: 52, height: 52, alignItems: "center", justifyContent: "center" },
+  area: {
+    minHeight: 120,
+    paddingHorizontal: 16,
+    paddingTop: 14,
+    paddingBottom: 14,
+    borderRadius: radius.s,
+    backgroundColor: color.card,
+    color: color.fg,
+    fontFamily: font.regular,
+    fontSize: 16,
+    lineHeight: 23,
+  },
+});
