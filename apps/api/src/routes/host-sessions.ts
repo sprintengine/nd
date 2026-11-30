@@ -1,3 +1,4 @@
+import { emergencyStopSchema } from "@nd/domain";
 import type { FastifyInstance } from "fastify";
 import type { ZodTypeProvider } from "fastify-type-provider-zod";
 import { z } from "zod";
@@ -22,10 +23,7 @@ export function registerHostSessionRoutes(app: FastifyInstance, services: Sessio
           "The host stops the booking session charging on their charger now (RemoteStopTransaction). The session closes when the charger reports the stop; it counts as the host cancelling, so the driver's hold is released, never charged (docs/adr/0006-hold-then-charge.md). 404 for another host's charger, 409 when nothing is charging or the charger rejects the stop, 503 when it does not answer.",
         tags: ["hosts"],
         params: chargerParams,
-        response: {
-          202: z.object({ chargerId: z.uuid(), bookingId: z.uuid() }),
-          ...problemResponses(400, 401, 404, 409, 503),
-        },
+        response: { 202: emergencyStopSchema, ...problemResponses(400, 401, 404, 409, 503) },
       },
     },
     async (request, reply) => {

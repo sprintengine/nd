@@ -1,3 +1,4 @@
+import { problemSchema } from "@nd/domain";
 import Fastify from "fastify";
 import {
   serializerCompiler,
@@ -8,12 +9,7 @@ import Stripe from "stripe";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 
-import {
-  HttpProblem,
-  problemResponses,
-  problemSchema,
-  registerProblemHandlers,
-} from "./problem.ts";
+import { HttpProblem, problemResponses, registerProblemHandlers } from "./problem.ts";
 
 function app() {
   const server = Fastify();

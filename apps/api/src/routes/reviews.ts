@@ -1,10 +1,14 @@
 import {
-  MIN_REVIEWS_FOR_AVERAGE,
-  ratingSummaryFields,
+  bookingReviewsSchema,
+  ownReviewSchema,
+  pendingReviewsQuerySchema,
+  pendingReviewsSchema,
   REVIEW_WINDOW_DAYS,
   reviewInputSchema,
-  reviewReportReasonSchema,
-  reviewSideSchema,
+  reviewPageQuerySchema,
+  reviewPageSchema,
+  reviewReportBodySchema,
+  reviewReportCreatedSchema,
 } from "@nd/domain";
 import type { FastifyInstance } from "fastify";
 import type { ZodTypeProvider } from "fastify-type-provider-zod";
@@ -23,101 +27,6 @@ import {
 import type { Services } from "../services.ts";
 
 const idParams = z.object({ id: z.uuid() });
-const isoDateTime = z.iso.datetime();
-
-const ownReviewSchema = z
-  .object({
-    id: z.uuid(),
-    side: reviewSideSchema.describe("`driver`: you rated the host; `host`: you rated the driver"),
-    rating: z.number().int(),
-    comment: z.string().nullable(),
-    createdAt: isoDateTime,
-    visibleAt: isoDateTime.describe(
-      "When the other side can see it: once they have reviewed too, or when the review window closes",
-    ),
-  })
-  .meta({ id: "OwnReview" });
-
-const otherReviewSchema = z
-  .object({
-    id: z.uuid(),
-    rating: z.number().int(),
-    comment: z.string().nullable(),
-    createdAt: isoDateTime,
-  })
-  .meta({ id: "OtherSideReview" });
-
-const bookingReviewsSchema = z
-  .object({
-    bookingId: z.uuid(),
-    side: reviewSideSchema.describe("The caller's side of the booking"),
-    canReview: z.boolean(),
-    reviewWindowClosesAt: isoDateTime,
-    mine: ownReviewSchema.nullable(),
-    theirs: otherReviewSchema
-      .nullable()
-      .describe("Hidden (null) until you have reviewed too or the window has closed"),
-    theirsSubmitted: z.boolean().describe("Whether the other side has reviewed yet"),
-  })
-  .meta({ id: "BookingReviews" });
-
-const publicReviewSchema = z
-  .object({
-    id: z.uuid(),
-    rating: z.number().int(),
-    comment: z.string().nullable(),
-    createdAt: isoDateTime,
-    reviewerFirstName: z
-      .string()
-      .nullable()
-      .describe("Null once the reviewer deleted their account"),
-  })
-  .meta({ id: "PublicReview" });
-
-const reviewPageSchema = z
-  .object({
-    reviews: z.array(publicReviewSchema).describe("Newest first"),
-    nextCursor: z.string().nullable().describe("Pass as `cursor` for the next page"),
-  })
-  .meta({ id: "ReviewPage" });
-
-const pageQuery = z.object({
-  limit: z.coerce.number().int().min(1).max(50).default(20),
-  cursor: z.string().min(1).max(200).optional().describe("`nextCursor` from the previous page"),
-});
-
-const pendingReviewSchema = z
-  .object({
-    bookingId: z.uuid(),
-    chargerId: z.uuid(),
-    side: reviewSideSchema.describe("`driver`: rate the host; `host`: rate the driver"),
-    start: isoDateTime,
-    end: isoDateTime,
-    otherFirstName: z.string(),
-    otherReviewed: z.boolean().describe("The other side has reviewed; yours reveals both"),
-    reviewWindowClosesAt: isoDateTime,
-  })
-  .meta({ id: "PendingReview" });
-
-/** What a host sees of a driver on a request or booking. */
-export const driverStandingSchema = z
-  .object({
-    ...ratingSummaryFields,
-    completedBookings: z
-      .number()
-      .int()
-      .describe("Bookings the driver has completed, with any host"),
-  })
-  .describe(
-    `The driver's rating from hosts' visible reviews (no average below ${String(MIN_REVIEWS_FOR_AVERAGE)}) and completed bookings`,
-  )
-  .meta({ id: "DriverStanding" });
-
-const reportBody = z.object({
-  reason: reviewReportReasonSchema,
-  details: z.string().trim().min(1).max(1000).optional(),
-});
-
 const BLIND_RULES = `Reviews are double-blind: the other side sees a review only once they have reviewed too, or when the review window closes ${String(REVIEW_WINDOW_DAYS)} days after the slot ends; until then it counts in no average.`;
 
 export function registerReviewRoutes(
@@ -177,7 +86,7 @@ export function registerReviewRoutes(
           "For the booking's host (to decide on a request) or its driver: what hosts said about the driver, visible reviews only, newest first. Reviewers appear by first name; nothing about their bookings is shown.",
         tags: ["reviews"],
         params: idParams,
-        querystring: pageQuery,
+        querystring: reviewPageQuerySchema,
         response: { 200: reviewPageSchema, ...problemResponses(400, 401, 404) },
       },
     },
@@ -198,7 +107,7 @@ export function registerReviewRoutes(
           "What drivers said about the host, across all their chargers: visible reviews only, newest first. Public for a listed charger, like the listing. Reviewers appear by first name; nothing about their bookings is shown.",
         tags: ["reviews", "chargers"],
         params: idParams,
-        querystring: pageQuery,
+        querystring: reviewPageQuerySchema,
         response: { 200: reviewPageSchema, ...problemResponses(400, 404, 429) },
       },
     },
@@ -217,11 +126,8 @@ export function registerReviewRoutes(
         summary: "Bookings waiting for your review",
         description: `Finished bookings the caller can still review, as driver or host, latest first, so the app can prompt after a session. Each stays here until reviewed or until its window closes ${String(REVIEW_WINDOW_DAYS)} days after the slot ends.`,
         tags: ["reviews"],
-        querystring: z.object({ limit: z.coerce.number().int().min(1).max(100).default(50) }),
-        response: {
-          200: z.object({ pending: z.array(pendingReviewSchema) }),
-          ...problemResponses(400, 401),
-        },
+        querystring: pendingReviewsQuerySchema,
+        response: { 200: pendingReviewsSchema, ...problemResponses(400, 401) },
       },
     },
     async (request) => ({
@@ -239,11 +145,8 @@ export function registerReviewRoutes(
           "Flags a visible review for support to look at: one about the caller, about a host, or about a driver the caller hosts. Not your own review; once per review. Reporting changes nothing by itself.",
         tags: ["reviews"],
         params: idParams,
-        body: reportBody,
-        response: {
-          201: z.object({ reportId: z.uuid() }),
-          ...problemResponses(400, 401, 404, 409),
-        },
+        body: reviewReportBodySchema,
+        response: { 201: reviewReportCreatedSchema, ...problemResponses(400, 401, 404, 409) },
       },
     },
     async (request, reply) => {

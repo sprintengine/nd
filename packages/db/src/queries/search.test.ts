@@ -1,10 +1,10 @@
+import { MAX_SEARCH_RADIUS_M } from "@nd/domain";
 import { PgDialect } from "drizzle-orm/pg-core";
 import { describe, expect, it } from "vitest";
 
 import { fakeDb } from "../../test/fake-client.ts";
 import {
   type ChargerSearchRow,
-  MAX_SEARCH_RADIUS_M,
   searchChargers,
   type SearchChargersInput,
   searchChargersQuery,

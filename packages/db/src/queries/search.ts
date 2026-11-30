@@ -1,6 +1,7 @@
 import {
   type ConnectorType,
   type Currency,
+  MAX_SEARCH_RADIUS_M,
   SLOT_HOLDING_BOOKING_STATUSES,
   summarizeRating,
 } from "@nd/domain";
@@ -9,9 +10,6 @@ import { type SQL, sql } from "drizzle-orm";
 import type { Executor } from "../client.ts";
 import { formatTimeRange, type LatLng, type TimeRange } from "../schema/columns.ts";
 import { approximateDistanceM, approximateLocation } from "./location.ts";
-
-/** Largest search radius accepted, in metres. */
-export const MAX_SEARCH_RADIUS_M = 50_000;
 
 /** Most results one search returns. */
 export const MAX_SEARCH_RESULTS = 100;

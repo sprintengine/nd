@@ -1,3 +1,4 @@
+import { accountDeletionScheduledSchema, cancelAccountDeletionBodySchema } from "@nd/domain";
 import type { FastifyInstance } from "fastify";
 import type { ZodTypeProvider } from "fastify-type-provider-zod";
 import { z } from "zod";
@@ -15,18 +16,6 @@ import type { AppDeps } from "../deps.ts";
 import { HttpProblem, problemResponses } from "../http/problem.ts";
 import { deletionScheduledEmail } from "../senders/templates.ts";
 
-const deletionScheduledSchema = z
-  .object({
-    deletionDueAt: z.iso
-      .datetime()
-      .describe("When the account is anonymised, unless the deletion is undone first"),
-  })
-  .meta({ id: "AccountDeletionScheduled" });
-
-const cancelBody = z.object({
-  token: z.string().min(20).max(200).describe("The token from the undo link in the deletion email"),
-});
-
 export function registerAccountDeletionRoutes(app: FastifyInstance, deps: AppDeps): void {
   const { database, clock, config, email } = deps;
   const db = database.db;
@@ -40,7 +29,7 @@ export function registerAccountDeletionRoutes(app: FastifyInstance, deps: AppDep
         summary: "Delete your account",
         description: `Schedules the account for deletion in ${String(DELETION_UNDO_DAYS)} days and signs it out on every device at once. Until then it cannot be signed in to; the emailed link undoes the request (POST /me/delete/cancel). After that, personal data is removed; past bookings and payments are kept without it, for accounting. Refused (409, with reasons) while a booking is not finished or a payment is still owed.`,
         tags: ["account"],
-        response: { 202: deletionScheduledSchema, ...problemResponses(401, 409, 503) },
+        response: { 202: accountDeletionScheduledSchema, ...problemResponses(401, 409, 503) },
       },
     },
     async (request, reply) => {
@@ -93,7 +82,7 @@ export function registerAccountDeletionRoutes(app: FastifyInstance, deps: AppDep
         description:
           "Keeps an account scheduled for deletion, using the token from the link in the deletion email. Works until the deletion falls due; then sign in again as usual. Needs no session: the deletion request signed every device out.",
         tags: ["account"],
-        body: cancelBody,
+        body: cancelAccountDeletionBodySchema,
         response: { 204: z.null().describe("Deletion undone"), ...problemResponses(400, 404) },
       },
     },

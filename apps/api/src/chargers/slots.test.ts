@@ -4,7 +4,6 @@ import {
   type AvailabilityRule,
   freeSlots,
   isoWeekday,
-  isTimeZone,
   localDate,
   minutesOf,
   zonedInstant,
@@ -31,11 +30,6 @@ const iso = (slot: { start: Date; end: Date }) => [
 ];
 
 describe("time zone helpers", () => {
-  it("knows IANA zones", () => {
-    expect(isTimeZone(DUBLIN)).toBe(true);
-    expect(isTimeZone("Mars/Olympus")).toBe(false);
-  });
-
   it("reads Postgres times", () => {
     expect(minutesOf("20:30")).toBe(1230);
     expect(minutesOf("08:00:00")).toBe(480);

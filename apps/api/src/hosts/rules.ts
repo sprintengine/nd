@@ -1,10 +1,6 @@
 import { randomInt } from "node:crypto";
 
-import type { ChargerStatus, HostPayoutStatus } from "@nd/domain";
-
-/** Models a host can choose when connecting a charger. */
-export const CHARGER_MODELS = ["zappi", "zappi_glo"] as const;
-export type ChargerModel = (typeof CHARGER_MODELS)[number];
+import type { ChargerModel, ChargerStatus, HostPayoutStatus } from "@nd/domain";
 
 /** Oldest Zappi firmware with the OCPP behaviour the platform relies on. */
 export const MIN_FIRMWARE = "5.794";

@@ -1,5 +1,4 @@
 import { BOOKING_HORIZON_DAYS, bookingHorizonEnd, type BookingStatus, holdsSlot } from "@nd/domain";
-import { z } from "zod";
 
 import {
   type AvailabilityRule,
@@ -35,19 +34,6 @@ export const ID_TAG_LENGTH = 20;
 export function newIdTag(): string {
   return randomString(ID_TAG_LENGTH, ID_TAG_ALPHABET);
 }
-
-/** A number plate as the host will read it: upper case, single spaces. */
-export const vehiclePlateSchema = z
-  .string()
-  .transform((plate) => plate.trim().replace(/\s+/g, " ").toUpperCase())
-  .pipe(
-    z
-      .string()
-      .min(2)
-      .max(12)
-      .regex(/^[A-Z0-9][A-Z0-9 -]*$/, "letters, digits, spaces and hyphens only"),
-  )
-  .describe("Number plate of the car being charged; shown to the host");
 
 /**
  * The availability rule whose window, in the charger's time zone, contains

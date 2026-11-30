@@ -1,7 +1,12 @@
-import { bookingStatusSchema, chargerStatusSchema, currencySchema } from "@nd/domain";
+import {
+  type ChargerPill,
+  type DriverStanding,
+  hostCalendarQuerySchema,
+  hostCalendarSchema,
+  hostDashboardSchema,
+} from "@nd/domain";
 import type { FastifyInstance } from "fastify";
 import type { ZodTypeProvider } from "fastify-type-provider-zod";
-import { z } from "zod";
 
 import { requireUser, sessionOf } from "../auth/session.ts";
 import {
@@ -17,9 +22,8 @@ import {
   tonightsBookings,
 } from "../data/dashboard.ts";
 import { HttpProblem, problemResponses } from "../http/problem.ts";
-import { type DriverStanding, driverStandings } from "../reviews/reviews.ts";
+import { driverStandings } from "../reviews/reviews.ts";
 import type { Services } from "../services.ts";
-import { driverStandingSchema } from "./reviews.ts";
 
 /** The longest range the calendar answers, in days. */
 export const MAX_CALENDAR_DAYS = 31;
@@ -27,95 +31,6 @@ export const MAX_CALENDAR_DAYS = 31;
 const DEFAULT_CALENDAR_DAYS = 30;
 
 const DAY_MS = 86_400_000;
-
-const isoDay = z.iso.date().describe("A day in the host's time zone, YYYY-MM-DD");
-
-const periodSchema = z.object({
-  start: isoDay.describe("First day of the period in the host's time zone"),
-  grossCents: z
-    .number()
-    .int()
-    .describe("What drivers paid for the period's bookings, less refunds"),
-  cardFeeCents: z.number().int().describe("The card fees passed on to the host"),
-  earningsCents: z.number().int().describe("What the host receives: gross less fees"),
-  sessions: z.number().int(),
-  kwh: z.number(),
-});
-
-const hostBookingSchema = z
-  .object({
-    id: z.uuid(),
-    chargerId: z.uuid(),
-    status: bookingStatusSchema,
-    start: z.iso.datetime(),
-    end: z.iso.datetime(),
-    quotedAmountCents: z.number().int(),
-    currency: currencySchema,
-    driverFirstName: z.string(),
-    vehiclePlate: z.string().nullable(),
-    driver: driverStandingSchema,
-  })
-  .meta({ id: "HostBookingItem" });
-
-/** What the status pill shows, most urgent first. */
-const CHARGER_PILLS = ["faulted", "offline", "onboarding", "charging", "locked", "online"] as const;
-
-const chargerCardSchema = z
-  .object({
-    id: z.uuid(),
-    model: z.string(),
-    status: chargerStatusSchema,
-    pill: z
-      .enum(CHARGER_PILLS)
-      .describe(
-        "faulted, offline or onboarding as the gateway reports; otherwise charging during a session, locked while it waits for an authorised driver, or online",
-      ),
-    acceptingBookings: z.boolean(),
-    lastHeartbeatAt: z.iso.datetime().nullable(),
-    nextBooking: z
-      .object({
-        id: z.uuid(),
-        status: bookingStatusSchema,
-        start: z.iso.datetime(),
-        end: z.iso.datetime(),
-      })
-      .nullable(),
-  })
-  .meta({ id: "HostChargerCard" });
-
-const dashboardSchema = z
-  .object({
-    timezone: z.string(),
-    month: periodSchema
-      .extend({ currency: currencySchema })
-      .describe(
-        "This calendar month: the host's share of captured payments (paid out or pending), finished sessions and their kWh",
-      ),
-    weeks: z
-      .array(periodSchema)
-      .length(8)
-      .describe("The last 8 weeks, Monday to Sunday, oldest first; the last is this week"),
-    chargers: z.array(chargerCardSchema),
-    tonight: z
-      .array(hostBookingSchema)
-      .describe("Bookings starting between noon today and noon tomorrow"),
-    pendingRequests: z.array(hostBookingSchema).describe("Requests to approve or decline"),
-  })
-  .meta({ id: "HostDashboard" });
-
-const calendarQuery = z.object({
-  from: isoDay.optional().describe("First day; defaults to today"),
-  to: isoDay.optional().describe("Last day, inclusive; defaults to 29 days after `from`"),
-});
-
-const calendarSchema = z
-  .object({
-    timezone: z.string(),
-    from: isoDay,
-    to: isoDay,
-    days: z.array(z.object({ date: isoDay, bookings: z.array(hostBookingSchema) })),
-  })
-  .meta({ id: "HostCalendar" });
 
 /** A booking item as JSON, with its driver's standing from `standings`. */
 const bookingJson =
@@ -140,7 +55,7 @@ const bookingJson =
 /** The pill for a charger card. */
 export function chargerPill(
   card: Pick<ChargerCard, "status" | "charging" | "locked">,
-): (typeof CHARGER_PILLS)[number] {
+): ChargerPill {
   if (card.status !== "online") return card.status;
   if (card.charging) return "charging";
   return card.locked ? "locked" : "online";
@@ -182,7 +97,7 @@ export function registerHostDashboardRoutes(app: FastifyInstance, services: Serv
         description:
           "This month's earnings, sessions and kWh, an 8-week weekly series, a card per charger (status pill, listing switch, next booking), tonight's bookings and requests waiting for an answer, each with the driver's rating and completed bookings. Periods are in the host's time zone and a booking counts in the period its slot starts in. Each booking is held on the driver's card at booking and charged after the session as a destination charge to the host's account: a period shows what drivers were charged (less refunds), the card fees passed on to the host, and what the host keeps, in the currency the host is paid in.",
         tags: ["hosts"],
-        response: { 200: dashboardSchema, ...problemResponses(401, 403) },
+        response: { 200: hostDashboardSchema, ...problemResponses(401, 403) },
       },
     },
     async (request) => {
@@ -235,8 +150,8 @@ export function registerHostDashboardRoutes(app: FastifyInstance, services: Serv
         summary: "The host's bookings by day",
         description: `Every day from \`from\` to \`to\` (inclusive, at most ${String(MAX_CALENDAR_DAYS)} days; by default the next ${String(DEFAULT_CALENDAR_DAYS)} days from today) with the bookings starting on it, in the host's time zone. Cancelled bookings are left out.`,
         tags: ["hosts"],
-        querystring: calendarQuery,
-        response: { 200: calendarSchema, ...problemResponses(400, 401, 403, 422) },
+        querystring: hostCalendarQuerySchema,
+        response: { 200: hostCalendarSchema, ...problemResponses(400, 401, 403, 422) },
       },
     },
     async (request) => {
