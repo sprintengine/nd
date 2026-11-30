@@ -96,3 +96,9 @@ overrides:
   better-auth>react: "-"
   better-auth>react-dom: "-"
   react-dom: 19.3.0
+  # minimatch before 11.0.1 has a moderate denial-of-service advisory
+  # (GHSA-g3hv-75wg-m249) and no fixed 10.x. Expo's fingerprinting and
+  # webdriverio's archiver ask for ^10 but use only Minimatch and match,
+  # which 11 keeps.
+  "@expo/fingerprint>minimatch": 11.0.9
+  readdir-glob>minimatch: 11.0.9
