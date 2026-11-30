@@ -1,4 +1,4 @@
-# @nd/web
+# @nd/landing
 
 The public landing page for NightDock: one static page with the earnings calculator, the illustrative map and the FAQ. It is plain HTML, CSS and a little inline JavaScript, with no framework and no client-side dependencies.
 
@@ -21,8 +21,8 @@ src/
 ## Building and previewing
 
 ```sh
-pnpm --filter @nd/web build                     # writes apps/web/dist
-python3 -m http.server -d apps/web/dist 8080    # or any static file server
+pnpm --filter @nd/landing build                     # writes apps/landing/dist
+python3 -m http.server -d apps/landing/dist 8080    # or any static file server
 ```
 
 `dist/` is the folder to deploy. The build:
@@ -31,7 +31,7 @@ python3 -m http.server -d apps/web/dist 8080    # or any static file server
 2. fails if the page refers to a file that is not there (any `src`, `href`, `srcset`, `imagesrcset`, CSS `url()` or social-card image);
 3. if `SITE_URL` is set (for example `SITE_URL=https://example.com/`), makes the `og:image` and `twitter:image` URLs absolute, which link previews need. Leave it unset until the site has a domain.
 
-There is no minifying or content hashing: the page is small, and the hosting decision will settle cache headers. The unit tests (`pnpm --filter @nd/web test`) also check that every file in `assets/` is used, so unused images are not committed.
+There is no minifying or content hashing: the page is small, and the hosting decision will settle cache headers. The unit tests (`pnpm --filter @nd/landing test`) also check that every file in `assets/` is used, so unused images are not committed.
 
 ## Editing
 
