@@ -1,0 +1,12 @@
+# Continuous native generation: `expo prebuild` writes these; they are never committed.
+/ios/
+/android/
+
+# Expo and Metro
+.expo/
+expo-env.d.ts
+*.jks
+*.p8
+*.p12
+*.key
+*.mobileprovision

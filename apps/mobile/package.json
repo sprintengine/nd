@@ -1,0 +1,48 @@
+{
+  "name": "@nd/mobile",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The NightDock driver and host app: Expo (React Native) for iOS and Android.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "main": "expo-router/entry",
+  "scripts": {
+    "start": "expo start --dev-client",
+    "ios:device": "expo run:ios --device",
+    "prebuild": "expo prebuild --clean --platform ios",
+    "lint": "eslint .",
+    "test": "vitest run --coverage",
+    "typecheck": "tsc",
+    "device:walk": "node e2e/device/walk.ts"
+  },
+  "dependencies": {
+    "@nd/domain": "workspace:*",
+    "expo": "catalog:",
+    "expo-clipboard": "catalog:",
+    "expo-constants": "catalog:",
+    "expo-dev-client": "catalog:",
+    "expo-font": "catalog:",
+    "expo-linking": "catalog:",
+    "expo-router": "catalog:",
+    "expo-splash-screen": "catalog:",
+    "expo-status-bar": "catalog:",
+    "expo-system-ui": "catalog:",
+    "react": "catalog:",
+    "react-native": "catalog:",
+    "react-native-maps": "catalog:",
+    "react-native-safe-area-context": "catalog:",
+    "react-native-screens": "catalog:",
+    "react-native-svg": "catalog:"
+  },
+  "devDependencies": {
+    "@nd/config": "workspace:*",
+    "@types/node": "catalog:",
+    "@types/react": "catalog:",
+    "@vitest/coverage-v8": "catalog:",
+    "eslint": "catalog:",
+    "eslint-plugin-react-hooks": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:",
+    "webdriverio": "catalog:"
+  }
+}
