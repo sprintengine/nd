@@ -4,7 +4,7 @@ Peer-to-peer home EV charger sharing. Hosts list a home charger, drivers book an
 
 The first supported charger is the myenergi Zappi (v2.1 and GLO), connected over OCPP 1.6J. The target market is the UK and Ireland.
 
-> **Status:** early development. This repository holds the back end (API, OCPP gateway and shared packages) and the public landing page. The driver and host app will follow. The product name is not final; packages use the neutral `@nd/*` scope.
+> **Status:** early development. This repository holds the back end (API, OCPP gateway and shared packages), the driver and host app, and the public landing page. The app runs on demo data for now; connecting it to the API is the next phase. The product name is not final; packages use the neutral `@nd/*` scope.
 
 - [Architecture](docs/ARCHITECTURE.md)
 - [Architecture decision records](docs/adr/)
@@ -17,6 +17,7 @@ The first supported charger is the myenergi Zappi (v2.1 and GLO), connected over
 apps/
   api/            Fastify 5 HTTP + WebSocket API, background jobs, Stripe webhooks
   landing/        Public landing page: a static site with no framework, built to dist/
+  mobile/         Driver and host app: Expo (React Native) for iOS and Android
   ocpp-gateway/   OCPP 1.6J central system the chargers connect to over WebSocket
 packages/
   config/         Shared tsconfig, ESLint and Vitest presets; typed env parsing (Zod)
