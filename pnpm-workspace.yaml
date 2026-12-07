@@ -98,10 +98,9 @@ overrides:
   drizzle-kit>esbuild: 0.28.2
   # React arrives with the mobile app. better-auth lists React as an optional
   # peer for its client hooks, which the API never uses: keep React out of the
-  # API. Expo's web support pulls react-dom; keep it on the same React as the app.
+  # API. The app takes react-dom from the catalog, on the same React as itself.
   better-auth>react: "-"
   better-auth>react-dom: "-"
-  react-dom: 19.3.0
   # minimatch before 11.0.1 has a moderate denial-of-service advisory
   # (GHSA-g3hv-75wg-m249) and no fixed 10.x. Expo's fingerprinting and
   # webdriverio's archiver ask for ^10 but use only Minimatch and match,
