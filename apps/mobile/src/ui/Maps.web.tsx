@@ -57,6 +57,7 @@ function GlView({
   interactive,
   marks,
   credit,
+  creditLink,
   style,
 }: {
   readonly frame: Frame;
@@ -66,6 +67,8 @@ function GlView({
   readonly marks: (at: Project) => ReactNode;
   /** Where the credit sits, or false when the screen shows it beside the map. */
   readonly credit: ViewStyle | boolean;
+  /** Whether the credit is a link; see MapCredit. */
+  readonly creditLink: boolean;
   readonly style?: ViewStyle | undefined;
 }) {
   // The margin around the pins depends on the map's size, so the map waits for it.
@@ -157,7 +160,9 @@ function GlView({
               return { x, y };
             })}
       </View>
-      {credit === false ? null : <MapCredit {...(credit === true ? {} : { style: credit })} />}
+      {credit === false ? null : (
+        <MapCredit link={creditLink} {...(credit === true ? {} : { style: credit })} />
+      )}
     </View>
   );
 }
@@ -187,6 +192,7 @@ export function PriceMap({
       interactive={!still}
       style={style}
       credit={credit ? { bottom: bottomInset + 4 } : false}
+      creditLink={!still}
       marks={(at) => (
         <>
           {you === undefined ? null : (
@@ -238,6 +244,7 @@ export function ExactMap({ location, label, height = 170 }: ExactMapProps) {
         frameKey={`${String(location.lat)},${String(location.lng)}`}
         interactive={false}
         credit
+        creditLink
         marks={(at) => {
           const p = at(location);
           // The drop is a turned square; its tip sits about 31 points below its top.

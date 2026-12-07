@@ -137,7 +137,7 @@ export function PriceMap({
           })}
         </Map>
       )}
-      {credit ? <MapCredit style={{ bottom: bottomInset + 4 }} /> : null}
+      {credit ? <MapCredit style={{ bottom: bottomInset + 4 }} link={!still} /> : null}
     </View>
   );
 }

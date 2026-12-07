@@ -60,16 +60,27 @@ export function ExactPin() {
 /**
  * The credit that the map data's licences require, small and grey in a corner
  * of the map, or `inline` beside a map too small to carry it. Tapping it opens
- * OpenStreetMap's copyright page.
+ * OpenStreetMap's copyright page, except on a map that is itself a button,
+ * such as the home card, where the full map one tap away carries the link.
  */
 export function MapCredit({
   style,
   inline = false,
+  link = true,
 }: {
   readonly style?: ViewStyle;
   readonly inline?: boolean;
+  /** False inside something that is tappable itself, which would lose taps to the credit. */
+  readonly link?: boolean;
 }) {
   const text = attribution(TILE_HOST);
+  const look = [inline ? styles.creditInline : styles.credit, style];
+  if (!link)
+    return (
+      <View style={look} pointerEvents="none">
+        <T style={[styles.creditText, inline && styles.creditTextInline]}>{text}</T>
+      </View>
+    );
   return (
     <Tap
       accessibilityRole="link"
@@ -78,7 +89,7 @@ export function MapCredit({
       onPress={() => {
         void Linking.openURL(ATTRIBUTION_URL);
       }}
-      style={[inline ? styles.creditInline : styles.credit, style]}
+      style={look}
     >
       <T style={[styles.creditText, inline && styles.creditTextInline]}>{text}</T>
     </Tap>
