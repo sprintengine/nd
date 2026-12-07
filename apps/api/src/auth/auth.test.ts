@@ -74,6 +74,16 @@ describe("createAuth", () => {
     expect(validate?.("+0123")).toBe(false);
   });
 
+  it("trusts the app's scheme and adds the Expo plugin", () => {
+    const { auth } = setup(testConfig({ appScheme: "nd-dev" }));
+    expect(auth.options.trustedOrigins).toEqual([
+      "http://localhost:5173",
+      "http://localhost:5173",
+      "nd-dev://",
+    ]);
+    expect(auth.options.plugins.map((plugin) => plugin.id)).toContain("expo");
+  });
+
   it("uses our id generator", () => {
     const generateId = setup().auth.options.advanced.database.generateId as
       ((options: { model: string }) => string) | undefined;

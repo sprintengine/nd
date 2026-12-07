@@ -1,3 +1,4 @@
+import { expo } from "@better-auth/expo";
 import { authAccounts, authSessions, authVerifications, type Db, users } from "@nd/db";
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
@@ -67,7 +68,10 @@ export function createAuth({ config, db, ids, email, sms }: AuthDeps) {
     baseURL: config.publicApiUrl,
     basePath: AUTH_BASE_PATH,
     secret: config.authSecret,
-    trustedOrigins: [...config.corsOrigins, config.publicAppUrl],
+    // The phone app signs in from `<scheme>://`: the Expo plugin puts that in
+    // the Origin header for Better Auth's check, from the `expo-origin` header
+    // its client sends, and returns the session cookie to a redirect into the app.
+    trustedOrigins: [...config.corsOrigins, config.publicAppUrl, `${config.appScheme}://`],
     database: drizzleAdapter(db, {
       provider: "pg",
       schema: { users, authSessions, authAccounts, authVerifications },
@@ -104,6 +108,7 @@ export function createAuth({ config, db, ids, email, sms }: AuthDeps) {
           }),
     },
     plugins: [
+      expo(),
       magicLink({
         expiresIn: MAGIC_LINK_EXPIRES_IN_S,
         storeToken: "hashed",
