@@ -121,7 +121,7 @@ Some parts are left for later stages. Each fails with `ApiError.notAvailableYet`
 
 The session and the socket need three native modules (`expo-secure-store`, `expo-web-browser` and `expo-network`), so a development build made before them must be rebuilt.
 
-`apps/api/src/contract/mobile-client.int.test.ts` sends this client's requests through the API in its integration tests, and parses the answers with the same schemas, so a route that drifts from what the app expects fails there.
+`apps/api/src/contract/mobile-client.int.test.ts` sends this client's requests through the API in its integration tests, and parses the answers with the same schemas, so a route that drifts from what the app expects fails there. It covers the session and `/me`, search and listings, booking and cancelling, a host approving and declining requests, arriving, starting, the live session and stopping, the receipt, reviews and reporting one, the host's settings and emergency stop, connecting a charger, and how problems and a 401 reach the app. It does not cover how the session is stored on the phone, or the headers and messages of the realtime socket. The unit tests in `src/data/api/` cover those.
 
 ## The web build
 

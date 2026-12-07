@@ -1,19 +1,31 @@
 // The contract between the phone app and this API, checked from the app's
-// side: the app's own REST client (apps/mobile/src/data/api) sends its
-// requests through this app, and parses the answers with the same schemas it
-// uses on a phone. A route or a response that drifts from what the app sends
-// or expects fails here.
-import { randomUUID } from "node:crypto";
+// side. The app's own REST client (apps/mobile/src/data/api) sends its
+// requests through this app and parses the answers with the same schemas that
+// it uses on a phone, so a route or a response that drifts from what the app
+// sends or expects fails here.
+//
+// It covers the session and /me, search and listings, booking and
+// cancelling, a host approving and declining requests, the night of a booking
+// (arriving, starting, the live session and stopping), the receipt, reviews
+// and reporting one, the host's settings and emergency stop, connecting a
+// charger, and how problems and a 401 reach the app. The charger's side is
+// written to the database as the OCPP gateway would write it.
+//
+// It does not cover how the session is stored on the phone (the keychain and
+// Better Auth's Expo client), the headers that the realtime socket sends, or
+// the socket itself; the app's unit tests and the API's realtime tests do.
+import { randomInt, randomUUID } from "node:crypto";
 
-import { hosts, users } from "@nd/db";
+import { bookings, chargers, hosts, sessions, users } from "@nd/db";
 import { eq } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 import { type ApiClient, createApiClient } from "../../../mobile/src/data/api/client.ts";
 import { ApiError } from "../../../mobile/src/data/api/errors.ts";
 import { createHttp, type Fetch } from "../../../mobile/src/data/api/http.ts";
 import { type AuthPort, createSession } from "../../../mobile/src/data/api/session.ts";
+import { scriptedChargerControl } from "../../test/fakes.ts";
 import { hours, insertListedCharger } from "../../test/fixtures.ts";
 import { type Harness, startHarness } from "../../test/harness.ts";
 
@@ -21,6 +33,18 @@ import { type Harness, startHarness } from "../../test/harness.ts";
 const API_URL = "https://api.example.com";
 
 const HERE = { lat: 53.3256, lng: -6.2569 };
+const MINUTE = 60_000;
+
+/** A clock the tests move to the night of a booking; it starts at the real time. */
+const clock = {
+  current: new Date(),
+  now() {
+    return this.current;
+  },
+};
+
+/** The charger answers every command with Accepted. */
+const control = scriptedChargerControl();
 
 /** `fetch` for the app's client, answered by `app.inject`. */
 function injectFetch(app: FastifyInstance): Fetch {
@@ -48,7 +72,6 @@ function injectFetch(app: FastifyInstance): Fetch {
 
 /** Better Auth's client as far as the session reads it: who is signed in, by cookie. */
 function authOver(app: FastifyInstance, cookie: string): AuthPort {
-  const notUsed = () => Promise.reject(new Error("not used by this test"));
   return {
     async getSession() {
       const response = await app.inject({
@@ -61,12 +84,7 @@ function authOver(app: FastifyInstance, cookie: string): AuthPort {
       }
       return { data: response.json(), error: null };
     },
-    sendMagicLink: notUsed,
-    verifyMagicLink: notUsed,
-    signInSocial: notUsed,
-    sendPhoneCode: notUsed,
-    verifyPhone: notUsed,
-    signOut: notUsed,
+    signOut: () => Promise.reject(new Error("not used by this test")),
     cookie: () => Promise.resolve(cookie),
     storeSetCookie: () => Promise.resolve(),
     clearCookie: () => Promise.resolve(),
@@ -91,12 +109,54 @@ function appClient(app: FastifyInstance, cookie: string): ApiClient {
   });
 }
 
-/** 22:00 UTC two nights from now: inside the test charger's 20:00–08:00 window. */
-function nightAfterNext(): Date {
+/** 22:00 UTC `days` days from now: inside the test charger's 20:00–08:00 window. */
+function nightIn(days: number): Date {
   const date = new Date();
-  date.setUTCDate(date.getUTCDate() + 2);
+  date.setUTCDate(date.getUTCDate() + days);
   date.setUTCHours(22, 0, 0, 0);
   return date;
+}
+
+/** The charger starts the transaction that the API asked for, as the gateway records it. */
+async function chargerStarts(bookingId: string, sessionId: string, transactionId: number) {
+  await h.database.db
+    .update(sessions)
+    .set({
+      status: "charging",
+      ocppTransactionId: transactionId,
+      meterStartWh: 10_000,
+      startedAt: clock.now(),
+    })
+    .where(eq(sessions.id, sessionId));
+  await h.database.db.update(bookings).set({ status: "active" }).where(eq(bookings.id, bookingId));
+}
+
+/** The charger reports the transaction stopped, as the gateway records it. */
+async function chargerStops(bookingId: string, sessionId: string) {
+  await h.database.db
+    .update(sessions)
+    .set({
+      status: "stopped",
+      meterStopWh: 12_500,
+      kwh: 2.5,
+      stoppedAt: clock.now(),
+      stopReason: "Remote",
+    })
+    .where(eq(sessions.id, sessionId));
+  await h.database.db
+    .update(bookings)
+    .set({ status: "completed" })
+    .where(eq(bookings.id, bookingId));
+}
+
+/** Books four hours from `start` as the driver. */
+function book(start: Date) {
+  return driver.createBooking({
+    chargerId,
+    from: start.toISOString(),
+    to: hours(start, 4).toISOString(),
+    vehiclePlate: "251-d-1234",
+  });
 }
 
 let h: Harness;
@@ -105,7 +165,7 @@ let host: ApiClient;
 let chargerId: string;
 
 beforeAll(async () => {
-  h = await startHarness();
+  h = await startHarness({ clock, chargerControl: control.control });
   const driverCookie = await h.user("orla@example.com", "+353861230201");
   const hostCookie = await h.user("dara.quinn@example.com", "+353861230202");
   driver = appClient(h.app, driverCookie);
@@ -136,8 +196,19 @@ beforeAll(async () => {
   await h.database.db.update(users).set({ name: "Dara Quinn" }).where(eq(users.id, hostUser.id));
   await h.database.db
     .update(hosts)
-    .set({ userId: hostUser.id, stripeAccountId: "acct_host_1", taxDetailsComplete: true })
+    .set({
+      userId: hostUser.id,
+      stripeAccountId: "acct_host_1",
+      taxDetailsComplete: true,
+      // Room for every booking that these tests make on one night.
+      maxSessionsPerDay: 10,
+    })
     .where(eq(hosts.userId, listed.hostUserId));
+});
+
+beforeEach(() => {
+  clock.current = new Date();
+  control.reset();
 });
 
 afterAll(async () => {
@@ -158,7 +229,7 @@ describe("the phone app's client against the API", () => {
   });
 
   it("searches, reads a listing, books, and follows the booking", async () => {
-    const start = nightAfterNext();
+    const start = nightIn(2);
     const end = hours(start, 4);
 
     const results = await driver.searchChargers({
@@ -220,6 +291,117 @@ describe("the phone app's client against the API", () => {
 
     const cancelled = await driver.cancelBooking(created.id);
     expect(cancelled).toMatchObject({ id: created.id, status: "cancelled" });
+  });
+
+  it("lets the host approve one request and decline another", async () => {
+    await host.updateCharger(chargerId, { instantBook: false });
+    try {
+      // Nights that no other booking in this file holds.
+      const approved = await book(nightIn(3));
+      const declined = await book(nightIn(2));
+      expect(approved).toMatchObject({ status: "requested", paymentAction: null });
+      const waiting = (await host.hostBookings()).filter((b) => b.status === "requested");
+      expect(waiting.map((b) => b.id)).toEqual(expect.arrayContaining([approved.id, declined.id]));
+
+      await expect(host.approve(approved.id)).resolves.toMatchObject({
+        id: approved.id,
+        role: "host",
+        status: "confirmed",
+      });
+      await expect(host.decline(declined.id)).resolves.toMatchObject({
+        id: declined.id,
+        status: "cancelled",
+        cancelledBy: "host",
+      });
+      await expect(driver.booking(declined.id)).resolves.toMatchObject({
+        status: "cancelled",
+        payment: { status: "cancelled" },
+      });
+    } finally {
+      await host.updateCharger(chargerId, { instantBook: true });
+    }
+  });
+
+  it("arrives, starts, follows the session, stops, and reads the receipt; both sides review", async () => {
+    const start = nightIn(1);
+    const booked = await book(start);
+    // Ten minutes into the slot.
+    clock.current = new Date(start.getTime() + 10 * MINUTE);
+
+    const arrival = await driver.arrive(booked.id);
+    expect(arrival.booking).toMatchObject({ id: booked.id, status: "arrived" });
+    const starting = await driver.startCharging(booked.id);
+    expect(starting).toMatchObject({ bookingId: booked.id, status: "starting" });
+    expect(control.callsTo("remoteStart")).toHaveLength(1);
+
+    const sessionId = starting.sessionId ?? "";
+    await chargerStarts(booked.id, sessionId, randomInt(1_000, 1_000_000));
+    await expect(driver.session(booked.id)).resolves.toMatchObject({
+      sessionId,
+      status: "charging",
+    });
+    await expect(host.session(booked.id)).resolves.toMatchObject({ status: "charging" });
+
+    await expect(driver.stopCharging(booked.id)).resolves.toMatchObject({ bookingId: booked.id });
+    expect(control.callsTo("remoteStop")).toHaveLength(1);
+    await chargerStops(booked.id, sessionId);
+
+    const receipt = await driver.receipt(booked.id);
+    expect(receipt).toMatchObject({ bookingId: booked.id, role: "driver", canReview: true });
+    await expect(host.receipt(booked.id)).resolves.toMatchObject({ role: "host" });
+
+    const aboutHost = await driver.review(booked.id, { rating: 5, comment: "Easy to find" });
+    expect(aboutHost).toMatchObject({ side: "driver", rating: 5, comment: "Easy to find" });
+    await expect(host.review(booked.id, { rating: 4 })).resolves.toMatchObject({
+      side: "host",
+      rating: 4,
+    });
+    // Both have reviewed, so the host sees the review of them and may report it.
+    await expect(
+      host.reportReview(aboutHost.id, { reason: "not_about_this_booking" }),
+    ).resolves.toBeUndefined();
+  });
+
+  it("lets the host stop a booking that is charging on their charger", async () => {
+    const start = nightIn(4);
+    const booked = await book(start);
+    clock.current = new Date(start.getTime() + 10 * MINUTE);
+    await driver.arrive(booked.id);
+    const starting = await driver.startCharging(booked.id);
+    await chargerStarts(booked.id, starting.sessionId ?? "", randomInt(1_000, 1_000_000));
+
+    await expect(host.emergencyStop(chargerId)).resolves.toEqual({
+      chargerId,
+      bookingId: booked.id,
+    });
+    expect(control.callsTo("remoteStop")).toHaveLength(1);
+  });
+
+  it("connects a charger: its credentials, then whether it has connected", async () => {
+    const credentials = await host.createCharger({
+      serial: `2${String(randomInt(1_000_000, 10_000_000))}`,
+      connectorType: "tethered",
+      address: "9 Test Lane, Dublin",
+      location: { lat: 53.327, lng: -6.258 },
+      area: "Ranelagh",
+    });
+    expect(credentials.wssUrl).toMatch(/^wss:\/\//);
+    expect(credentials.secret).not.toBe("");
+    await expect(host.chargerOnboarding(credentials.chargerId, 0)).resolves.toMatchObject({
+      chargerId: credentials.chargerId,
+      status: "onboarding",
+      connected: false,
+    });
+
+    // The charger's first BootNotification, as the gateway records it.
+    await h.database.db
+      .update(chargers)
+      .set({ status: "online", firmware: "5.794" })
+      .where(eq(chargers.id, credentials.chargerId));
+    await expect(host.chargerOnboarding(credentials.chargerId, 0)).resolves.toMatchObject({
+      connected: true,
+      firmwareSupported: true,
+    });
   });
 
   it("turns the API's problems into ApiErrors with their codes and request ids", async () => {
