@@ -1,6 +1,6 @@
 import { quote } from "@nd/domain";
-import { router, useLocalSearchParams } from "expo-router";
-import { type ReactNode, useEffect, useState } from "react";
+import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
+import { type ReactNode, useCallback, useState } from "react";
 import { BackHandler, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -49,17 +49,20 @@ export default function Nearby() {
   const [sheetHeight, setSheetHeight] = useState(0);
 
   // Android's back button closes the charger's card before it leaves the map,
-  // the way it closes a sheet.
-  useEffect(() => {
-    if (picked === undefined) return;
-    const sub = BackHandler.addEventListener("hardwareBackPress", () => {
-      setPicked(undefined);
-      return true;
-    });
-    return () => {
-      sub.remove();
-    };
-  }, [picked]);
+  // the way it closes a sheet. It listens only while the map is the screen in
+  // front, so Back on a screen pushed over the map still goes back.
+  useFocusEffect(
+    useCallback(() => {
+      if (picked === undefined) return;
+      const sub = BackHandler.addEventListener("hardwareBackPress", () => {
+        setPicked(undefined);
+        return true;
+      });
+      return () => {
+        sub.remove();
+      };
+    }, [picked]),
+  );
 
   const { data } = useData(
     async (client) => {
