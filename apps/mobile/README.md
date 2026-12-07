@@ -90,9 +90,16 @@ Three people, three homes:
 | `booked` | A booking at Aoife's charger tonight | `nightdock://demo/booked` |
 | `host`   | Hosting Larch Grove, Conor charging  | `nightdock://demo/host`   |
 
-### API gaps
+### What the screens show and where it comes from
 
-A few things the screens show are not in the API's responses yet. Each is an explicit extension of a contract type in `src/data/client.ts` (search for "Gap:"): the host's first name in search results and on a driver's bookings, an area name for an approximate position, the charger's colour for the drawing, per-star review counts, the free-cancellation cutoff as a charger setting, energy delivered on booking lists, the check-in time on a booking, and the person's own ratings, area and join date on `/me`. Phase 2 adds them to the contracts or drops them from the screens.
+Every field a screen shows is in the API's contract. A few fields that the mock-ups showed were added to the API for the app: the host's first name in search results and on bookings, the area and the colour of a charger's case (both given by the host, and null until they are), the host's reviews counted by star, the free-cancellation cutoff, the check-in time and the energy delivered on bookings, the person's own ratings and join date on `/me`, and the host charger's last heartbeat.
+
+Two were dropped from the screens because the API has no honest source for them:
+
+- **The area a person lives in**, on Account. Nobody is asked for it, so the line under the name says when they joined.
+- **A label for the host's charger** ("Larch Grove"). The host's screens name the charger by the first part of its address, which only the host sees.
+
+A charger whose host has given no area shows "Approximate location" where it would say "Near" and the area, and one whose colour is unknown is drawn black.
 
 ### Phase 2: the API client
 

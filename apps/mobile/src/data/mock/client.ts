@@ -14,13 +14,17 @@ import {
   ARRIVAL_LEAD_MINUTES,
   type Booking,
   type BookingStatus,
+  type ChargerListing,
+  type ChargerSearchResult,
   type ChargerSettingsPatch,
   chargeSplit,
   createBookingBodySchema,
   DEFAULT_CARD_FEE_BPS,
   DEFAULT_CARD_FEE_FIXED_CENTS,
+  type HostCharger,
   type HostDashboard,
   type LiveSessionStatus,
+  type Me,
   type PaymentStatus,
   quote,
   type Receipt,
@@ -36,14 +40,9 @@ import {
 
 import { addDays, DEFAULT_TIME_ZONE, wallClock, zonedTime } from "../../lib/format.ts";
 import type {
-  BookingWithEnergy,
-  ChargerDetail,
   DemoControls,
   DemoSessionState,
-  HostChargerDetail,
   NdClient,
-  NearbyCharger,
-  Profile,
   Scenario,
   StartOutcome,
 } from "../client.ts";
@@ -367,7 +366,7 @@ export function createMockClient(
     return { address: c.address, location: c.location };
   }
 
-  function toBooking(r: Rec): BookingWithEnergy {
+  function toBooking(r: Rec): Booking {
     const place = chargerPlace(r);
     const visible = addressVisible(r);
     const standing = r.driverFirstName === null ? undefined : DRIVERS[r.driverFirstName];
@@ -426,7 +425,7 @@ export function createMockClient(
     return out;
   }
 
-  function nearby(c: DemoCharger): NearbyCharger {
+  function nearby(c: DemoCharger): ChargerSearchResult {
     return {
       id: c.id,
       brand: "myenergi",
@@ -576,7 +575,7 @@ export function createMockClient(
     };
   }
 
-  function hostChargerDetail(): HostChargerDetail {
+  function hostChargerDetail(): HostCharger {
     const price = hostSettings.pricePerHourCents;
     const eightHours = price * 8;
     const live = bookings.some((b) => b.chargerId === HOST_CHARGER.id && b.status === "active");
@@ -802,7 +801,7 @@ export function createMockClient(
     demo,
     now,
 
-    me(): Promise<Profile> {
+    me(): Promise<Me> {
       const host = scenario === "host";
       return Promise.resolve({
         id: ME.id,
@@ -853,7 +852,7 @@ export function createMockClient(
       return Promise.resolve(results);
     },
 
-    charger(id): Promise<ChargerDetail> {
+    charger(id): Promise<ChargerListing> {
       const c = charger(id);
       const mine = bookings.find(
         (b) => b.chargerId === c.id && b.role === "driver" && addressVisible(b) && b.end > now(),

@@ -37,21 +37,6 @@ import type {
   StartChargingBody,
 } from "@nd/domain";
 
-/** A search result as the nearby list shows it. */
-export type NearbyCharger = ChargerSearchResult;
-
-/** A listing as the charger screen shows it. */
-export type ChargerDetail = ChargerListing;
-
-/** A booking in a list, with what the session delivered. */
-export type BookingWithEnergy = Booking;
-
-/** The signed-in person as Account shows them. */
-export type Profile = Me;
-
-/** A host's charger with its live connection state, for the host screens. */
-export type HostChargerDetail = HostCharger;
-
 /** A slot as the driver books it. */
 export interface Night {
   readonly start: Date;
@@ -65,19 +50,19 @@ export interface NdClient {
   /** The current time as the back end sees it (the mock runs a demo clock). */
   now(): Date;
 
-  me(): Promise<Profile>;
+  me(): Promise<Me>;
   savedCards(): Promise<SavedCards>;
   pendingReviews(): Promise<PendingReviews>;
 
-  searchChargers(query: ChargerSearchQuery): Promise<readonly NearbyCharger[]>;
-  charger(id: string): Promise<ChargerDetail>;
+  searchChargers(query: ChargerSearchQuery): Promise<readonly ChargerSearchResult[]>;
+  charger(id: string): Promise<ChargerListing>;
   chargerReviews(id: string): Promise<ReviewPage>;
   reportReview(reviewId: string, body: ReviewReportBody): Promise<void>;
 
   createBooking(body: CreateBookingBody): Promise<CreatedBooking>;
   /** The caller's bookings as a driver, soonest first. */
-  myBookings(): Promise<readonly BookingWithEnergy[]>;
-  booking(id: string): Promise<BookingWithEnergy>;
+  myBookings(): Promise<readonly Booking[]>;
+  booking(id: string): Promise<Booking>;
   cancelBooking(id: string): Promise<Booking>;
   arrive(id: string, body?: ArriveBody): Promise<Arrival>;
   startCharging(id: string, body?: StartChargingBody): Promise<SessionState>;
@@ -89,11 +74,11 @@ export interface NdClient {
 
   hostDashboard(): Promise<HostDashboard>;
   /** The host's bookings on their chargers, by start. */
-  hostBookings(): Promise<readonly BookingWithEnergy[]>;
+  hostBookings(): Promise<readonly Booking[]>;
   approve(bookingId: string): Promise<Booking>;
   decline(bookingId: string): Promise<Booking>;
-  hostCharger(id: string): Promise<HostChargerDetail>;
-  updateCharger(id: string, patch: ChargerSettingsPatch): Promise<HostChargerDetail>;
+  hostCharger(id: string): Promise<HostCharger>;
+  updateCharger(id: string, patch: ChargerSettingsPatch): Promise<HostCharger>;
   emergencyStop(chargerId: string): Promise<EmergencyStop>;
   createCharger(body: CreateChargerBody): Promise<ChargerCredentials>;
   chargerOnboarding(id: string, waitSeconds: number): Promise<ChargerOnboarding>;

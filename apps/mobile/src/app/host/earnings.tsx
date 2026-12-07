@@ -1,9 +1,9 @@
+import type { Booking } from "@nd/domain";
 import { router } from "expo-router";
 import { useState } from "react";
 import { StyleSheet, useWindowDimensions, View } from "react-native";
 import Svg, { G, Line, Path, Rect, Text as SvgText } from "react-native-svg";
 
-import type { BookingWithEnergy } from "../../data/client.ts";
 import { useData } from "../../data/DataProvider.tsx";
 import { cardFeeCents, toHostCents } from "../../features/journey3/host.tsx";
 import { dateLabel, dayLabel, hoursLabel, money, monthLong, wallClock } from "../../lib/format.ts";
@@ -38,7 +38,7 @@ export default function Earnings() {
   const [whole, cents] = (m.earningsCents / 100).toFixed(2).split(".");
   const symbol = money(0, m.currency).replace(/[0-9.]/g, "");
   const here = wallClock(now, tz);
-  const inMonth = (b: BookingWithEnergy) => {
+  const inMonth = (b: Booking) => {
     const w = wallClock(new Date(b.start), tz);
     return w.year === here.year && w.month === here.month;
   };
@@ -129,7 +129,7 @@ export default function Earnings() {
   );
 }
 
-function subFor(b: BookingWithEnergy): string {
+function subFor(b: Booking): string {
   const hours = hoursLabel(Math.round((Date.parse(b.end) - Date.parse(b.start)) / 60_000));
   if (b.status === "cancelled") return "Charger didn’t start · hold released";
   if (b.status === "no_show") return `${hours} · no-show, charged in full`;

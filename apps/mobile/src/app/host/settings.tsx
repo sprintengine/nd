@@ -1,8 +1,8 @@
+import type { HostCharger } from "@nd/domain";
 import { router } from "expo-router";
 import { useState } from "react";
 import { StyleSheet, View } from "react-native";
 
-import type { HostChargerDetail } from "../../data/client.ts";
 import { useClient, useData, useNow } from "../../data/DataProvider.tsx";
 import { streetOf } from "../../features/journey2/booking-view.ts";
 import { toHostCents } from "../../features/journey3/host.tsx";
@@ -346,7 +346,7 @@ export default function ChargerSettings() {
   );
 }
 
-function statusLine(ch: HostChargerDetail): string {
+function statusLine(ch: HostCharger): string {
   switch (ch.status) {
     case "online":
       return ch.acceptingBookings

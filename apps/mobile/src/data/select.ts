@@ -2,10 +2,10 @@
  * Screen-independent rules the screens share: which home to show, which
  * booking is "tonight", and the night a driver is looking for.
  */
-import { DEFAULT_CANCELLATION_CUTOFF_MINUTES, holdsSlot } from "@nd/domain";
+import { type Booking, DEFAULT_CANCELLATION_CUTOFF_MINUTES, holdsSlot, type Me } from "@nd/domain";
 
 import { addDays, zonedTime } from "../lib/format.ts";
-import type { BookingWithEnergy, Night, Profile } from "./client.ts";
+import type { Night } from "./client.ts";
 
 export type HomeKind = "host" | "booked" | "new";
 
@@ -13,8 +13,8 @@ const HOUR = 3_600_000;
 
 /** Hosts see their charger; a driver with a booking in the next day sees it; everyone else searches. */
 export function homeKind(
-  me: Pick<Profile, "isHost">,
-  bookings: readonly BookingWithEnergy[],
+  me: Pick<Me, "isHost">,
+  bookings: readonly Booking[],
   now: Date,
 ): HomeKind {
   if (me.isHost) return "host";
@@ -23,10 +23,10 @@ export function homeKind(
 
 /** The driver's next booking that still holds (or asks for) a slot and has not ended. */
 export function nextDriverBooking(
-  bookings: readonly BookingWithEnergy[],
+  bookings: readonly Booking[],
   now: Date,
   withinHours = Number.POSITIVE_INFINITY,
-): BookingWithEnergy | undefined {
+): Booking | undefined {
   return bookings
     .filter((b) => b.role === "driver")
     .filter((b) => holdsSlot(b.status) || b.status === "requested")

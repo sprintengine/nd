@@ -1,9 +1,14 @@
-import { holdsSlot, requestExpiresAt } from "@nd/domain";
+import {
+  type Booking,
+  type ChargerListing,
+  holdsSlot,
+  type HostCharger,
+  requestExpiresAt,
+} from "@nd/domain";
 import { router } from "expo-router";
 import { type ReactNode, useState } from "react";
 import { StyleSheet, View } from "react-native";
 
-import type { BookingWithEnergy, ChargerDetail, HostChargerDetail } from "../data/client.ts";
 import { useClient, useData } from "../data/DataProvider.tsx";
 import { freeCancellationUntil } from "../data/select.ts";
 import { DriverLine, toHostCents } from "../features/journey3/host.tsx";
@@ -33,9 +38,8 @@ import { Zappi } from "../ui/Zappi.tsx";
 
 type Tab = "mine" | "booked";
 
-const minutesOf = (b: BookingWithEnergy) =>
-  Math.round((Date.parse(b.end) - Date.parse(b.start)) / 60_000);
-const past = (b: BookingWithEnergy, now: Date) =>
+const minutesOf = (b: Booking) => Math.round((Date.parse(b.end) - Date.parse(b.start)) / 60_000);
+const past = (b: Booking, now: Date) =>
   b.status === "completed" ||
   b.status === "no_show" ||
   b.status === "cancelled" ||
@@ -131,14 +135,14 @@ function HostList({
   charger,
 }: {
   readonly now: Date;
-  readonly bookings: readonly BookingWithEnergy[];
+  readonly bookings: readonly Booking[];
   readonly pending: ReadonlySet<string>;
   readonly liveKwh: number | null;
-  readonly charger: HostChargerDetail | undefined;
+  readonly charger: HostCharger | undefined;
 }) {
   const client = useClient();
   const toast = useToast();
-  const [open, setOpen] = useState<BookingWithEnergy | undefined>();
+  const [open, setOpen] = useState<Booking | undefined>();
   const live = bookings.filter((b) => b.status === "active" || b.status === "arrived");
   const requests = bookings.filter(
     (b) => b.status === "requested" && Date.parse(b.end) > now.getTime(),
@@ -381,11 +385,11 @@ function DriverList({
   hostView,
 }: {
   readonly now: Date;
-  readonly bookings: readonly BookingWithEnergy[];
-  readonly listings: readonly ChargerDetail[];
+  readonly bookings: readonly Booking[];
+  readonly listings: readonly ChargerListing[];
   readonly hostView: boolean;
 }) {
-  const glyph = (b: BookingWithEnergy) => {
+  const glyph = (b: Booking) => {
     const l = listings.find((x) => x.id === b.chargerId);
     return (
       <View style={styles.glyph}>
@@ -402,7 +406,7 @@ function DriverList({
     (b) => !past(b, now) && (holdsSlot(b.status) || b.status === "requested"),
   );
   const tomorrow = new Date(now.getTime() + 86_400_000);
-  const isTonight = (b: BookingWithEnergy) =>
+  const isTonight = (b: Booking) =>
     Date.parse(b.start) <= now.getTime() ||
     sameDay(new Date(b.start), now, b.timezone) ||
     (sameDay(new Date(b.start), tomorrow, b.timezone) && wallHour(b) < 7);
@@ -530,7 +534,7 @@ function DriverList({
   );
 }
 
-function wallHour(b: BookingWithEnergy): number {
+function wallHour(b: Booking): number {
   return Number(timeLabel(new Date(b.start), b.timezone).slice(0, 2));
 }
 

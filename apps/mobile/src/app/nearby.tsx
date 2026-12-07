@@ -1,10 +1,9 @@
-import { quote } from "@nd/domain";
+import { type ChargerSearchResult, quote } from "@nd/domain";
 import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { type ReactNode, useCallback, useState } from "react";
 import { BackHandler, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import type { NearbyCharger } from "../data/client.ts";
 import { useData } from "../data/DataProvider.tsx";
 import { nightFrom } from "../data/select.ts";
 import { FloatButton } from "../features/journey1/parts.tsx";
@@ -26,13 +25,17 @@ import { back, IconButton } from "../ui/TopBar.tsx";
 import { Zappi } from "../ui/Zappi.tsx";
 
 const FILTERS = [
-  { key: "instant", label: "Instant book", test: (c: NearbyCharger) => c.instantBook },
+  { key: "instant", label: "Instant book", test: (c: ChargerSearchResult) => c.instantBook },
   {
     key: "tethered",
     label: "Tethered",
-    test: (c: NearbyCharger) => c.connectorType === "tethered",
+    test: (c: ChargerSearchResult) => c.connectorType === "tethered",
   },
-  { key: "cheap", label: "Under €2.50/h", test: (c: NearbyCharger) => c.pricePerHourCents < 250 },
+  {
+    key: "cheap",
+    label: "Under €2.50/h",
+    test: (c: ChargerSearchResult) => c.pricePerHourCents < 250,
+  },
 ] as const;
 type FilterKey = (typeof FILTERS)[number]["key"];
 
@@ -300,7 +303,7 @@ function ListRow({
   first,
   onPress,
 }: {
-  readonly charger: NearbyCharger;
+  readonly charger: ChargerSearchResult;
   readonly first: boolean;
   readonly onPress: () => void;
 }) {

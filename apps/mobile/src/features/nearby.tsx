@@ -1,7 +1,7 @@
+import type { ChargerSearchResult } from "@nd/domain";
 import { router } from "expo-router";
 import { StyleSheet, View } from "react-native";
 
-import type { NearbyCharger } from "../data/client.ts";
 import { money, perHour, walkMinutes } from "../lib/format.ts";
 import { color, font, radius } from "../theme/tokens.ts";
 import { Rating } from "../ui/Bits.tsx";
@@ -25,7 +25,7 @@ export function zappiModel(model: string): "glo" | "v2" {
   return model.toLowerCase().includes("glo") ? "glo" : "v2";
 }
 
-export function pinsFor(chargers: readonly NearbyCharger[]): MapPin[] {
+export function pinsFor(chargers: readonly ChargerSearchResult[]): MapPin[] {
   return chargers.map((c) => ({
     id: c.id,
     name: c.hostFirstName,
@@ -38,7 +38,7 @@ export function pinsFor(chargers: readonly NearbyCharger[]): MapPin[] {
 }
 
 /** One charger in a list: the drawing, the host, rating and walk, the price per hour. */
-export function NearbyRow({ charger }: { readonly charger: NearbyCharger }) {
+export function NearbyRow({ charger }: { readonly charger: ChargerSearchResult }) {
   return (
     <Row
       testID={`charger-${charger.hostFirstName}`}
@@ -75,7 +75,7 @@ export function NearbyRow({ charger }: { readonly charger: NearbyCharger }) {
   );
 }
 
-export function NearbyGroup({ chargers }: { readonly chargers: readonly NearbyCharger[] }) {
+export function NearbyGroup({ chargers }: { readonly chargers: readonly ChargerSearchResult[] }) {
   return (
     <Group style={styles.group}>
       {chargers.map((c) => (
@@ -90,7 +90,7 @@ export function NearbyGroup({ chargers }: { readonly chargers: readonly NearbyCh
  * it opens the full map with all of them. Three labels fit the small card
  * without covering each other.
  */
-export function MapCard({ chargers }: { readonly chargers: readonly NearbyCharger[] }) {
+export function MapCard({ chargers }: { readonly chargers: readonly ChargerSearchResult[] }) {
   const pins = pinsFor(chargers.slice(0, 3));
   const region = regionFor(pins, SEARCH_CENTRE);
   return (
