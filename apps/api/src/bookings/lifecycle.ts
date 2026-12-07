@@ -301,6 +301,7 @@ export async function createBooking(
       currency: rule.currency,
       kwhCap: rule.kwhCap,
       vehiclePlate: request.vehiclePlate,
+      cancellationCutoffMinutes: charger.cancellationCutoffMinutes,
     },
     {
       paymentMethodId: card.paymentMethodId,
@@ -445,7 +446,8 @@ export async function declineBooking(
 /**
  * Cancels a booking for its driver or host. A request's hold is released. A
  * confirmed booking's hold is released when the host cancels or the driver
- * cancels before the host's cutoff (default 2 hours before the start), and
+ * cancels before the cutoff that the booking was made under (the host's
+ * setting at the time, 2 hours before the start by default), and
  * captured in full when the driver cancels after it. The cancellation and the
  * hold action it decides are saved together, then Stripe is called. A
  * booking charged upfront before holds is refunded by the same rules instead.
@@ -500,7 +502,8 @@ export async function cancelBooking(
     return;
   }
 
-  const cutoffMinutes = detail.host.cancellationCutoffMinutes;
+  // The cutoff the booking was made under, not the host's current setting.
+  const cutoffMinutes = booking.cancellationCutoffMinutes;
   if (payment?.status === "authorised") {
     const { action } = cancellationHold({ cutoffMinutes }, role, now, booking.slot.start);
     const changed = await updateBookingWithHold(

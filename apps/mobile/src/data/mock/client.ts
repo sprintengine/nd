@@ -101,6 +101,8 @@ interface Rec {
   kwh: number | null;
   arrivedAt: Date | null;
   plate: string;
+  /** The host's free-cancellation cutoff when the booking was made. */
+  cutoffMinutes: number;
   /** The charger never charged the car: the hold was released. */
   failed: boolean;
   reviewed: boolean;
@@ -233,6 +235,7 @@ export function createMockClient(
       kwh: null,
       arrivedAt: null,
       plate: ME.plate,
+      cutoffMinutes: isHost ? hostSettings.cancellationCutoffMinutes : 120,
       failed: false,
       reviewed: true,
       ...partial,
@@ -402,6 +405,7 @@ export function createMockClient(
       cancelledAt: r.cancelledAt === null ? null : iso(r.cancelledAt),
       cancelledBy: r.cancelledBy,
       cancellationReason: null,
+      cancellationCutoffMinutes: r.cutoffMinutes,
       payment: r.payment === null ? null : { status: r.payment, amountCents: amount },
       addressVisible: visible,
       address: visible ? place.address : null,
@@ -970,10 +974,7 @@ export function createMockClient(
 
     cancelBooking(id): Promise<Booking> {
       const r = find(id);
-      const cutoffMinutes = isHostCharger(r.chargerId)
-        ? hostSettings.cancellationCutoffMinutes
-        : 120;
-      const cutoff = new Date(r.start.getTime() - cutoffMinutes * MINUTE);
+      const cutoff = new Date(r.start.getTime() - r.cutoffMinutes * MINUTE);
       r.status = "cancelled";
       r.cancelledAt = now();
       r.cancelledBy = r.role;

@@ -259,7 +259,7 @@ stateDiagram-v2
   no_show --> [*]
 ```
 
-Cancellation ([ADR 0006](adr/0006-hold-then-charge.md)): a driver cancelling before the host's cutoff (default 2 hours before the start) has the hold released; after the cutoff, or on a no-show, the hold is captured in full. A host cancelling or declining always releases it. An active booking cannot be cancelled, only stopped. Requests the host has not answered expire after 24 hours, or at the slot start if sooner, and their hold is released. A booking that completes is captured once its session is closed, unless the charger let the driver down (released). A slot must end within 6 days of when it is booked, so the hold outlives it.
+Cancellation ([ADR 0006](adr/0006-hold-then-charge.md)): a driver cancelling before the cutoff has the hold released. The cutoff is the host's setting when the booking was made (default 2 hours before the start), and the booking keeps it if the host changes the setting later; after the cutoff, or on a no-show, the hold is captured in full. A host cancelling or declining always releases it. An active booking cannot be cancelled, only stopped. Requests the host has not answered expire after 24 hours, or at the slot start if sooner, and their hold is released. A booking that completes is captured once its session is closed, unless the charger let the driver down (released). A slot must end within 6 days of when it is booked, so the hold outlives it.
 
 ### 5.2 Charger
 
@@ -354,7 +354,7 @@ Stripe Connect Express **destination charges, held at booking and captured after
 
 | Case                                                                                                                                                       | Hold                                  |
 | ---------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------- |
-| Driver cancels before the host's cutoff                                                                                                                    | Released                              |
+| Driver cancels before the booking's cutoff                                                                                                                 | Released                              |
 | Driver cancels after the cutoff, or no-show                                                                                                                | Captured in full                      |
 | Host cancels, or declines a request; a request expires; the platform cancels                                                                               | Released                              |
 | Host makes an emergency stop during the booking's session (counts as the host cancelling)                                                                  | Released, never captured              |

@@ -85,7 +85,7 @@ export function HomeDriver() {
     booking.location === null
       ? undefined
       : walkMinutes(distanceMeters(SEARCH_CENTRE, booking.location));
-  const cutoff = freeCancellationUntil(start, listing.cancellationCutoffMinutes);
+  const cutoff = freeCancellationUntil(start, booking.cancellationCutoffMinutes);
   const name = `${booking.hostFirstName}'s charger`;
   const openBooking = () => {
     router.push(`/booking/${booking.id}/confirmed`);

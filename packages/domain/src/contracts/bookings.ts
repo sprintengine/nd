@@ -63,6 +63,12 @@ export const bookingSchema = z
     cancelledAt: z.iso.datetime().nullable(),
     cancelledBy: cancelledBySchema.nullable(),
     cancellationReason: z.string().nullable(),
+    cancellationCutoffMinutes: z
+      .number()
+      .int()
+      .describe(
+        "Free cancellation for the driver until this many minutes before the start: the host's setting when the booking was made, kept if the host changes it later",
+      ),
     payment: z
       .object({
         status: paymentStatusSchema.describe(

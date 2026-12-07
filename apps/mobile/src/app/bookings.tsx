@@ -462,7 +462,7 @@ function DriverList({
           <SectionLabel title="Upcoming" />
           <Group>
             {upcoming.map((b) => {
-              const until = freeCancellationUntil(new Date(b.start));
+              const until = freeCancellationUntil(new Date(b.start), b.cancellationCutoffMinutes);
               return (
                 <Row
                   key={b.id}

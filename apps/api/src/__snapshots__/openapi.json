@@ -586,6 +586,12 @@
           "cancellationReason": {
             "type": ["string", "null"]
           },
+          "cancellationCutoffMinutes": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "Free cancellation for the driver until this many minutes before the start: the host's setting when the booking was made, kept if the host changes it later"
+          },
           "payment": {
             "anyOf": [
               {
@@ -694,6 +700,7 @@
           "cancelledAt",
           "cancelledBy",
           "cancellationReason",
+          "cancellationCutoffMinutes",
           "payment",
           "addressVisible",
           "address",
@@ -803,6 +810,12 @@
           },
           "cancellationReason": {
             "type": ["string", "null"]
+          },
+          "cancellationCutoffMinutes": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "Free cancellation for the driver until this many minutes before the start: the host's setting when the booking was made, kept if the host changes it later"
           },
           "payment": {
             "anyOf": [
@@ -930,6 +943,7 @@
           "cancelledAt",
           "cancelledBy",
           "cancellationReason",
+          "cancellationCutoffMinutes",
           "payment",
           "addressVisible",
           "address",
@@ -3177,6 +3191,12 @@
           "cancellationReason": {
             "type": ["string", "null"]
           },
+          "cancellationCutoffMinutes": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "Free cancellation for the driver until this many minutes before the start: the host's setting when the booking was made, kept if the host changes it later"
+          },
           "payment": {
             "anyOf": [
               {
@@ -3287,6 +3307,7 @@
           "cancelledAt",
           "cancelledBy",
           "cancellationReason",
+          "cancellationCutoffMinutes",
           "payment",
           "addressVisible",
           "address",
@@ -3397,6 +3418,12 @@
           },
           "cancellationReason": {
             "type": ["string", "null"]
+          },
+          "cancellationCutoffMinutes": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "Free cancellation for the driver until this many minutes before the start: the host's setting when the booking was made, kept if the host changes it later"
           },
           "payment": {
             "anyOf": [
@@ -3527,6 +3554,7 @@
           "cancelledAt",
           "cancelledBy",
           "cancellationReason",
+          "cancellationCutoffMinutes",
           "payment",
           "addressVisible",
           "address",
@@ -5952,7 +5980,7 @@
                     "maximum": 10
                   },
                   "cancellationCutoffMinutes": {
-                    "description": "Free cancellation until this many minutes before the start; applies to the host's chargers",
+                    "description": "Free cancellation until this many minutes before the start; applies to the host's chargers. Bookings made from now on take the new value; a booking already made keeps the cutoff it was made under",
                     "type": "integer",
                     "minimum": 0,
                     "maximum": 1440

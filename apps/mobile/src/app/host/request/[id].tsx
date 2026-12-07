@@ -65,7 +65,7 @@ export default function Request() {
       ? "tomorrow"
       : weekdayLong(deadline, tz);
   const open = b.status === "requested" && outcome === undefined;
-  const cutoff = freeCancellationUntil(start);
+  const cutoff = freeCancellationUntil(start, b.cancellationCutoffMinutes);
 
   const answer = async (next: Outcome) => {
     setBusy(true);

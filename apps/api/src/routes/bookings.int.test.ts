@@ -598,6 +598,39 @@ describe("cancellation", () => {
     expect(await refundsOf(payment.id)).toEqual([]);
   });
 
+  it("keeps the cutoff the booking was made under when the host raises theirs later", async () => {
+    const chargerId = await listCharger();
+    const start = nightIn(2);
+    const body = await booked(chargerId, start, 4);
+    expect(body).toMatchObject({ cancellationCutoffMinutes: 120 });
+    const raised = await call("PATCH", `/hosts/chargers/${chargerId}`, hostCookie, {
+      cancellationCutoffMinutes: 1440,
+    });
+    expect(raised.statusCode, raised.body).toBe(200);
+    // Three hours before the start: free under the booking's two hours, not under a day.
+    clock.current = new Date(start.getTime() - 3 * HOUR);
+    try {
+      const response = await call("POST", `/bookings/${body.id}/cancel`, driver, {});
+      expect(response.statusCode, response.body).toBe(200);
+      expect(response.json()).toMatchObject({
+        status: "cancelled",
+        cancellationCutoffMinutes: 120,
+        payment: { status: "cancelled" },
+      });
+    } finally {
+      clock.current = new Date();
+      await h.database.db
+        .update(hosts)
+        .set({ cancellationCutoffMinutes: 120 })
+        .where(eq(hosts.userId, hostUserId));
+    }
+    const payment = await paymentOf(body.id);
+    expect(payment.holdAction).toBe("release");
+    expect(h.stripeMock.captures).not.toContainEqual(
+      expect.objectContaining({ id: payment.stripePaymentIntentId }),
+    );
+  });
+
   it("releases the hold when the host cancels, however late", async () => {
     const chargerId = await listCharger();
     const start = nightIn(4);

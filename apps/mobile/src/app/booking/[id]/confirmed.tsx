@@ -72,7 +72,7 @@ export default function Confirmed() {
     sameDay(start, now, tz) || start <= now ? `Tonight ${range}` : `${dayName(start, tz)} ${range}`;
   const amount = money(booking.quotedAmountCents, booking.currency);
   const minutes = (end.getTime() - start.getTime()) / MINUTE_MS;
-  const cutoff = freeCancellationUntil(start, listing.cancellationCutoffMinutes);
+  const cutoff = freeCancellationUntil(start, booking.cancellationCutoffMinutes);
   const freeToCancel = now < cutoff;
   const answerBy = requestExpiresAt(new Date(booking.createdAt), start);
   const arriveFrom = new Date(start.getTime() - ARRIVAL_LEAD_MINUTES * MINUTE_MS);

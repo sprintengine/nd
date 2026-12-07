@@ -63,6 +63,7 @@ export function bookingView(
     cancelledAt: booking.cancelledAt?.toISOString() ?? null,
     cancelledBy: booking.cancelledBy,
     cancellationReason: booking.cancellationReason,
+    cancellationCutoffMinutes: booking.cancellationCutoffMinutes,
     payment: payment === null ? null : { status: payment.status, amountCents: payment.amountCents },
     addressVisible,
     address: addressVisible ? charger.address : null,

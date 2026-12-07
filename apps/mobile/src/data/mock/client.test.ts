@@ -139,9 +139,12 @@ describe("mock client: on the night", () => {
     const now = client.now();
     const tonight = nextDriverBooking(await client.myBookings(), now);
     if (tonight === undefined) throw new Error("expected tonight's booking");
-    expect(freeCancellationUntil(new Date(tonight.start)).toISOString()).toBe(
-      "2026-11-29T21:00:00.000Z",
-    );
+    expect(
+      freeCancellationUntil(
+        new Date(tonight.start),
+        tonight.cancellationCutoffMinutes,
+      ).toISOString(),
+    ).toBe("2026-11-29T21:00:00.000Z");
 
     const arrival = await client.arrive(tonight.id);
     expect(arrival.booking.status).toBe("arrived");

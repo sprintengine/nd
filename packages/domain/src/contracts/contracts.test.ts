@@ -79,6 +79,7 @@ const booking = {
   cancelledAt: null,
   cancelledBy: null,
   cancellationReason: null,
+  cancellationCutoffMinutes: 120,
   payment: { status: "authorised", amountCents: 750 },
   addressVisible: true,
   address: "1 Example Road, Dublin",

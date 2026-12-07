@@ -2,7 +2,7 @@
  * Screen-independent rules the screens share: which home to show, which
  * booking is "tonight", and the night a driver is looking for.
  */
-import { type Booking, DEFAULT_CANCELLATION_CUTOFF_MINUTES, holdsSlot, type Me } from "@nd/domain";
+import { type Booking, holdsSlot, type Me } from "@nd/domain";
 
 import { addDays, zonedTime } from "../lib/format.ts";
 import type { Night } from "./client.ts";
@@ -50,10 +50,11 @@ export function nightFrom(now: Date, offset = 0): Night {
   return { start: zonedTime(day, 23), end: zonedTime({ ...day, day: day.day + 1 }, 7) };
 }
 
-/** When free cancellation ends for a booking starting at `start`. */
-export function freeCancellationUntil(
-  start: Date,
-  cutoffMinutes = DEFAULT_CANCELLATION_CUTOFF_MINUTES,
-): Date {
+/**
+ * When free cancellation ends for a booking starting at `start`. A booking
+ * passes its own cutoff, which it keeps when the host changes theirs; a slot
+ * not yet booked passes the listing's.
+ */
+export function freeCancellationUntil(start: Date, cutoffMinutes: number): Date {
   return new Date(start.getTime() - cutoffMinutes * 60_000);
 }

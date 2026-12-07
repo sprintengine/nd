@@ -136,7 +136,7 @@ export const chargerSettingsPatchSchema = z
       .max(1440)
       .optional()
       .describe(
-        "Free cancellation until this many minutes before the start; applies to the host's chargers",
+        "Free cancellation until this many minutes before the start; applies to the host's chargers. Bookings made from now on take the new value; a booking already made keeps the cutoff it was made under",
       ),
     nightRateWindow: z
       .object({ start: timeOfDay, end: timeOfDay })

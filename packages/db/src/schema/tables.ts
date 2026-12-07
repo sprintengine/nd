@@ -229,6 +229,12 @@ export const bookings = pgTable(
     cancelledAt: timestamptz("cancelled_at"),
     cancelledBy: cancelledBy("cancelled_by"),
     cancellationReason: text("cancellation_reason"),
+    /**
+     * The host's free-cancellation cutoff when the booking was made, so that a
+     * later change to the host's settings never changes the driver's terms. The
+     * API always copies it from the host; the default matches the host's default.
+     */
+    cancellationCutoffMinutes: smallint("cancellation_cutoff_minutes").notNull().default(120),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -247,6 +253,10 @@ export const bookings = pgTable(
     check("bookings_quoted_amount_non_negative", sql`${table.quotedAmountCents} >= 0`),
     check("bookings_price_per_hour_non_negative", sql`${table.pricePerHourCents} >= 0`),
     check("bookings_arrival_distance_non_negative", sql`${table.arrivalDistanceM} >= 0`),
+    check(
+      "bookings_cancellation_cutoff_range",
+      sql`${table.cancellationCutoffMinutes} between 0 and 1440`,
+    ),
     check(
       "bookings_scheduled_start_in_slot",
       sql`${table.scheduledStartAt} is null or ${table.scheduledStartAt} <@ ${table.slot}`,

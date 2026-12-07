@@ -31,6 +31,7 @@ export async function findBookableCharger(db: Executor, chargerId: string) {
       maxSessionsPerDay: hosts.maxSessionsPerDay,
       stripeAccountId: hosts.stripeAccountId,
       payoutStatus: hosts.payoutStatus,
+      cancellationCutoffMinutes: hosts.cancellationCutoffMinutes,
     })
     .from(chargers)
     .innerJoin(hosts, eq(hosts.id, chargers.hostId))
@@ -146,6 +147,8 @@ export interface NewBooking {
   readonly currency: Currency;
   readonly kwhCap: number | null;
   readonly vehiclePlate: string;
+  /** The host's free-cancellation cutoff now, which the booking keeps from here on. */
+  readonly cancellationCutoffMinutes: number;
 }
 
 /** The payment row a new booking starts with: its price and fees, not yet charged. */
@@ -259,7 +262,6 @@ function bookingDetailQuery(db: Executor, where: SQL | undefined) {
       host: {
         id: hosts.id,
         userId: hosts.userId,
-        cancellationCutoffMinutes: hosts.cancellationCutoffMinutes,
         stripeAccountId: hosts.stripeAccountId,
         name: hostUsers.name,
       },
