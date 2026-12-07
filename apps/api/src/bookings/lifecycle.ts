@@ -42,8 +42,9 @@ import {
 // every booking, instant or request, holds its price on the card when it is
 // made. Approving a request keeps the hold. The hold is released when the
 // host declines or cancels, a request expires, or the driver cancels before
-// the host's cutoff; it is captured in full when the driver cancels after the
-// cutoff, does not show up, or once the session is closed (settlement).
+// the cutoff that the booking was made under; it is captured in full when the
+// driver cancels after that cutoff, does not show up, or once the session is
+// closed (settlement).
 // Every change first claims the booking's status transition (a guarded
 // update, so a racing change loses cleanly), recording the hold action it
 // decides in the same transaction, and only then moves money; a Stripe call

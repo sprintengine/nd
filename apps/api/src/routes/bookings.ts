@@ -258,7 +258,7 @@ export function registerBookingRoutes(
       schema: {
         summary: "Cancel a booking",
         description:
-          "The driver or the host cancels a requested or confirmed booking. A request's hold is released. A confirmed booking's hold is released when the host cancels or the driver cancels before the host's cutoff (default 2 hours before the start), and charged in full when the driver cancels after it. Once the driver has arrived a booking can only be stopped (409).",
+          "The driver or the host cancels a requested or confirmed booking. A request's hold is released. A confirmed booking's hold is released when the host cancels or the driver cancels before the cutoff that the booking was made under (the host's setting at the time, 2 hours before the start by default), and charged in full when the driver cancels after it. Once the driver has arrived a booking can only be stopped (409).",
         tags: ["bookings"],
         params: bookingParams,
         body: bookingReasonBodySchema,
