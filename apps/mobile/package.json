@@ -12,10 +12,13 @@
     "prebuild": "expo prebuild --clean --platform ios",
     "lint": "eslint .",
     "test": "vitest run --coverage",
-    "typecheck": "tsc",
-    "device:walk": "node e2e/device/walk.ts"
+    "typecheck": "tsc && tsc -p e2e/web",
+    "device:walk": "node e2e/device/walk.ts",
+    "web": "expo start --web",
+    "web:shots": "node e2e/web/shots.ts"
   },
   "dependencies": {
+    "@expo/metro-runtime": "catalog:",
     "@nd/domain": "workspace:*",
     "expo": "catalog:",
     "expo-clipboard": "catalog:",
@@ -28,11 +31,13 @@
     "expo-status-bar": "catalog:",
     "expo-system-ui": "catalog:",
     "react": "catalog:",
+    "react-dom": "catalog:",
     "react-native": "catalog:",
     "react-native-maps": "catalog:",
     "react-native-safe-area-context": "catalog:",
     "react-native-screens": "catalog:",
-    "react-native-svg": "catalog:"
+    "react-native-svg": "catalog:",
+    "react-native-web": "catalog:"
   },
   "devDependencies": {
     "@nd/config": "workspace:*",
@@ -41,6 +46,7 @@
     "@vitest/coverage-v8": "catalog:",
     "eslint": "catalog:",
     "eslint-plugin-react-hooks": "catalog:",
+    "playwright": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:",
     "webdriverio": "catalog:"

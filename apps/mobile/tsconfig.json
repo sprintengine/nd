@@ -9,5 +9,6 @@
     "allowImportingTsExtensions": true,
     "rewriteRelativeImportExtensions": false
   },
-  "include": ["src", "e2e", "*.ts"]
+  "include": ["src", "e2e", "*.ts"],
+  "exclude": ["e2e/web"]
 }
