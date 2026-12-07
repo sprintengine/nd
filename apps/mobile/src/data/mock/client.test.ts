@@ -208,6 +208,30 @@ describe("mock client: on the night", () => {
     expect(s.kwh).toBe(18.6);
     expect(s.elapsed).toBe(9300);
   });
+
+  it("starts a session shown mid-charge inside the booked slot", async () => {
+    const client = createMockClient({ scenario: "booked", clock });
+    const tonight = nextDriverBooking(await client.myBookings(), client.now());
+    if (tonight === undefined) throw new Error("expected tonight's booking");
+    expect(client.now().getTime()).toBeLessThan(new Date(tonight.start).getTime());
+    client.demo.setSession(tonight.id, "charging");
+    const s = await client.session(tonight.id);
+    expect(new Date(s.startAt ?? 0).getTime() - new Date(tonight.start).getTime()).toBe(120_000);
+    expect(client.now().getTime() - new Date(s.startAt ?? 0).getTime()).toBe(9_300_000);
+  });
+
+  it("keeps the clock and tonight's booking when a session changes inside the slot", async () => {
+    const client = createMockClient({ scenario: "host", clock });
+    const before = client.now().getTime();
+    const conor = (await client.hostDashboard()).tonight[0];
+    if (conor === undefined) throw new Error("expected Conor's booking");
+    client.demo.setSession(conor.id, "stale");
+    // The demo clock ticks in real time, so allow the moment the test takes.
+    expect(client.now().getTime() - before).toBeLessThan(1000);
+    expect((await client.hostDashboard()).tonight.map((b) => b.driverFirstName)).toEqual(["Conor"]);
+    const s = await client.session(conor.id);
+    expect(new Date(s.startAt ?? 0).getTime() - new Date(conor.start).getTime()).toBe(120_000);
+  });
 });
 
 describe("mock client: hosting", () => {

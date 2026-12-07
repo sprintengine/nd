@@ -722,8 +722,19 @@ export function createMockClient(
     },
     setSession(bookingId, state: DemoSessionState) {
       const r = find(bookingId);
+      // A running session started two minutes into the slot. Shown before the
+      // slot begins, the demo clock first jumps to 2 h 35 m into the charge, so
+      // the start, the time elapsed and the time left agree with the booking.
+      // Inside the slot the clock stays put, so the night's bookings stay
+      // tonight's.
+      const began = new Date(r.start.getTime() + 2 * MINUTE);
+      const running = state !== "scheduled" && state !== "starting" && state !== "failed";
+      if (running && now() < began)
+        base = new Date(
+          base.getTime() + (began.getTime() + 2 * HOUR + 35 * MINUTE - now().getTime()),
+        );
       const t = now();
-      const startedAt = new Date(t.getTime() - (2 * HOUR + 35 * MINUTE));
+      const startedAt = began;
       const sim: Sim = {
         status: "charging",
         startedAt,
