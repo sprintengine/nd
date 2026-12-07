@@ -34,6 +34,13 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
       foregroundImage: "./assets/images/splash-mark.png",
       backgroundColor: "#0b0c0e",
     },
+    // MapLibre's library asks for both location permissions in its manifest,
+    // but the app never shows the device's position on a map. Blocking them
+    // keeps them out of the built app until the app asks for location itself.
+    blockedPermissions: [
+      "android.permission.ACCESS_FINE_LOCATION",
+      "android.permission.ACCESS_COARSE_LOCATION",
+    ],
   },
   web: { bundler: "metro", output: "single", backgroundColor: "#141517" },
   plugins: [
