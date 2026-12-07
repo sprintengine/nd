@@ -417,7 +417,7 @@ const styles = StyleSheet.create({
   divided: { borderTopWidth: 1, borderTopColor: color.line },
   k: { fontFamily: font.regular, fontSize: 13, color: color.fg2 },
   v: {
-    fontFamily: "Menlo",
+    fontFamily: font.mono,
     fontSize: 16,
     lineHeight: 21.6,
     letterSpacing: -0.16,

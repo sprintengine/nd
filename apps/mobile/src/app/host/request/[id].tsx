@@ -4,9 +4,11 @@ import { useState } from "react";
 import { StyleSheet, View } from "react-native";
 
 import { useClient, useData, useNow } from "../../../data/DataProvider.tsx";
+import { freeCancellationUntil } from "../../../data/select.ts";
 import { cardFeeCents, toHostCents } from "../../../features/journey3/host.tsx";
 import {
   dayLabel,
+  dayShort,
   durationLabel,
   hoursLabel,
   money,
@@ -54,6 +56,7 @@ export default function Request() {
       ? "tomorrow"
       : weekdayLong(deadline, tz);
   const open = b.status === "requested" && outcome === undefined;
+  const cutoff = freeCancellationUntil(start);
 
   const answer = async (next: Outcome) => {
     setBusy(true);
@@ -179,6 +182,14 @@ export default function Request() {
           </T>
         </View>
       </View>
+
+      {open ? (
+        <T v="s" style={styles.terms}>
+          {name} is charged after the session. If {name} cancels after{" "}
+          {dayShort(cutoff, tz).split(" ")[0]} {timeLabel(cutoff, tz)} or doesn’t turn up, the full
+          price is charged. Declining releases the hold, so nothing is charged.
+        </T>
+      ) : null}
 
       <Sheet
         open={confirmDecline}
@@ -306,6 +317,7 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     borderTopColor: color.line,
   },
+  terms: { paddingTop: 24, paddingHorizontal: pad },
   totalB: { fontFamily: font.semibold, fontSize: 28, letterSpacing: -0.5, color: color.fg },
   dock: { gap: 12 },
   stack: { gap: 12 },

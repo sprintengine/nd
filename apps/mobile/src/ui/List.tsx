@@ -1,10 +1,11 @@
 import { Children, isValidElement, type ReactNode } from "react";
-import { Pressable, StyleSheet, View, type ViewStyle } from "react-native";
+import { StyleSheet, View, type ViewStyle } from "react-native";
 
 import { color, pad, radius } from "../theme/tokens.ts";
 import { Icon } from "./Icon.tsx";
 import type { IconName } from "./icons.ts";
 import { T } from "./T.tsx";
+import { Tap } from "./Tap.tsx";
 
 /** A rounded card holding rows, with hairlines between them. */
 export function Group({
@@ -95,7 +96,7 @@ export function Row({
     );
   }
   return (
-    <Pressable
+    <Tap
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel ?? label}
       onPress={onPress}
@@ -103,7 +104,7 @@ export function Row({
       style={({ pressed }) => [...style, pressed && styles.pressed]}
     >
       {body}
-    </Pressable>
+    </Tap>
   );
 }
 
@@ -112,19 +113,34 @@ export function KV({
   k,
   v,
   strong = false,
+  large = false,
   tone,
 }: {
   readonly k: ReactNode;
   readonly v: ReactNode;
   readonly strong?: boolean;
+  /** 17 pt rows, for a short price breakdown that stands on its own. */
+  readonly large?: boolean;
   readonly tone?: "accent" | "bad" | "fg2";
 }) {
   const vColor = tone === undefined ? color.fg : color[tone];
   return (
-    <View style={styles.kv}>
-      {typeof k === "string" ? <T style={[styles.kvK, strong && styles.kvStrongK]}>{k}</T> : k}
+    <View style={[styles.kv, large && styles.kvLarge]}>
+      {typeof k === "string" ? (
+        <T style={[styles.kvK, large && styles.kvLargeText, strong && styles.kvStrongK]}>{k}</T>
+      ) : (
+        k
+      )}
       {typeof v === "string" ? (
-        <T num style={[styles.kvV, { color: vColor }, strong && styles.kvStrongV]}>
+        <T
+          num
+          style={[
+            styles.kvV,
+            large && styles.kvLargeText,
+            { color: vColor },
+            strong && styles.kvStrongV,
+          ]}
+        >
           {v}
         </T>
       ) : (
@@ -183,6 +199,8 @@ const styles = StyleSheet.create({
     flexShrink: 1,
   },
   kvV: { fontFamily: "Inter-Regular", fontSize: 15, lineHeight: 21, color: color.fg },
+  kvLarge: { paddingVertical: 7 },
+  kvLargeText: { fontSize: 17, lineHeight: 23 },
   kvStrongK: { color: color.fg, fontFamily: "Inter-SemiBold", fontSize: 17 },
   kvStrongV: { fontFamily: "Inter-SemiBold", fontSize: 17 },
   hr: { height: StyleSheet.hairlineWidth * 2, backgroundColor: color.line },

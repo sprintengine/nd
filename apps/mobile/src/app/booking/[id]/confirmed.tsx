@@ -1,11 +1,10 @@
 import { ARRIVAL_LEAD_MINUTES, distanceMeters, requestExpiresAt } from "@nd/domain";
 import { router, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
-import { Pressable, StyleSheet, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 
 import { useClient, useData, useNow } from "../../../data/DataProvider.tsx";
 import { freeCancellationUntil } from "../../../data/select.ts";
-import { ExactMap } from "../../../features/journey1/parts.tsx";
 import { SEARCH_CENTRE } from "../../../features/location.ts";
 import {
   hoursLabel,
@@ -20,9 +19,12 @@ import { SectionLabel } from "../../../ui/Bits.tsx";
 import { Button } from "../../../ui/Button.tsx";
 import { Icon } from "../../../ui/Icon.tsx";
 import { Group, Row } from "../../../ui/List.tsx";
+// No extension: Metro picks Maps.web.tsx for the web build.
+import { ExactMap } from "../../../ui/Maps";
 import { Screen } from "../../../ui/Screen.tsx";
 import { Sheet } from "../../../ui/Sheet.tsx";
 import { T } from "../../../ui/T.tsx";
+import { Tap } from "../../../ui/Tap.tsx";
 import { useToast } from "../../../ui/Toast.tsx";
 import { TopBar } from "../../../ui/TopBar.tsx";
 
@@ -207,7 +209,7 @@ export default function Confirmed() {
         </View>
       )}
 
-      <Pressable
+      <Tap
         accessibilityRole="button"
         testID={requested ? "Withdraw request" : "Cancel booking"}
         onPress={() => {
@@ -223,7 +225,7 @@ export default function Confirmed() {
               ? `Free until ${timeLabel(cutoff, tz)} · after that the full price is charged`
               : "It's after the free cancellation time, so the full price is charged"}
         </T>
-      </Pressable>
+      </Tap>
 
       <Sheet
         open={cancelling}
@@ -270,7 +272,7 @@ function dayName(date: Date, timeZone: string): string {
 
 function DoneButton({ onPress }: { readonly onPress: () => void }) {
   return (
-    <Pressable
+    <Tap
       accessibilityRole="button"
       accessibilityLabel="Done"
       testID="Done"
@@ -279,7 +281,7 @@ function DoneButton({ onPress }: { readonly onPress: () => void }) {
       style={({ pressed }) => [styles.done, pressed && { backgroundColor: color.card }]}
     >
       <Icon name="close" />
-    </Pressable>
+    </Tap>
   );
 }
 

@@ -1,3 +1,5 @@
+import { Platform } from "react-native";
+
 /**
  * Design tokens, from the approved mock-ups: near-black, quiet, big plain white
  * type and one green accent (the charger's status light).
@@ -39,4 +41,10 @@ export const font = {
   bold: "Inter-Bold",
   /** Headings only: Young Serif has one weight and no italic. */
   serif: "YoungSerif-Regular",
+  /** Values to copy character by character (the charger's OCPP settings): each system's own monospace face. */
+  mono: Platform.select({
+    ios: "Menlo",
+    android: "monospace",
+    default: "ui-monospace, Menlo, monospace",
+  }),
 } as const;

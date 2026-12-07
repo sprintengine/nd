@@ -1,7 +1,7 @@
 import { quote, requestExpiresAt } from "@nd/domain";
 import { router, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
-import { Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { ScrollView, StyleSheet, View } from "react-native";
 
 import { useClient, useData } from "../../data/DataProvider.tsx";
 import { freeCancellationUntil } from "../../data/select.ts";
@@ -16,6 +16,7 @@ import { Icon } from "../../ui/Icon.tsx";
 import { Group, Hr, KV, Row } from "../../ui/List.tsx";
 import { Screen } from "../../ui/Screen.tsx";
 import { T } from "../../ui/T.tsx";
+import { Tap } from "../../ui/Tap.tsx";
 import { useToast } from "../../ui/Toast.tsx";
 import { TopBar } from "../../ui/TopBar.tsx";
 import { Zappi } from "../../ui/Zappi.tsx";
@@ -170,7 +171,7 @@ export default function Book() {
           const d = new Date(s.start);
           const first = i === 0 && (sameDay(d, now, tz) || d <= now);
           return (
-            <Pressable
+            <Tap
               key={s.start}
               accessibilityRole="button"
               accessibilityState={{ selected: on }}
@@ -187,7 +188,7 @@ export default function Book() {
               <T style={[styles.nightS, on && styles.nightSOn]}>
                 {first ? dayShort(d, tz) : dayLabel(d, tz).split(" ").slice(1).join(" ")}
               </T>
-            </Pressable>
+            </Tap>
           );
         })}
       </ScrollView>
@@ -229,10 +230,11 @@ export default function Book() {
       <SectionLabel title="Price" />
       <View style={styles.price}>
         <KV
+          large
           k={`${hoursLabel(minutes)} × ${money(slot.pricePerHourCents, slot.currency)}`}
           v={amount}
         />
-        <KV k="Service fee" v="None" />
+        <KV large k="Service fee" v="None" />
         <Hr m={12} />
         <View style={styles.total}>
           <T style={styles.totalK}>Held on your card</T>
@@ -369,7 +371,7 @@ function StepButton({
   readonly onPress: () => void;
 }) {
   return (
-    <Pressable
+    <Tap
       accessibilityRole="button"
       accessibilityLabel={label}
       accessibilityState={{ disabled: !enabled }}
@@ -379,7 +381,7 @@ function StepButton({
       style={[styles.stepBtn, !enabled && styles.stepOff]}
     >
       <Icon name={icon} size={20} />
-    </Pressable>
+    </Tap>
   );
 }
 
@@ -398,7 +400,7 @@ const styles = StyleSheet.create({
   night: {
     height: 58,
     minWidth: 64,
-    paddingHorizontal: 12,
+    paddingHorizontal: 16,
     borderRadius: radius.s,
     borderWidth: 2,
     borderColor: color.outline,

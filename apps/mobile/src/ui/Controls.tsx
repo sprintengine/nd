@@ -1,7 +1,7 @@
 import { type ReactNode, useEffect, useState } from "react";
 import {
   Animated,
-  Pressable,
+  Platform,
   ScrollView,
   StyleSheet,
   TextInput,
@@ -12,6 +12,7 @@ import {
 import { color, font, pad, radius } from "../theme/tokens.ts";
 import { Icon } from "./Icon.tsx";
 import { T } from "./T.tsx";
+import { Tap } from "./Tap.tsx";
 
 export function Chip({
   label,
@@ -23,7 +24,7 @@ export function Chip({
   readonly onPress?: () => void;
 }) {
   return (
-    <Pressable
+    <Tap
       accessibilityRole="button"
       accessibilityState={{ selected: pressed }}
       onPress={onPress}
@@ -31,7 +32,7 @@ export function Chip({
       style={[styles.chip, pressed && styles.chipOn]}
     >
       <T style={styles.chipText}>{label}</T>
-    </Pressable>
+    </Tap>
   );
 }
 
@@ -69,7 +70,7 @@ export function Toggle({
     Animated.timing(x, { toValue: value ? 1 : 0, duration: 200, useNativeDriver: true }).start();
   }, [value, x]);
   return (
-    <Pressable
+    <Tap
       accessibilityRole="switch"
       accessibilityLabel={label}
       accessibilityState={{ checked: value }}
@@ -90,7 +91,7 @@ export function Toggle({
           },
         ]}
       />
-    </Pressable>
+    </Tap>
   );
 }
 
@@ -112,7 +113,7 @@ export function Stepper({
 }) {
   return (
     <View style={styles.stepper}>
-      <Pressable
+      <Tap
         accessibilityRole="button"
         accessibilityLabel={`Less ${label}`}
         testID={`Less ${label}`}
@@ -121,11 +122,11 @@ export function Stepper({
         style={[styles.stepBtn, minusDisabled && styles.dim]}
       >
         <Icon name="minus" size={20} />
-      </Pressable>
+      </Tap>
       <T num style={styles.stepValue}>
         {value}
       </T>
-      <Pressable
+      <Tap
         accessibilityRole="button"
         accessibilityLabel={`More ${label}`}
         testID={`More ${label}`}
@@ -134,7 +135,7 @@ export function Stepper({
         style={[styles.stepBtn, plusDisabled && styles.dim]}
       >
         <Icon name="plus" size={20} />
-      </Pressable>
+      </Tap>
     </View>
   );
 }
@@ -154,7 +155,7 @@ export function Tabs<K extends string>({
       {tabs.map((tab) => {
         const on = tab.key === value;
         return (
-          <Pressable
+          <Tap
             key={tab.key}
             accessibilityRole="tab"
             accessibilityState={{ selected: on }}
@@ -165,7 +166,7 @@ export function Tabs<K extends string>({
             style={[styles.tab, on && styles.tabOn]}
           >
             <T style={[styles.tabText, on && styles.tabTextOn]}>{tab.label}</T>
-          </Pressable>
+          </Tap>
         );
       })}
     </View>
@@ -187,7 +188,7 @@ export function StarInput({
       accessibilityValue={{ min: 0, max: 5, now: value }}
     >
       {[1, 2, 3, 4, 5].map((n) => (
-        <Pressable
+        <Tap
           key={n}
           accessibilityRole="button"
           accessibilityLabel={`${String(n)} star${n === 1 ? "" : "s"}`}
@@ -203,7 +204,7 @@ export function StarInput({
             filled={n <= value}
             color={n <= value ? color.fg : color.fg3}
           />
-        </Pressable>
+        </Tap>
       ))}
     </View>
   );
@@ -229,7 +230,10 @@ export function TextArea({
       placeholderTextColor={color.fg3}
       maxLength={maxLength}
       testID={placeholder}
-      style={styles.area}
+      style={[styles.area, Platform.OS === "android" && styles.areaAndroid]}
+      maxFontSizeMultiplier={1.4}
+      selectionColor={color.accent}
+      cursorColor={color.accent}
       textAlignVertical="top"
       keyboardAppearance="dark"
     />
@@ -251,10 +255,10 @@ const styles = StyleSheet.create({
   toggle: { width: 52, height: 32, borderRadius: 99, backgroundColor: "#45474c", padding: 3 },
   toggleOn: { backgroundColor: color.accent },
   knob: { width: 26, height: 26, borderRadius: 13, backgroundColor: "#ffffff" },
-  stepper: { flexDirection: "row", alignItems: "center", gap: 16 },
+  stepper: { flexDirection: "row", alignItems: "center", gap: 8 },
   stepBtn: {
-    width: 40,
-    height: 40,
+    width: 44,
+    height: 44,
     borderRadius: radius.s,
     backgroundColor: color.card2,
     alignItems: "center",
@@ -265,7 +269,7 @@ const styles = StyleSheet.create({
     fontFamily: font.semibold,
     fontSize: 19,
     color: color.fg,
-    minWidth: 64,
+    minWidth: 60,
     textAlign: "center",
   },
   tabs: { flexDirection: "row", borderBottomWidth: 1, borderBottomColor: color.line },
@@ -283,6 +287,7 @@ const styles = StyleSheet.create({
   tabTextOn: { color: color.fg },
   starsIn: { flexDirection: "row", gap: 4, marginLeft: -8 },
   starBtn: { width: 52, height: 52, alignItems: "center", justifyContent: "center" },
+  areaAndroid: { includeFontPadding: false },
   area: {
     minHeight: 120,
     paddingHorizontal: 16,

@@ -1,10 +1,11 @@
 import { type ReactNode, useEffect, useState } from "react";
-import { Animated, Easing, Pressable, StyleSheet, View } from "react-native";
+import { Animated, Easing, StyleSheet, View } from "react-native";
 
 import { color, font, radius } from "../../theme/tokens.ts";
 import { Icon } from "../../ui/Icon.tsx";
 import type { IconName } from "../../ui/icons.ts";
 import { T } from "../../ui/T.tsx";
+import { Tap } from "../../ui/Tap.tsx";
 import { back, IconButton } from "../../ui/TopBar.tsx";
 
 /** A pushed screen's bar with a close (×) instead of a back arrow. */
@@ -54,7 +55,7 @@ export function Question({ q, a }: { readonly q: string; readonly a: string }) {
   }, [open, turn]);
   return (
     <View>
-      <Pressable
+      <Tap
         accessibilityRole="button"
         accessibilityState={{ expanded: open }}
         testID={q}
@@ -73,7 +74,7 @@ export function Question({ q, a }: { readonly q: string; readonly a: string }) {
         >
           <Icon name="chevronDown" size={20} color={color.fg3} />
         </Animated.View>
-      </Pressable>
+      </Tap>
       {open ? <T style={styles.a}>{a}</T> : null}
     </View>
   );

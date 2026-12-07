@@ -1,7 +1,7 @@
 import { type ChargerPill, requestExpiresAt } from "@nd/domain";
 import { router } from "expo-router";
-import { useEffect, useState } from "react";
-import { Pressable, StyleSheet, View } from "react-native";
+import { useEffect, useId, useState } from "react";
+import { StyleSheet, View } from "react-native";
 import Svg, { Defs, Ellipse, RadialGradient, Stop } from "react-native-svg";
 
 import { useData } from "../../data/DataProvider.tsx";
@@ -15,6 +15,7 @@ import { Group, Row } from "../../ui/List.tsx";
 import { Screen } from "../../ui/Screen.tsx";
 import { Sheet } from "../../ui/Sheet.tsx";
 import { T } from "../../ui/T.tsx";
+import { Tap } from "../../ui/Tap.tsx";
 import { IconButton } from "../../ui/TopBar.tsx";
 import { Zappi } from "../../ui/Zappi.tsx";
 import { lightFor } from "../journey3/host.tsx";
@@ -83,7 +84,7 @@ export function HostHome() {
   return (
     <Screen black testID="screen-host-home">
       <View style={styles.topbar}>
-        <Pressable
+        <Tap
           accessibilityRole="button"
           accessibilityLabel={`${name}. Switch charger`}
           testID="Switch charger"
@@ -96,7 +97,7 @@ export function HostHome() {
             {name}
           </T>
           <Icon name="chevronDown" size={22} color={color.fg2} />
-        </Pressable>
+        </Tap>
         <IconButton
           icon="user"
           label="Account"
@@ -230,7 +231,7 @@ export function HostHome() {
         />
       </View>
 
-      <SectionHeading title="Chargers nearby" />
+      <SectionHeading title="Chargers nearby" note="Free tonight" />
       <MapCard chargers={nearby} />
       <NearbyGroup chargers={nearby.slice(0, 3)} />
       <SeeAll />
@@ -258,7 +259,7 @@ export function HostHome() {
         testID="sheet-chargers"
       >
         <View style={styles.opts}>
-          <Pressable
+          <Tap
             accessibilityRole="radio"
             accessibilityState={{ checked: true }}
             testID={`charger-option-${name}`}
@@ -275,8 +276,8 @@ export function HostHome() {
               </T>
             </View>
             <Icon name="check" color={color.fg} />
-          </Pressable>
-          <Pressable
+          </Tap>
+          <Tap
             accessibilityRole="button"
             testID="Add a charger"
             onPress={() => {
@@ -287,7 +288,7 @@ export function HostHome() {
           >
             <Icon name="plus" color={color.fg2} />
             <T style={styles.optT}>Add a charger</T>
-          </Pressable>
+          </Tap>
         </View>
       </Sheet>
     </Screen>
@@ -336,6 +337,8 @@ function StateLine({
 
 /** The charger stands on a faint pool of its own light. */
 function Pool({ light }: { readonly light: "available" | "busy" | "offline" | "fault" }) {
+  // Gradient ids are global on the web, so each drawing needs its own.
+  const gradient = useId().replace(/\W/g, "");
   const c =
     light === "busy"
       ? "rgba(242,163,58,0.16)"
@@ -345,12 +348,12 @@ function Pool({ light }: { readonly light: "available" | "busy" | "offline" | "f
   return (
     <Svg width={220} height={36} style={styles.pool}>
       <Defs>
-        <RadialGradient id="pool" cx="50%" cy="50%" r="50%">
+        <RadialGradient id={gradient} cx="50%" cy="50%" r="50%">
           <Stop offset="0" stopColor={c} stopOpacity={1} />
           <Stop offset="1" stopColor={c} stopOpacity={0} />
         </RadialGradient>
       </Defs>
-      <Ellipse cx={110} cy={18} rx={110} ry={18} fill="url(#pool)" />
+      <Ellipse cx={110} cy={18} rx={110} ry={18} fill={`url(#${gradient})`} />
     </Svg>
   );
 }
@@ -369,7 +372,7 @@ function Action({
   readonly disabled?: boolean;
 }) {
   return (
-    <Pressable
+    <Tap
       accessibilityRole="button"
       accessibilityLabel={badge > 0 ? `${label}, ${String(badge)} waiting` : label}
       accessibilityState={{ disabled }}
@@ -386,7 +389,7 @@ function Action({
         ) : null}
       </View>
       <T style={[styles.actionT, disabled && { color: color.fg3 }]}>{label}</T>
-    </Pressable>
+    </Tap>
   );
 }
 

@@ -1,5 +1,5 @@
 import { router } from "expo-router";
-import { Pressable, StyleSheet, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 
 import type { NearbyCharger } from "../data/client.ts";
 import { money, perHour, walkMinutes } from "../lib/format.ts";
@@ -7,8 +7,11 @@ import { color, font, radius } from "../theme/tokens.ts";
 import { Rating } from "../ui/Bits.tsx";
 import { Icon } from "../ui/Icon.tsx";
 import { Group, Row } from "../ui/List.tsx";
-import { type MapPin, PriceMap } from "../ui/PriceMap.tsx";
+import { type MapPin, regionFor } from "../ui/map-pins.ts";
+// No extension: Metro picks Maps.web.tsx for the web build.
+import { PriceMap } from "../ui/Maps";
 import { T } from "../ui/T.tsx";
+import { Tap } from "../ui/Tap.tsx";
 import { Zappi } from "../ui/Zappi.tsx";
 import { SEARCH_CENTRE } from "./location.ts";
 
@@ -25,6 +28,7 @@ export function zappiModel(model: string): "glo" | "v2" {
 export function pinsFor(chargers: readonly NearbyCharger[]): MapPin[] {
   return chargers.map((c) => ({
     id: c.id,
+    name: c.hostFirstName,
     lat: c.approximateLocation.lat,
     lng: c.approximateLocation.lng,
     label: perHour(c.pricePerHourCents, c.currency),
@@ -81,10 +85,16 @@ export function NearbyGroup({ chargers }: { readonly chargers: readonly NearbyCh
   );
 }
 
-/** A still map of the chargers nearby; tapping it opens the full map. */
+/**
+ * A still map of the nearest three chargers, the ones listed under it; tapping
+ * it opens the full map with all of them. Three labels fit the small card
+ * without covering each other.
+ */
 export function MapCard({ chargers }: { readonly chargers: readonly NearbyCharger[] }) {
+  const pins = pinsFor(chargers.slice(0, 3));
+  const region = regionFor(pins, SEARCH_CENTRE);
   return (
-    <Pressable
+    <Tap
       accessibilityRole="button"
       accessibilityLabel="Map of chargers nearby"
       testID="Map of chargers nearby"
@@ -93,14 +103,14 @@ export function MapCard({ chargers }: { readonly chargers: readonly NearbyCharge
       }}
       style={styles.mapcard}
     >
-      <PriceMap pins={pinsFor(chargers)} still you={SEARCH_CENTRE} />
-    </Pressable>
+      <PriceMap pins={pins} still you={SEARCH_CENTRE} region={region} />
+    </Tap>
   );
 }
 
 export function SeeAll() {
   return (
-    <Pressable
+    <Tap
       accessibilityRole="button"
       testID="See all on the map"
       onPress={() => {
@@ -110,7 +120,7 @@ export function SeeAll() {
     >
       <Icon name="map" size={20} />
       <T style={styles.seeAllText}>See all on the map</T>
-    </Pressable>
+    </Tap>
   );
 }
 

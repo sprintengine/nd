@@ -30,7 +30,10 @@ export function Sheet({ open, onClose, title, text, children, testID }: SheetPro
       transparent
       animationType="fade"
       onRequestClose={onClose}
+      // Android draws the modal edge to edge like the app, so the sheet runs
+      // under the gesture bar and pads itself with the bottom inset.
       statusBarTranslucent
+      navigationBarTranslucent
     >
       <View style={styles.scrim}>
         <Pressable

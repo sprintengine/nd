@@ -1,9 +1,9 @@
 import { type ReactNode, useState } from "react";
-import { ScrollView, StyleSheet, View } from "react-native";
+import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
 
 import { color } from "../theme/tokens.ts";
+import { Fade } from "./Fade.tsx";
 
 export interface ScreenProps {
   readonly children: ReactNode;
@@ -16,13 +16,24 @@ export interface ScreenProps {
   readonly testID?: string;
 }
 
-/** One phone screen: safe areas, background and an optional sticky dock. */
+/**
+ * One phone screen: safe areas, background and an optional sticky dock.
+ *
+ * The app draws edge to edge on both platforms, so the window does not shrink
+ * for the keyboard. Screens that scroll avoid it themselves: the content and
+ * the dock move up above it, and dragging the content puts it away.
+ */
 export function Screen({ children, black = false, dock, fixed = false, testID }: ScreenProps) {
   const insets = useSafeAreaInsets();
   const [dockHeight, setDockHeight] = useState(0);
   const bg = black ? color.bg : color.bg2;
   return (
-    <View style={[styles.root, { backgroundColor: bg }]} testID={testID}>
+    <KeyboardAvoidingView
+      behavior="padding"
+      enabled={!fixed}
+      style={[styles.root, { backgroundColor: bg }]}
+      testID={testID}
+    >
       {fixed ? (
         <View style={[styles.root, { paddingTop: insets.top }]}>{children}</View>
       ) : (
@@ -34,6 +45,7 @@ export function Screen({ children, black = false, dock, fixed = false, testID }:
           }}
           contentInsetAdjustmentBehavior="never"
           keyboardShouldPersistTaps="handled"
+          keyboardDismissMode={Platform.OS === "ios" ? "interactive" : "on-drag"}
         >
           {children}
         </ScrollView>
@@ -45,25 +57,16 @@ export function Screen({ children, black = false, dock, fixed = false, testID }:
             setDockHeight(e.nativeEvent.layout.height);
           }}
         >
-          <Fade to={bg} />
+          <Fade
+            stops={[
+              [0, bg, 0],
+              [0.26, bg],
+            ]}
+          />
           {dock}
         </View>
       )}
-    </View>
-  );
-}
-
-function Fade({ to }: { readonly to: string }) {
-  return (
-    <Svg style={StyleSheet.absoluteFill} preserveAspectRatio="none" viewBox="0 0 1 100">
-      <Defs>
-        <LinearGradient id="dockfade" x1="0" y1="0" x2="0" y2="1">
-          <Stop offset="0" stopColor={to} stopOpacity={0} />
-          <Stop offset="0.26" stopColor={to} stopOpacity={1} />
-        </LinearGradient>
-      </Defs>
-      <Rect width="1" height="100" fill="url(#dockfade)" />
-    </Svg>
+    </KeyboardAvoidingView>
   );
 }
 

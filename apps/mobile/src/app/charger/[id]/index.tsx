@@ -1,11 +1,12 @@
 import { BOOKING_HORIZON_DAYS, distanceMeters, quote } from "@nd/domain";
 import { router, useLocalSearchParams } from "expo-router";
-import { Pressable, StyleSheet, View } from "react-native";
+import { StyleSheet, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useData } from "../../../data/DataProvider.tsx";
 import { freeCancellationUntil } from "../../../data/select.ts";
 import { EnergyNote, FloatButton, PolicyItem } from "../../../features/journey1/parts.tsx";
+import { ScaledZappi } from "../../../features/journey3/host.tsx";
 import { SEARCH_CENTRE } from "../../../features/location.ts";
 import { cableLabel, zappiModel } from "../../../features/nearby.tsx";
 import {
@@ -21,17 +22,21 @@ import {
 import { color, font, pad, radius } from "../../../theme/tokens.ts";
 import { SectionLabel, Stars } from "../../../ui/Bits.tsx";
 import { Button } from "../../../ui/Button.tsx";
+import { Fade } from "../../../ui/Fade.tsx";
 import { Icon } from "../../../ui/Icon.tsx";
-import { PriceMap } from "../../../ui/PriceMap.tsx";
+// No extension: Metro picks Maps.web.tsx for the web build.
+import { PriceMap } from "../../../ui/Maps";
 import { Screen } from "../../../ui/Screen.tsx";
 import { T } from "../../../ui/T.tsx";
+import { Tap } from "../../../ui/Tap.tsx";
 import { back } from "../../../ui/TopBar.tsx";
-import { Zappi } from "../../../ui/Zappi.tsx";
 
 /** A charger's listing: the product, where it roughly is, the price per hour and the terms. */
 export default function Charger() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const insets = useSafeAreaInsets();
+  // Short phones get a smaller drawing, so the name and price show without scrolling.
+  const { height } = useWindowDimensions();
   const { data } = useData(
     async (client) => {
       const [listing, reviews] = await Promise.all([client.charger(id), client.chargerReviews(id)]);
@@ -89,12 +94,19 @@ export default function Charger() {
         )
       }
     >
-      <View style={[styles.hero, { marginTop: -insets.top, paddingTop: insets.top }]}>
-        <Zappi
+      <View style={[styles.hero, { marginTop: -insets.top, paddingTop: insets.top + 8 }]}>
+        <Fade
+          stops={[
+            [0, "#000000"],
+            [0.72, "#000000"],
+            [1, color.bg2],
+          ]}
+        />
+        <ScaledZappi
           model={zappiModel(listing.model)}
           finish={listing.finish}
-          size="lg"
           tethered={listing.connectorType === "tethered"}
+          width={height < 760 ? 206 : 260}
         />
       </View>
       <FloatButton
@@ -116,7 +128,7 @@ export default function Charger() {
             : `Available ${nightName}, ${rangeLabel(start, end, tz)}`}
         </T>
         <View style={styles.meta}>
-          <Pressable
+          <Tap
             accessibilityRole="link"
             testID="Reviews"
             onPress={() => {
@@ -128,7 +140,7 @@ export default function Charger() {
               {listing.isNew || listing.rating === null ? "New" : `★ ${listing.rating.toFixed(1)}`}{" "}
               · {listing.reviewCount} reviews
             </T>
-          </Pressable>
+          </Tap>
           <T v="s">·</T>
           <T v="s">{listing.model}</T>
         </View>
@@ -140,6 +152,7 @@ export default function Charger() {
               pins={[
                 {
                   id: listing.id,
+                  name: listing.host.firstName,
                   lat: listing.approximateLocation.lat,
                   lng: listing.approximateLocation.lng,
                   label: perHour(price, listing.currency ?? "EUR"),
@@ -238,7 +251,7 @@ export default function Charger() {
             {r.comment === null ? null : <T style={styles.rvText}>{r.comment}</T>}
           </View>
         ))}
-        <Pressable
+        <Tap
           accessibilityRole="link"
           testID="See all reviews"
           onPress={() => {
@@ -248,7 +261,7 @@ export default function Charger() {
         >
           <T style={styles.moreText}>See all {listing.reviewCount} reviews</T>
           <Icon name="chevron" size={20} color={color.fg3} />
-        </Pressable>
+        </Tap>
       </View>
     </Screen>
   );
@@ -275,7 +288,7 @@ function Fact({
 
 const styles = StyleSheet.create({
   flex: { flex: 1, minWidth: 0 },
-  hero: { alignItems: "center", backgroundColor: "#000000", paddingBottom: 4 },
+  hero: { alignItems: "center", paddingBottom: 4 },
   backBtn: { position: "absolute", left: 16 },
   body: { paddingHorizontal: pad, paddingTop: 8 },
   light: { marginTop: 8, fontFamily: font.medium, fontSize: 17, color: color.accent },

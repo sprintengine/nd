@@ -197,13 +197,7 @@ export default function Account() {
           label={me.phoneNumber ?? "Add a phone number"}
           labelSize={17}
           testID="Phone"
-          sub={
-            me.phoneVerified ? (
-              <Sub tone="accent">Verified · needed to book</Sub>
-            ) : (
-              <Sub>Needed to book</Sub>
-            )
-          }
+          sub={me.phoneVerified ? <Sub>Verified · needed to book</Sub> : <Sub>Needed to book</Sub>}
           chevron
           onPress={() => {
             toast("Changing your phone number comes in the next version");
@@ -241,7 +235,7 @@ export default function Account() {
           }}
         />
         <Row
-          lead={<Icon name="trash" color={color.fg2} />}
+          lead={<Icon name="trash" color={color.bad} />}
           testID="Delete account"
           accessibilityLabel="Delete account"
           onPress={() => {

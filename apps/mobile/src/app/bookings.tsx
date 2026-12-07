@@ -1,7 +1,7 @@
 import { holdsSlot, requestExpiresAt } from "@nd/domain";
 import { router } from "expo-router";
 import { type ReactNode, useState } from "react";
-import { Pressable, StyleSheet, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 
 import type { BookingWithEnergy, ChargerDetail, HostChargerDetail } from "../data/client.ts";
 import { useClient, useData } from "../data/DataProvider.tsx";
@@ -26,6 +26,7 @@ import { Group, KV, Row } from "../ui/List.tsx";
 import { Screen } from "../ui/Screen.tsx";
 import { Sheet } from "../ui/Sheet.tsx";
 import { T } from "../ui/T.tsx";
+import { Tap } from "../ui/Tap.tsx";
 import { useToast } from "../ui/Toast.tsx";
 import { TopBar } from "../ui/TopBar.tsx";
 import { Zappi } from "../ui/Zappi.tsx";
@@ -260,7 +261,7 @@ function HostList({
               } else if (toRate) {
                 sub = `${day} · ${hoursLabel(minutesOf(b))} · ${money(net, b.currency)}`;
                 end = (
-                  <Pressable
+                  <Tap
                     accessibilityRole="button"
                     accessibilityLabel={`Rate ${b.driverFirstName ?? ""}`}
                     testID={`Rate ${b.driverFirstName ?? ""}`}
@@ -270,7 +271,7 @@ function HostList({
                     style={styles.tag}
                   >
                     <T style={styles.tagT}>Rate</T>
-                  </Pressable>
+                  </Tap>
                 );
               } else {
                 sub = `${day} · ${hoursLabel(minutesOf(b))}`;

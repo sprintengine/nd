@@ -1,7 +1,7 @@
 import { quote } from "@nd/domain";
 import { router, useLocalSearchParams } from "expo-router";
-import { type ReactNode, useState } from "react";
-import { Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { type ReactNode, useEffect, useState } from "react";
+import { BackHandler, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import type { NearbyCharger } from "../data/client.ts";
@@ -16,9 +16,11 @@ import { Rating } from "../ui/Bits.tsx";
 import { Button } from "../ui/Button.tsx";
 import { Chip } from "../ui/Controls.tsx";
 import { Icon } from "../ui/Icon.tsx";
-import { PriceMap } from "../ui/PriceMap.tsx";
+// No extension: Metro picks Maps.web.tsx for the web build.
+import { PriceMap } from "../ui/Maps";
 import { Screen } from "../ui/Screen.tsx";
 import { T } from "../ui/T.tsx";
+import { Tap } from "../ui/Tap.tsx";
 import { useToast } from "../ui/Toast.tsx";
 import { back, IconButton } from "../ui/TopBar.tsx";
 import { Zappi } from "../ui/Zappi.tsx";
@@ -39,10 +41,25 @@ export default function Nearby() {
   const params = useLocalSearchParams<{ night?: string }>();
   const offset = Math.max(0, Math.min(6, Number(params.night ?? "0") || 0));
   const insets = useSafeAreaInsets();
+  // On small phones the night and hours need all the room between the buttons.
+  const narrow = useWindowDimensions().width < 380;
   const toast = useToast();
   const [on, setOn] = useState<readonly FilterKey[]>([]);
   const [picked, setPicked] = useState<string | undefined>();
   const [sheetHeight, setSheetHeight] = useState(0);
+
+  // Android's back button closes the charger's card before it leaves the map,
+  // the way it closes a sheet.
+  useEffect(() => {
+    if (picked === undefined) return;
+    const sub = BackHandler.addEventListener("hardwareBackPress", () => {
+      setPicked(undefined);
+      return true;
+    });
+    return () => {
+      sub.remove();
+    };
+  }, [picked]);
 
   const { data } = useData(
     async (client) => {
@@ -78,6 +95,7 @@ export default function Nearby() {
             selectedId={picked}
             onSelect={setPicked}
             you={SEARCH_CENTRE}
+            topInset={top + 52}
             bottomInset={sheetHeight}
           />
         )}
@@ -91,20 +109,20 @@ export default function Nearby() {
         }}
         style={{ ...styles.floatAt, top, left: 16 }}
       />
-      <Pressable
+      <Tap
         accessibilityRole="button"
         accessibilityLabel="Change night and hours"
         testID="Change night and hours"
         onPress={() => {
           toast("Pick a night up to 6 days ahead, and the hours");
         }}
-        style={[styles.floatTitle, { top }]}
+        style={[styles.floatTitle, narrow && styles.floatTitleNarrow, { top }]}
       >
-        <Icon name="moon" size={18} color={color.fg2} />
-        <T style={styles.floatTitleText} numberOfLines={1}>
+        {narrow ? null : <Icon name="moon" size={18} color={color.fg2} />}
+        <T style={[styles.floatTitleText, narrow && styles.floatTitleTextNarrow]} numberOfLines={1}>
           {nightName} · {range}
         </T>
-      </Pressable>
+      </Tap>
       <FloatButton
         icon="locate"
         label="Show my location"
@@ -125,17 +143,27 @@ export default function Nearby() {
         }}
       >
         <View style={styles.grabber} />
+        <View style={styles.close}>
+          {chosen === undefined ? (
+            <IconButton
+              icon="close"
+              label="Close"
+              onPress={() => {
+                back("/");
+              }}
+            />
+          ) : (
+            <IconButton
+              icon="close"
+              label="Back to the list"
+              onPress={() => {
+                setPicked(undefined);
+              }}
+            />
+          )}
+        </View>
         {chosen === undefined ? (
           <>
-            <View style={styles.close}>
-              <IconButton
-                icon="close"
-                label="Close"
-                onPress={() => {
-                  back("/");
-                }}
-              />
-            </View>
             <View style={styles.head}>
               <T v="l" accessibilityRole="header">
                 Chargers nearby
@@ -190,15 +218,6 @@ export default function Nearby() {
           </>
         ) : (
           <View testID="charger-peek">
-            <View style={styles.close}>
-              <IconButton
-                icon="close"
-                label="Back to the list"
-                onPress={() => {
-                  setPicked(undefined);
-                }}
-              />
-            </View>
             <View style={styles.pkTop}>
               <View style={styles.pkZappi}>
                 <Zappi
@@ -282,7 +301,7 @@ function ListRow({
   readonly onPress: () => void;
 }) {
   return (
-    <Pressable
+    <Tap
       accessibilityRole="button"
       accessibilityLabel={`${charger.hostFirstName}, ${money(charger.pricePerHourCents)} per hour`}
       testID={`charger-${charger.hostFirstName}`}
@@ -317,26 +336,31 @@ function ListRow({
         </T>
         <T style={styles.priceS}>per hour</T>
       </View>
-    </Pressable>
+    </Tap>
   );
 }
 
 const styles = StyleSheet.create({
   flex: { flex: 1, minWidth: 0 },
   floatAt: { position: "absolute" },
+  // Between the two 52 pt buttons, 16 pt from the edges, with 8 pt either side.
   floatTitle: {
     position: "absolute",
-    alignSelf: "center",
+    left: 76,
+    right: 76,
     flexDirection: "row",
     alignItems: "center",
+    justifyContent: "center",
     gap: 10,
     height: 52,
-    maxWidth: "62%",
     paddingHorizontal: 16,
     borderRadius: radius.s,
     backgroundColor: "#000000",
+    boxShadow: "0 6px 20px rgba(0,0,0,0.35)",
   },
+  floatTitleNarrow: { paddingHorizontal: 10 },
   floatTitleText: { fontFamily: font.semibold, fontSize: 16, color: color.fg, flexShrink: 1 },
+  floatTitleTextNarrow: { fontSize: 15 },
   sheet: {
     position: "absolute",
     left: 0,
@@ -347,10 +371,7 @@ const styles = StyleSheet.create({
     borderTopRightRadius: radius.l,
     paddingTop: 14,
     paddingHorizontal: pad,
-    shadowColor: "#000000",
-    shadowOpacity: 0.4,
-    shadowRadius: 20,
-    shadowOffset: { width: 0, height: -10 },
+    boxShadow: "0 -10px 40px rgba(0,0,0,0.4)",
   },
   sheetList: { maxHeight: "50%" },
   grabber: {
@@ -364,7 +385,8 @@ const styles = StyleSheet.create({
   close: { position: "absolute", top: 22, right: 16, zIndex: 1 },
   head: { paddingRight: 44 },
   headSub: { marginTop: 4 },
-  chipsWrap: { flexGrow: 0, marginHorizontal: -pad, marginTop: 14 },
+  // The list gives way when the sheet reaches its height limit; the chips never do.
+  chipsWrap: { flexGrow: 0, flexShrink: 0, marginHorizontal: -pad, marginTop: 14 },
   chips: { gap: 8, paddingHorizontal: pad, paddingBottom: 12 },
   list: { marginHorizontal: -pad, borderTopWidth: 1, borderTopColor: color.line },
   row: {

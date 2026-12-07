@@ -1,6 +1,6 @@
 import { router } from "expo-router";
 import { useEffect, useState } from "react";
-import { Pressable, StyleSheet, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 
 import { useClient, useData, useNow } from "../../data/DataProvider.tsx";
 import { DriverLine, ScaledZappi, toHostCents } from "../../features/journey3/host.tsx";
@@ -21,6 +21,7 @@ import { Group, Row } from "../../ui/List.tsx";
 import { Screen } from "../../ui/Screen.tsx";
 import { Sheet } from "../../ui/Sheet.tsx";
 import { T } from "../../ui/T.tsx";
+import { Tap } from "../../ui/Tap.tsx";
 import { TopBar } from "../../ui/TopBar.tsx";
 
 const STALE_MINUTES = 10;
@@ -328,7 +329,7 @@ function DangerRow({
   readonly onPress: () => void;
 }) {
   return (
-    <Pressable
+    <Tap
       accessibilityRole="button"
       accessibilityLabel={label}
       testID={label}
@@ -340,8 +341,8 @@ function DangerRow({
         <T style={styles.dLabel}>{label}</T>
         <T style={styles.sub}>{sub}</T>
       </View>
-      <Icon name="chevron" size={20} color={color.fg3} />
-    </Pressable>
+      <Icon name="chevron" size={20} color={color.bad} />
+    </Tap>
   );
 }
 

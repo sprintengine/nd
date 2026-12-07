@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { StyleSheet, Text, type TextProps, type TextStyle } from "react-native";
+import { Platform, StyleSheet, Text, type TextProps, type TextStyle } from "react-native";
 
 import { color, font } from "../theme/tokens.ts";
 
@@ -35,6 +35,13 @@ const variants = StyleSheet.create({
     color: color.fg,
   },
 });
+
+/**
+ * Android pads each line for accents above and below, which pushes Inter and
+ * Young Serif off centre in buttons and rows; the line heights already leave
+ * room, so the padding goes.
+ */
+const platformText: TextStyle = Platform.OS === "android" ? { includeFontPadding: false } : {};
 
 export type TextVariant = keyof typeof variants;
 
@@ -81,5 +88,7 @@ export function T({ v = "body", tone, w, num, size, center, style, ...rest }: TP
     ...(size === undefined ? {} : { fontSize: size, lineHeight: Math.round(size * 1.3) }),
     ...(center === true ? { textAlign: "center" as const } : {}),
   };
-  return <Text maxFontSizeMultiplier={1.4} style={[variants[v], extra, style]} {...rest} />;
+  return (
+    <Text maxFontSizeMultiplier={1.4} style={[platformText, variants[v], extra, style]} {...rest} />
+  );
 }

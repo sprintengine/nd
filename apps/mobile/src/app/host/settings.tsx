@@ -1,6 +1,6 @@
 import { router } from "expo-router";
 import { useState } from "react";
-import { Pressable, StyleSheet, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 
 import type { HostChargerDetail } from "../../data/client.ts";
 import { useClient, useData, useNow } from "../../data/DataProvider.tsx";
@@ -16,6 +16,7 @@ import { Group, KV, Row } from "../../ui/List.tsx";
 import { Screen } from "../../ui/Screen.tsx";
 import { Sheet } from "../../ui/Sheet.tsx";
 import { T } from "../../ui/T.tsx";
+import { Tap } from "../../ui/Tap.tsx";
 import { TopBar } from "../../ui/TopBar.tsx";
 import { Zappi } from "../../ui/Zappi.tsx";
 
@@ -178,7 +179,7 @@ export default function ChargerSettings() {
             {DAYS.map((d, i) => {
               const on = nights.includes(d.weekday);
               return (
-                <Pressable
+                <Tap
                   key={d.weekday}
                   accessibilityRole="button"
                   accessibilityLabel={d.name}
@@ -192,7 +193,7 @@ export default function ChargerSettings() {
                   style={[styles.day, i > 0 && styles.dayLine, on && styles.dayOn]}
                 >
                   <T style={[styles.dayT, on && styles.dayTOn]}>{d.letter}</T>
-                </Pressable>
+                </Tap>
               );
             })}
           </View>
@@ -451,7 +452,7 @@ const styles = StyleSheet.create({
   },
   day: { flex: 1, minWidth: 40, height: 44, alignItems: "center", justifyContent: "center" },
   dayLine: { borderLeftWidth: 1, borderLeftColor: color.outline },
-  dayOn: { backgroundColor: color.fg },
+  dayOn: { backgroundColor: color.fg, borderLeftColor: color.fg },
   dayT: { fontFamily: font.semibold, fontSize: 15, color: color.fg2 },
   dayTOn: { color: "#000000" },
   details: { paddingVertical: 6, paddingHorizontal: 20 },

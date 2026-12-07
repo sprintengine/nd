@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { useId } from "react";
 import { StyleSheet, View } from "react-native";
 import Svg, { Circle, Defs, RadialGradient, Stop } from "react-native-svg";
 
@@ -21,6 +22,8 @@ export function StatusRing({
   readonly look: RingLook;
   readonly children: ReactNode;
 }) {
+  // Gradient ids are global on the web, so each drawing needs its own.
+  const gradient = useId().replace(/\W/g, "");
   const f = look === "wait" || look === "bad" ? 1 : Math.max(0, Math.min(1, progress));
   const dash = look === "wait" ? "4 14" : look === "bad" ? "2 13" : `${String(C)} ${String(C)}`;
   const offset = look === "wait" || look === "bad" ? 0 : C * (1 - f);
@@ -41,13 +44,13 @@ export function StatusRing({
         style={StyleSheet.absoluteFill}
       >
         <Defs>
-          <RadialGradient id="ringglow" cx="0.5" cy="0.5" r="0.5">
+          <RadialGradient id={gradient} cx="0.5" cy="0.5" r="0.5">
             <Stop offset="0" stopColor="#ffffff" stopOpacity={0.06} />
             <Stop offset="1" stopColor="#ffffff" stopOpacity={0} />
           </RadialGradient>
         </Defs>
         {look === "live" ? (
-          <Circle cx={SIZE / 2} cy={SIZE / 2} r={100} fill="url(#ringglow)" />
+          <Circle cx={SIZE / 2} cy={SIZE / 2} r={100} fill={`url(#${gradient})`} />
         ) : null}
         <Circle cx={SIZE / 2} cy={SIZE / 2} r={R} fill="none" stroke="#2a2b2f" strokeWidth={10} />
         {look === "live" ? (

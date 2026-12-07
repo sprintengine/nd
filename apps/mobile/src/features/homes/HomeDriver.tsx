@@ -1,6 +1,7 @@
 import { arrivalOpensAt, distanceMeters } from "@nd/domain";
 import { router } from "expo-router";
-import { Pressable, StyleSheet, View } from "react-native";
+import { useId } from "react";
+import { StyleSheet, View } from "react-native";
 import Svg, { Defs, Ellipse, RadialGradient, Stop } from "react-native-svg";
 
 import { useData, useNow } from "../../data/DataProvider.tsx";
@@ -21,6 +22,7 @@ import type { IconName } from "../../ui/icons.ts";
 import { Group, Row } from "../../ui/List.tsx";
 import { Screen } from "../../ui/Screen.tsx";
 import { T } from "../../ui/T.tsx";
+import { Tap } from "../../ui/Tap.tsx";
 import { useToast } from "../../ui/Toast.tsx";
 import { IconButton } from "../../ui/TopBar.tsx";
 import { Zappi } from "../../ui/Zappi.tsx";
@@ -259,7 +261,7 @@ function Action({
 }) {
   const tint = disabled ? color.fg3 : color.fg;
   return (
-    <Pressable
+    <Tap
       accessibilityRole="button"
       accessibilityLabel={label}
       accessibilityState={{ disabled }}
@@ -275,21 +277,23 @@ function Action({
           <T style={[styles.actionLabel, disabled && { color: color.fg3 }]}>{label}</T>
         </>
       )}
-    </Pressable>
+    </Tap>
   );
 }
 
 /** A faint pool of green light under the charger: free and waiting for you. */
 function HeroGlow() {
+  // Gradient ids are global on the web, so each drawing needs its own.
+  const gradient = useId().replace(/\W/g, "");
   return (
     <Svg style={styles.glow} width={260} height={40} viewBox="0 0 260 40" pointerEvents="none">
       <Defs>
-        <RadialGradient id="heroglow" cx="0.5" cy="0.5" r="0.5">
+        <RadialGradient id={gradient} cx="0.5" cy="0.5" r="0.5">
           <Stop offset="0" stopColor={color.accent} stopOpacity={0.12} />
           <Stop offset="1" stopColor={color.accent} stopOpacity={0} />
         </RadialGradient>
       </Defs>
-      <Ellipse cx={130} cy={20} rx={110} ry={18} fill="url(#heroglow)" />
+      <Ellipse cx={130} cy={20} rx={110} ry={18} fill={`url(#${gradient})`} />
     </Svg>
   );
 }

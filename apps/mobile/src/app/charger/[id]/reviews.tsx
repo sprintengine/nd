@@ -1,7 +1,7 @@
 import type { REVIEW_REPORT_REASONS } from "@nd/domain";
 import { useLocalSearchParams } from "expo-router";
 import { useState } from "react";
-import { Pressable, StyleSheet, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 
 import { useClient, useData } from "../../../data/DataProvider.tsx";
 import { zappiModel } from "../../../features/nearby.tsx";
@@ -13,6 +13,7 @@ import { Icon } from "../../../ui/Icon.tsx";
 import { Screen } from "../../../ui/Screen.tsx";
 import { Sheet } from "../../../ui/Sheet.tsx";
 import { T } from "../../../ui/T.tsx";
+import { Tap } from "../../../ui/Tap.tsx";
 import { useToast } from "../../../ui/Toast.tsx";
 import { TopBar } from "../../../ui/TopBar.tsx";
 import { Zappi } from "../../../ui/Zappi.tsx";
@@ -133,7 +134,7 @@ export default function Reviews() {
                   <T style={styles.rvName}>{name}</T>
                   <T style={styles.rvDate}>{dateLabel(new Date(r.createdAt), tz)}</T>
                 </View>
-                <Pressable
+                <Tap
                   accessibilityRole="button"
                   accessibilityLabel={`Report ${name}'s review`}
                   testID={`Report ${name}`}
@@ -144,7 +145,7 @@ export default function Reviews() {
                 >
                   <Icon name="flag" size={16} color={color.fg2} />
                   <T style={styles.moreText}>Report</T>
-                </Pressable>
+                </Tap>
               </View>
               <View style={styles.rvStars}>
                 <Stars value={r.rating} />
@@ -170,7 +171,7 @@ export default function Reviews() {
           {REASONS.map((o) => {
             const on = o.reason === reason;
             return (
-              <Pressable
+              <Tap
                 key={o.reason}
                 accessibilityRole="radio"
                 accessibilityState={{ checked: on }}
@@ -184,7 +185,7 @@ export default function Reviews() {
                 <View style={on ? null : styles.hidden}>
                   <Icon name="check" color={color.fg} />
                 </View>
-              </Pressable>
+              </Tap>
             );
           })}
         </View>
