@@ -106,3 +106,8 @@ overrides:
   # which 11 keeps.
   "@expo/fingerprint>minimatch": 11.0.9
   readdir-glob>minimatch: 11.0.9
+  # websocket-driver before 0.8.3 has high denial-of-service advisories
+  # (GHSA-j7r2-xppq-m353, GHSA-mxfr-rg9v-vp3c and GHSA-pgmr-8h6h-x8vv). It
+  # reaches the API through firebase-admin's realtime database client, which
+  # the API never opens, and faye-websocket accepts any version from 0.5.1.
+  faye-websocket>websocket-driver: 0.8.3
