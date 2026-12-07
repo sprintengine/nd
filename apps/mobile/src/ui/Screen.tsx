@@ -1,5 +1,12 @@
-import { type ReactNode, useState } from "react";
-import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View } from "react-native";
+import { type ReactNode, useEffect, useState } from "react";
+import {
+  Keyboard,
+  KeyboardAvoidingView,
+  Platform,
+  ScrollView,
+  StyleSheet,
+  View,
+} from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { color } from "../theme/tokens.ts";
@@ -21,11 +28,14 @@ export interface ScreenProps {
  *
  * The app draws edge to edge on both platforms, so the window does not shrink
  * for the keyboard. Screens that scroll avoid it themselves: the content and
- * the dock move up above it, and dragging the content puts it away.
+ * the dock move up above it, and dragging the content puts it away. The dock
+ * sits inside the part that shrinks, so it rides on top of the keyboard, and
+ * it drops the room for the gesture bar while the keyboard covers that bar.
  */
 export function Screen({ children, black = false, dock, fixed = false, testID }: ScreenProps) {
   const insets = useSafeAreaInsets();
   const [dockHeight, setDockHeight] = useState(0);
+  const keyboard = useKeyboardShown();
   const bg = black ? color.bg : color.bg2;
   return (
     <KeyboardAvoidingView
@@ -34,40 +44,62 @@ export function Screen({ children, black = false, dock, fixed = false, testID }:
       style={[styles.root, { backgroundColor: bg }]}
       testID={testID}
     >
-      {fixed ? (
-        <View style={[styles.root, { paddingTop: insets.top }]}>{children}</View>
-      ) : (
-        <ScrollView
-          style={styles.root}
-          contentContainerStyle={{
-            paddingTop: insets.top,
-            paddingBottom: dock === undefined ? insets.bottom + 24 : dockHeight + 8,
-          }}
-          contentInsetAdjustmentBehavior="never"
-          keyboardShouldPersistTaps="handled"
-          keyboardDismissMode={Platform.OS === "ios" ? "interactive" : "on-drag"}
-        >
-          {children}
-        </ScrollView>
-      )}
-      {dock === undefined ? null : (
-        <View
-          style={[styles.dock, { paddingBottom: insets.bottom + 14 }]}
-          onLayout={(e) => {
-            setDockHeight(e.nativeEvent.layout.height);
-          }}
-        >
-          <Fade
-            stops={[
-              [0, bg, 0],
-              [0.26, bg],
-            ]}
-          />
-          {dock}
-        </View>
-      )}
+      <View style={styles.root}>
+        {fixed ? (
+          <View style={[styles.root, { paddingTop: insets.top }]}>{children}</View>
+        ) : (
+          <ScrollView
+            style={styles.root}
+            contentContainerStyle={{
+              paddingTop: insets.top,
+              paddingBottom: dock === undefined ? insets.bottom + 24 : dockHeight + 8,
+            }}
+            contentInsetAdjustmentBehavior="never"
+            keyboardShouldPersistTaps="handled"
+            keyboardDismissMode={Platform.OS === "ios" ? "interactive" : "on-drag"}
+          >
+            {children}
+          </ScrollView>
+        )}
+        {dock === undefined ? null : (
+          <View
+            style={[styles.dock, { paddingBottom: (keyboard ? 0 : insets.bottom) + 14 }]}
+            onLayout={(e) => {
+              setDockHeight(e.nativeEvent.layout.height);
+            }}
+          >
+            <Fade
+              stops={[
+                [0, bg, 0],
+                [0.26, bg],
+              ]}
+            />
+            {dock}
+          </View>
+        )}
+      </View>
     </KeyboardAvoidingView>
   );
+}
+
+/** Whether the keyboard is up. iOS says so as it starts to rise; Android once it is up. */
+function useKeyboardShown(): boolean {
+  const [shown, setShown] = useState(false);
+  useEffect(() => {
+    const ios = Platform.OS === "ios";
+    const subs = [
+      Keyboard.addListener(ios ? "keyboardWillShow" : "keyboardDidShow", () => {
+        setShown(true);
+      }),
+      Keyboard.addListener(ios ? "keyboardWillHide" : "keyboardDidHide", () => {
+        setShown(false);
+      }),
+    ];
+    return () => {
+      for (const sub of subs) sub.remove();
+    };
+  }, []);
+  return shown;
 }
 
 const styles = StyleSheet.create({
