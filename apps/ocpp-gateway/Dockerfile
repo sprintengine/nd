@@ -14,7 +14,7 @@ FROM node:26.13.1-trixie-slim@sha256:abe7e5a82b61a8ef67b315b85497c9e65173387ccf2
 ENV CI=true
 WORKDIR /repo
 
-COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml .pnpmfile.cjs ./
 # The pnpm version comes from packageManager in package.json (pinned there,
 # which hadolint cannot see).
 # hadolint ignore=DL3016

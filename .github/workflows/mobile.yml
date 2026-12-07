@@ -11,6 +11,7 @@ on:
       - packages/domain/**
       - pnpm-lock.yaml
       - pnpm-workspace.yaml
+      - .pnpmfile.cjs
       - package.json
       - .nvmrc
       - .github/actions/setup/**
@@ -23,6 +24,7 @@ on:
       - packages/domain/**
       - pnpm-lock.yaml
       - pnpm-workspace.yaml
+      - .pnpmfile.cjs
       - package.json
       - .nvmrc
       - .github/actions/setup/**
