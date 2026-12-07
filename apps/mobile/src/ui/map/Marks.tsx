@@ -1,10 +1,17 @@
 import { memo } from "react";
-import { Platform, StyleSheet, View } from "react-native";
+import { Linking, Platform, StyleSheet, View, type ViewStyle } from "react-native";
 import { SvgXml } from "react-native-svg";
 
-import { color, font } from "../theme/tokens.ts";
-import { glyphXml } from "./map-pins.ts";
-import { T } from "./T.tsx";
+import { color, font } from "../../theme/tokens.ts";
+import { T } from "../T.tsx";
+import { Tap } from "../Tap.tsx";
+import { glyphXml } from "./pins.ts";
+import { attribution, ATTRIBUTION_URL, TILE_HOST } from "./style.ts";
+
+/**
+ * What the maps draw over the tiles, the same on every platform: the price
+ * labels, the searcher's dot, the booked charger's pin and the credit.
+ */
 
 /** A charger on the map: a black rounded label with a tiny charger and the price, white when selected. */
 export const PricePill = memo(function PricePill({
@@ -27,8 +34,8 @@ export const PricePill = memo(function PricePill({
 });
 
 /**
- * Room around a pill for its shadow. Android draws a map marker's view into a
- * bitmap of the view's own size, so a shadow outside the pill would be cut off.
+ * Room around a pill for its shadow. Android places a marker in a container of
+ * the marker's own size, which may cut off a shadow drawn outside the pill.
  */
 export const PILL_SHADOW_ROOM = Platform.OS === "android" ? 8 : 0;
 
@@ -50,7 +57,45 @@ export function ExactPin() {
   );
 }
 
+/**
+ * The credit that the map data's licences require, small and grey in a corner
+ * of the map, or `inline` beside a map too small to carry it. Tapping it opens
+ * OpenStreetMap's copyright page.
+ */
+export function MapCredit({
+  style,
+  inline = false,
+}: {
+  readonly style?: ViewStyle;
+  readonly inline?: boolean;
+}) {
+  const text = attribution(TILE_HOST);
+  return (
+    <Tap
+      accessibilityRole="link"
+      accessibilityLabel={`Map data ${text}`}
+      hitSlop={8}
+      onPress={() => {
+        void Linking.openURL(ATTRIBUTION_URL);
+      }}
+      style={[inline ? styles.creditInline : styles.credit, style]}
+    >
+      <T style={[styles.creditText, inline && styles.creditTextInline]}>{text}</T>
+    </Tap>
+  );
+}
+
 const styles = StyleSheet.create({
+  credit: { position: "absolute", right: 6, bottom: 4, maxWidth: "88%" },
+  creditInline: { alignSelf: "flex-start", marginTop: 6 },
+  creditTextInline: { textAlign: "left", color: color.fg3 },
+  creditText: {
+    fontFamily: font.regular,
+    fontSize: 9,
+    lineHeight: 11,
+    textAlign: "right",
+    color: "rgba(244,245,246,0.42)",
+  },
   drop: {
     width: 26,
     height: 26,

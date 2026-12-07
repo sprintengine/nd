@@ -7,7 +7,7 @@ import { color, font, radius } from "../theme/tokens.ts";
 import { Rating } from "../ui/Bits.tsx";
 import { Icon } from "../ui/Icon.tsx";
 import { Group, Row } from "../ui/List.tsx";
-import { type MapPin, regionFor } from "../ui/map-pins.ts";
+import { type MapPin, regionFor } from "../ui/map/pins.ts";
 // No extension: Metro picks Maps.web.tsx for the web build.
 import { PriceMap } from "../ui/Maps";
 import { T } from "../ui/T.tsx";

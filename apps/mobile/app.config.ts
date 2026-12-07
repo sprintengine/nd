@@ -7,9 +7,6 @@ import type { ConfigContext, ExpoConfig } from "expo/config";
 const env = process.env as Partial<Record<string, string>>;
 const teamId = env.ND_IOS_TEAM_ID;
 const bundleIdentifier = env.ND_IOS_BUNDLE_ID ?? "dev.nightdock.app";
-// Google Maps on Android needs an API key in the build. Without one the app
-// shows a plain map instead of blank tiles (src/ui/Maps.tsx).
-const androidMapsKey = env.ND_ANDROID_MAPS_KEY === "" ? undefined : env.ND_ANDROID_MAPS_KEY;
 
 export default ({ config }: ConfigContext): ExpoConfig => ({
   ...config,
@@ -37,13 +34,12 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
       foregroundImage: "./assets/images/splash-mark.png",
       backgroundColor: "#0b0c0e",
     },
-    ...(androidMapsKey === undefined ? {} : { config: { googleMaps: { apiKey: androidMapsKey } } }),
   },
   web: { bundler: "metro", output: "single", backgroundColor: "#141517" },
-  // Tells the app whether this build has a Google Maps key, never the key itself.
-  extra: { ...config.extra, googleMaps: androidMapsKey !== undefined },
   plugins: [
     "expo-router",
+    // MapLibre's native map: wires its pod into the Podfile on iOS.
+    "@maplibre/maplibre-react-native",
     [
       "expo-splash-screen",
       { image: "./assets/images/splash-mark.png", imageWidth: 96, backgroundColor: "#0b0c0e" },

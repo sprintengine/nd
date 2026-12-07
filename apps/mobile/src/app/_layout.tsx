@@ -16,7 +16,7 @@ import { ToastProvider } from "../ui/Toast.tsx";
 void SplashScreen.preventAutoHideAsync();
 
 export default function RootLayout() {
-  // Loaded at runtime rather than embedded, so the same bundle also runs in Expo Go.
+  // Loaded at runtime rather than embedded, so every platform, the web included, loads them the same way.
   const [loaded, error] = useFonts({
     "Inter-Regular": interRegular,
     "Inter-Medium": interMedium,

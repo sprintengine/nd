@@ -19,6 +19,7 @@
   },
   "dependencies": {
     "@expo/metro-runtime": "catalog:",
+    "@maplibre/maplibre-react-native": "catalog:",
     "@nd/domain": "workspace:*",
     "expo": "catalog:",
     "expo-clipboard": "catalog:",
@@ -30,16 +31,17 @@
     "expo-splash-screen": "catalog:",
     "expo-status-bar": "catalog:",
     "expo-system-ui": "catalog:",
+    "maplibre-gl": "catalog:",
     "react": "catalog:",
     "react-dom": "catalog:",
     "react-native": "catalog:",
-    "react-native-maps": "catalog:",
     "react-native-safe-area-context": "catalog:",
     "react-native-screens": "catalog:",
     "react-native-svg": "catalog:",
     "react-native-web": "catalog:"
   },
   "devDependencies": {
+    "@maplibre/maplibre-gl-style-spec": "catalog:",
     "@nd/config": "workspace:*",
     "@types/node": "catalog:",
     "@types/react": "catalog:",

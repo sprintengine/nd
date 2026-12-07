@@ -25,6 +25,7 @@ import { Button } from "../../../ui/Button.tsx";
 import { Fade } from "../../../ui/Fade.tsx";
 import { Icon } from "../../../ui/Icon.tsx";
 // No extension: Metro picks Maps.web.tsx for the web build.
+import { MapCredit } from "../../../ui/map/Marks.tsx";
 import { PriceMap } from "../../../ui/Maps";
 import { Screen } from "../../../ui/Screen.tsx";
 import { T } from "../../../ui/T.tsx";
@@ -149,6 +150,7 @@ export default function Charger() {
           <View style={styles.approxMap}>
             <PriceMap
               still
+              credit={false}
               pins={[
                 {
                   id: listing.id,
@@ -172,6 +174,7 @@ export default function Charger() {
             <T style={styles.approxT}>Near {listing.area}</T>
             <T style={styles.approxS}>Approximate location · exact address after booking</T>
             <T style={styles.approxS}>About a {walkMinutes(distanceM)} min walk</T>
+            <MapCredit inline />
           </View>
         </View>
 

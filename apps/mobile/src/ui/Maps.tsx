@@ -1,97 +1,41 @@
-import Constants from "expo-constants";
-import { memo, useMemo } from "react";
-import { Platform, StyleSheet, View } from "react-native";
-import MapView, { type MapStyleElement, type MapViewProps, Marker } from "react-native-maps";
+import { Camera, Map, type MapProps, Marker } from "@maplibre/maplibre-react-native";
+import { memo, useMemo, useState } from "react";
+import { StyleSheet, View } from "react-native";
 
-import { type ExactMapProps, type PriceMapProps, regionFor, selectedLast } from "./map-pins.ts";
-import { ExactPin, PILL_SHADOW_ROOM, PricePill, YouDot } from "./MapMarks.tsx";
-import { PlainExactMap, PlainMap } from "./PlainMap.tsx";
-
-/**
- * Google Maps on Android needs an API key in the build (ND_ANDROID_MAPS_KEY,
- * see app.config.ts). Without one the map would draw blank tiles, so the app
- * shows the plain maps instead.
- */
-const hasMap =
-  Platform.OS !== "android" ||
-  (Constants.expoConfig?.extra as { googleMaps?: boolean } | undefined)?.googleMaps === true;
+import { ExactPin, MapCredit, PILL_SHADOW_ROOM, PricePill, YouDot } from "./map/Marks.tsx";
+import {
+  boundsKey,
+  type ExactMapProps,
+  framePadding,
+  fromBoundsKey,
+  type PriceMapProps,
+  regionFor,
+  selectedLast,
+} from "./map/pins.ts";
+import { mapStyle, TILE_HOST } from "./map/style.ts";
 
 /**
- * Google's map, styled to match Apple's muted dark map on iOS: grey streets,
- * no businesses or transit, quiet labels.
+ * The maps on iOS and Android: MapLibre Native drawing our own dark style
+ * (map/style.json) over open vector tiles. The browser build draws the same
+ * style with MapLibre GL JS (Maps.web.tsx). If the tiles cannot load, the map
+ * stays a plain dark surface with the labels still in place, and never shows
+ * an error.
  */
-const ANDROID_STYLE: MapStyleElement[] = [
-  { elementType: "geometry", stylers: [{ color: "#2b2c2f" }] },
-  { elementType: "labels.text.fill", stylers: [{ color: "#8d9096" }] },
-  { elementType: "labels.text.stroke", stylers: [{ color: "#1b1c1f" }] },
-  { elementType: "labels.icon", stylers: [{ visibility: "off" }] },
-  { featureType: "poi", stylers: [{ visibility: "off" }] },
-  { featureType: "poi.park", elementType: "geometry", stylers: [{ visibility: "on" }] },
-  { featureType: "poi.park", elementType: "geometry", stylers: [{ color: "#2a312c" }] },
-  { featureType: "transit", stylers: [{ visibility: "off" }] },
-  { featureType: "road", elementType: "geometry", stylers: [{ color: "#47494d" }] },
-  { featureType: "road.arterial", elementType: "geometry", stylers: [{ color: "#55575c" }] },
-  { featureType: "road.highway", elementType: "geometry", stylers: [{ color: "#55575c" }] },
-  { featureType: "landscape.man_made", elementType: "geometry", stylers: [{ color: "#323337" }] },
-  { featureType: "water", elementType: "geometry", stylers: [{ color: "#1d2328" }] },
-];
+const STYLE = mapStyle(TILE_HOST) as MapProps["mapStyle"];
 
-/** The map with each charger as a black rounded price label: Apple Maps on iOS, Google on Android. */
-export const PriceMap = memo(function PriceMap(props: PriceMapProps) {
-  if (!hasMap) return <PlainMap {...props} />;
-  return <NativeMap {...props} />;
-});
+/** The props that every map shares: no ornaments, no tilting or turning. */
+const LOOK = {
+  mapStyle: STYLE,
+  attribution: false,
+  logo: false,
+  compass: false,
+  scaleBar: false,
+  touchRotate: false,
+  touchPitch: false,
+} as const;
 
-/** A booked charger's exact spot: allowed once the booking is confirmed. */
-export function ExactMap(props: ExactMapProps) {
-  if (!hasMap) return <PlainExactMap {...props} />;
-  const { location, label, height = 170 } = props;
-  return (
-    <View style={{ height }} accessibilityLabel={`Map of ${label}`}>
-      <MapView
-        style={StyleSheet.absoluteFill}
-        initialRegion={{
-          latitude: location.lat,
-          longitude: location.lng,
-          latitudeDelta: 0.004,
-          longitudeDelta: 0.004,
-        }}
-        {...MAP_LOOK}
-        scrollEnabled={false}
-        zoomEnabled={false}
-        pointerEvents="none"
-      >
-        <Marker
-          coordinate={{ latitude: location.lat, longitude: location.lng }}
-          anchor={{ x: 0.5, y: 1 }}
-          tracksViewChanges={false}
-        >
-          <View style={styles.room}>
-            <ExactPin />
-          </View>
-        </Marker>
-      </MapView>
-    </View>
-  );
-}
-
-/** How every map in the app looks: dark and muted, flat, nothing but streets. */
-const MAP_LOOK = {
-  userInterfaceStyle: "dark",
-  mapType: Platform.OS === "ios" ? "mutedStandard" : "standard",
-  ...(Platform.OS === "android" ? { customMapStyle: ANDROID_STYLE } : {}),
-  showsPointsOfInterests: false,
-  showsBuildings: false,
-  showsCompass: false,
-  showsScale: false,
-  showsMyLocationButton: false,
-  showsIndoors: false,
-  pitchEnabled: false,
-  rotateEnabled: false,
-  toolbarEnabled: false,
-} satisfies MapViewProps;
-
-function NativeMap({
+/** The map with each charger as a black rounded price label. */
+export const PriceMap = memo(function PriceMap({
   pins,
   selectedId,
   onSelect,
@@ -101,56 +45,106 @@ function NativeMap({
   style,
   topInset = 0,
   bottomInset = 0,
+  credit = true,
 }: PriceMapProps) {
-  const initial = useMemo(() => region ?? regionFor(pins, you), [region, pins, you]);
+  const key = boundsKey(region ?? regionFor(pins, you));
+  const bounds = useMemo(() => fromBoundsKey(key), [key]);
+  // The margin around the pins depends on the map's size, so the map waits for it.
+  const [size, setSize] = useState<{ width: number; height: number }>();
+  const padding = useMemo(
+    () =>
+      size === undefined ? undefined : framePadding(size, { top: topInset, bottom: bottomInset }),
+    [size, topInset, bottomInset],
+  );
   const ordered = useMemo(() => selectedLast(pins, selectedId), [pins, selectedId]);
   return (
-    <MapView
-      style={[StyleSheet.absoluteFill, style]}
-      initialRegion={initial}
-      {...MAP_LOOK}
-      scrollEnabled={!still}
-      zoomEnabled={!still}
-      moveOnMarkerPress={false}
-      mapPadding={{ top: topInset, left: 0, right: 0, bottom: bottomInset }}
-      pointerEvents={still ? "none" : "auto"}
+    <View
+      style={[StyleSheet.absoluteFill, styles.surface, style]}
+      onLayout={(e) => {
+        const { width, height } = e.nativeEvent.layout;
+        setSize((old) => (old?.width === width && old.height === height ? old : { width, height }));
+      }}
     >
-      {you === undefined ? null : (
-        <Marker
-          coordinate={{ latitude: you.lat, longitude: you.lng }}
-          anchor={{ x: 0.5, y: 0.5 }}
-          tracksViewChanges={false}
+      {padding === undefined ? null : (
+        <Map
+          style={StyleSheet.absoluteFill}
+          {...LOOK}
+          dragPan={!still}
+          touchZoom={!still}
+          doubleTapZoom={!still}
+          doubleTapHoldZoom={!still}
+          pointerEvents={still ? "none" : "auto"}
         >
-          <YouDot />
-        </Marker>
+          {/* The frame follows the overlays when they change size, such as the sheet below. */}
+          <Camera
+            initialViewState={{ bounds, padding }}
+            bounds={bounds}
+            padding={padding}
+            duration={300}
+            easing="ease"
+          />
+          {you === undefined ? null : (
+            <Marker lngLat={[you.lng, you.lat]} anchor="center">
+              <YouDot />
+            </Marker>
+          )}
+          {ordered.map((pin) => {
+            const sel = pin.id === selectedId;
+            return (
+              <Marker
+                key={pin.id}
+                id={pin.id}
+                lngLat={[pin.lng, pin.lat]}
+                anchor="center"
+                accessibilityRole={still ? "image" : "button"}
+                accessibilityLabel={pin.accessibilityLabel}
+                accessibilityState={{ selected: sel }}
+                testID={`pin-${pin.name}`}
+                {...(still || onSelect === undefined
+                  ? {}
+                  : {
+                      onPress: () => {
+                        onSelect(pin.id);
+                      },
+                    })}
+              >
+                <View style={styles.room}>
+                  <PricePill label={pin.label} model={pin.model} selected={sel} />
+                </View>
+              </Marker>
+            );
+          })}
+        </Map>
       )}
-      {ordered.map((pin) => {
-        const sel = pin.id === selectedId;
-        return (
-          <Marker
-            key={`${pin.id}-${sel ? "sel" : "off"}`}
-            identifier={pin.id}
-            coordinate={{ latitude: pin.lat, longitude: pin.lng }}
-            anchor={{ x: 0.5, y: 0.5 }}
-            tracksViewChanges={false}
-            zIndex={sel ? 2 : 1}
-            accessibilityLabel={pin.accessibilityLabel}
-            testID={`pin-${pin.name}`}
-            onPress={(e) => {
-              e.stopPropagation();
-              onSelect?.(pin.id);
-            }}
-          >
-            <View style={styles.room}>
-              <PricePill label={pin.label} model={pin.model} selected={sel} />
-            </View>
-          </Marker>
-        );
-      })}
-    </MapView>
+      {credit ? <MapCredit style={{ bottom: bottomInset + 4 }} /> : null}
+    </View>
+  );
+});
+
+/** A booked charger's exact spot: allowed once the booking is confirmed. */
+export function ExactMap({ location, label, height = 170 }: ExactMapProps) {
+  return (
+    <View style={[styles.surface, { height }]} accessibilityLabel={`Map of ${label}`}>
+      <Map style={StyleSheet.absoluteFill} {...LOOK} pointerEvents="none">
+        <Camera initialViewState={{ center: [location.lng, location.lat], zoom: 16 }} />
+        {/* The drop's tip pokes 5 points below its box, and the shadow room adds to the box. */}
+        <Marker
+          lngLat={[location.lng, location.lat]}
+          anchor="bottom"
+          offset={[0, PILL_SHADOW_ROOM - 5]}
+        >
+          <View style={styles.room}>
+            <ExactPin />
+          </View>
+        </Marker>
+      </Map>
+      <MapCredit />
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
+  // The style's land colour, so the map never flashes white while it loads.
+  surface: { backgroundColor: "#2b2c2f", overflow: "hidden" },
   room: { padding: PILL_SHADOW_ROOM },
 });

@@ -1,8 +1,9 @@
 /**
  * Walks the app's journeys in the web build and saves a screenshot of every
  * screen and state at two phone sizes, so the screens can be compared with the
- * design without a device. The web build is a verification tool; the native
- * map is drawn as a plain map there (src/ui/Maps.web.tsx).
+ * design without a device. The web build is a verification tool. Its maps are
+ * the real ones, drawn by MapLibre GL JS (src/ui/Maps.web.tsx), so the walk
+ * needs the network for their tiles.
  *
  *   pnpm --filter @nd/mobile web:shots
  *   ND_JOURNEYS=host ND_SHOTS_DIR=/tmp/shots pnpm --filter @nd/mobile web:shots
@@ -201,8 +202,15 @@ async function run(
   } else if ("top" in step) {
     await toTop(page);
   } else {
-    // Let animations settle before the picture; the web map needs no time to load.
+    // Let animations settle before the picture, and give the maps time to
+    // draw their tiles. A map whose tiles never come is shot as it is.
     await page.waitForTimeout(Math.min(step.settle ?? 700, 900));
+    await page
+      .getByTestId("map-loading")
+      .filter({ visible: true })
+      .first()
+      .waitFor({ state: "detached", timeout: 10_000 })
+      .catch(() => undefined);
     n.value += 1;
     const file = join(
       shotsDir,
@@ -236,12 +244,15 @@ async function main() {
         try {
           for (const step of journey.steps) await run(page, base, step, journey.name, n, size);
         } catch (error) {
-          const message = error instanceof Error ? error.message.split("\n")[0] : String(error);
-          failures.push(`${size.name} ${journey.name}: ${message ?? ""}`);
+          const message =
+            error instanceof Error
+              ? error.message.split("\n").slice(0, 6).join(" | ")
+              : String(error);
+          failures.push(`${size.name} ${journey.name}: ${message}`);
           await page.screenshot({
             path: join(shotsDir, `${size.name}-${journey.name}-failed.png`),
           });
-          console.error(`  failed: ${message ?? ""}`);
+          console.error(`  failed: ${message}`);
         }
         for (const error of errors)
           failures.push(`${size.name} ${journey.name}: page error: ${error}`);

@@ -1,9 +1,8 @@
 import type { ViewStyle } from "react-native";
 
 /**
- * What every version of the maps shares: the pins, the props, the framing and
- * the little charger glyph. The native maps (Maps.tsx), the web build
- * (Maps.web.tsx) and the plain maps (PlainMap.tsx) all draw from here.
+ * What the native map (Maps.tsx) and the browser's map (Maps.web.tsx) share:
+ * the pins, the props, the framing and the little charger glyph.
  */
 
 export interface LatLng {
@@ -11,7 +10,7 @@ export interface LatLng {
   readonly lng: number;
 }
 
-/** A map region, the same shape as react-native-maps' Region. */
+/** A map region: its centre and how many degrees it spans each way. */
 export interface Region {
   readonly latitude: number;
   readonly longitude: number;
@@ -42,6 +41,8 @@ export interface PriceMapProps {
   /** Room taken by overlays at the top and bottom, so pins are framed between them. */
   readonly topInset?: number;
   readonly bottomInset?: number;
+  /** False when the map is too small for its credit and the screen shows it beside the map. */
+  readonly credit?: boolean;
 }
 
 export interface ExactMapProps {
@@ -62,7 +63,7 @@ export function glyphXml(model: "v2" | "glo", stroke: string): string {
   return `<svg viewBox="-0.8 -0.8 10.6 13.6" fill="none" stroke="${stroke}" stroke-width="1.3" stroke-linejoin="round" stroke-linecap="round">${GLYPH[model]}</svg>`;
 }
 
-/** The region that frames every pin, with a margin. */
+/** The region that holds every pin; the map adds the margin (framePadding). */
 export function regionFor(pins: readonly LatLng[], you?: LatLng): Region {
   const points = you === undefined ? [...pins] : [...pins, you];
   const lats = points.map((p) => p.lat);
@@ -74,8 +75,8 @@ export function regionFor(pins: readonly LatLng[], you?: LatLng): Region {
   return {
     latitude: (minLat + maxLat) / 2,
     longitude: (minLng + maxLng) / 2,
-    latitudeDelta: Math.max((maxLat - minLat) * 1.6, 0.006),
-    longitudeDelta: Math.max((maxLng - minLng) * 1.6, 0.006),
+    latitudeDelta: Math.max(maxLat - minLat, 0.006),
+    longitudeDelta: Math.max(maxLng - minLng, 0.006),
   };
 }
 
@@ -87,23 +88,57 @@ export function selectedLast<P extends { readonly id: string }>(
   return [...pins].sort((a, b) => Number(a.id === selectedId) - Number(b.id === selectedId));
 }
 
-/**
- * Places points in a box of `width` × `height` points so that the whole region
- * shows between the insets, the way a map view fits a region: the region is
- * centred and keeps its shape, with longitude narrowed by the latitude.
- */
-export function project(
-  region: Region,
-  size: { readonly width: number; readonly height: number },
-  inset: { readonly top: number; readonly bottom: number } = { top: 0, bottom: 0 },
-): (point: LatLng) => { readonly x: number; readonly y: number } {
-  const visible = Math.max(size.height - inset.top - inset.bottom, 1);
-  const squash = Math.cos((region.latitude * Math.PI) / 180);
-  const spanX = region.longitudeDelta * squash;
-  const spanY = region.latitudeDelta;
-  const scale = Math.min(size.width / spanX, visible / spanY);
-  return (point) => ({
-    x: size.width / 2 + (point.lng - region.longitude) * squash * scale,
-    y: inset.top + visible / 2 - (point.lat - region.latitude) * scale,
-  });
+/** A region's edges as MapLibre takes them: west, south, east, north. */
+export type Bounds = [west: number, south: number, east: number, north: number];
+
+/** A region's edges as MapLibre takes them: west, south, east, north. */
+export function boundsOf(region: Region): Bounds {
+  const halfLat = region.latitudeDelta / 2;
+  const halfLng = region.longitudeDelta / 2;
+  return [
+    region.longitude - halfLng,
+    region.latitude - halfLat,
+    region.longitude + halfLng,
+    region.latitude + halfLat,
+  ];
 }
+
+/**
+ * A region's edges as text, equal whenever the edges are. Screens build their
+ * pins afresh on every render; a map keyed on this text frames them again
+ * only when the place really changes, not on every render.
+ */
+export function boundsKey(region: Region): string {
+  return boundsOf(region).join(",");
+}
+
+/** The edges back from boundsKey. */
+export function fromBoundsKey(key: string): Bounds {
+  const [west = 0, south = 0, east = 0, north = 0] = key.split(",").map(Number);
+  return [west, south, east, north];
+}
+
+export interface Padding {
+  readonly top: number;
+  readonly bottom: number;
+  readonly left: number;
+  readonly right: number;
+}
+
+/**
+ * The margin that a map of this size keeps around its pins, so that a whole
+ * price label fits at the edge with room to spare, and clear of the credit at
+ * the bottom. Overlays at the top and bottom, such as the sheet over the full
+ * map, add their height. Small maps keep a smaller margin.
+ */
+export function framePadding(
+  size: { readonly width: number; readonly height: number },
+  inset: { readonly top: number; readonly bottom: number },
+): Padding {
+  const x = Math.min(64, size.width / 5);
+  const y = Math.min(36, Math.max(size.height - inset.top - inset.bottom, 0) / 5);
+  return { top: inset.top + y, bottom: inset.bottom + y + CREDIT_ROOM, left: x, right: x };
+}
+
+/** The height of the credit's line at the foot of a map. */
+const CREDIT_ROOM = 10;
