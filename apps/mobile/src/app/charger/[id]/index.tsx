@@ -6,7 +6,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useData } from "../../../data/DataProvider.tsx";
 import { freeCancellationUntil } from "../../../data/select.ts";
 import { EnergyNote, FloatButton, PolicyItem } from "../../../features/journey1/parts.tsx";
-import { ScaledZappi } from "../../../features/journey3/host.tsx";
+import { ScaledZappi } from "../../../features/journey2/ScaledZappi.tsx";
 import { SEARCH_CENTRE } from "../../../features/location.ts";
 import { cableLabel, zappiModel } from "../../../features/nearby.tsx";
 import {
@@ -25,6 +25,7 @@ import { SectionLabel, Stars } from "../../../ui/Bits.tsx";
 import { Button } from "../../../ui/Button.tsx";
 import { Fade } from "../../../ui/Fade.tsx";
 import { Icon } from "../../../ui/Icon.tsx";
+import { useBreath, Wash } from "../../../ui/Lamp.tsx";
 import { LoadFailed } from "../../../ui/LoadFailed.tsx";
 // No extension: Metro picks Maps.web.tsx for the web build.
 import { MapCredit } from "../../../ui/map/Marks.tsx";
@@ -47,6 +48,9 @@ export default function Charger() {
     },
     [id],
   );
+
+  const free = data !== undefined && data.listing.slots.length > 0;
+  const glow = useBreath(free ? "green" : undefined);
 
   if (data === undefined)
     return (
@@ -110,11 +114,14 @@ export default function Charger() {
             [1, color.bg2],
           ]}
         />
+        {free ? <Wash light="green" strength={glow} /> : null}
         <ScaledZappi
           model={zappiModel(listing.model)}
           finish={listing.finish}
+          state="available"
           tethered={listing.connectorType === "tethered"}
           width={height < 760 ? 206 : 260}
+          {...(free ? { lamp: glow } : {})}
         />
       </View>
       <FloatButton

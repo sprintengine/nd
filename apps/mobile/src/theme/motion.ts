@@ -15,6 +15,15 @@ export const light = {
   amber: { hex: "#f2a33a", rgb: [242, 163, 58] },
 } as const;
 
+export type Light = keyof typeof light;
+
+/** A light at an opacity, as CSS colour text that SVG and React Native both read. */
+export function glow(which: Light, opacity: number): string {
+  "worklet";
+  const [r, g, b] = light[which].rgb;
+  return `rgba(${String(r)},${String(g)},${String(b)},${String(opacity)})`;
+}
+
 /** Cubic Bézier curves, as their two control points. */
 export const curve = {
   /** A small overshoot, then rest: presses and things that land. */

@@ -10,7 +10,6 @@ import { StyleSheet, View } from "react-native";
 import { color, font } from "../../theme/tokens.ts";
 import { Rating } from "../../ui/Bits.tsx";
 import { T } from "../../ui/T.tsx";
-import { Zappi, type ZappiProps } from "../../ui/Zappi.tsx";
 import type { ZappiState } from "../../ui/zappi-art.ts";
 
 /** Stripe's card fee, passed on to the host; NightDock takes no fee. */
@@ -63,20 +62,6 @@ export function DriverLine({
         {" "}
         · {n} booking{n === 1 ? "" : "s"}
       </T>
-    </View>
-  );
-}
-
-/** The charger drawing at any size, scaled from the large one. */
-export function ScaledZappi({ width, ...props }: ZappiProps & { readonly width: number }) {
-  const scale = width / 260;
-  return (
-    <View style={{ width, height: 340 * scale }}>
-      <View
-        style={{ width: 260, height: 340, transform: [{ scale }], transformOrigin: "top left" }}
-      >
-        <Zappi {...props} size="lg" />
-      </View>
     </View>
   );
 }

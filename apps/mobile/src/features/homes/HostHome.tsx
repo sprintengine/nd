@@ -11,6 +11,7 @@ import { color, font, pad } from "../../theme/tokens.ts";
 import { Avatar, Prompt, SectionHeading } from "../../ui/Bits.tsx";
 import { Icon } from "../../ui/Icon.tsx";
 import type { IconName } from "../../ui/icons.ts";
+import { lightOf, useBreath, Wash } from "../../ui/Lamp.tsx";
 import { Group, Row } from "../../ui/List.tsx";
 import { LoadFailed } from "../../ui/LoadFailed.tsx";
 import { Screen } from "../../ui/Screen.tsx";
@@ -20,6 +21,7 @@ import { Tap } from "../../ui/Tap.tsx";
 import { IconButton } from "../../ui/TopBar.tsx";
 import { Zappi } from "../../ui/Zappi.tsx";
 import { streetOf } from "../journey2/booking-view.ts";
+import { ScaledZappi } from "../journey2/ScaledZappi.tsx";
 import { lightFor } from "../journey3/host.tsx";
 import { SEARCH_CENTRE } from "../location.ts";
 import { MapCard, NearbyGroup, SeeAll } from "../nearby.tsx";
@@ -50,6 +52,8 @@ export function HostHome() {
     const session = live === undefined ? undefined : await client.session(live.id);
     return { now, dash, pending, bookings, nearby, card, charger, live, session };
   }, []);
+
+  const glow = useBreath(data === undefined ? undefined : lightOf(lightFor(data.card?.pill)));
 
   // Readings arrive every minute or so: refresh the live figures.
   useEffect(() => {
@@ -82,9 +86,11 @@ export function HostHome() {
   const requests = dash.pendingRequests.length;
   const name = streetOf(charger?.address ?? null) ?? "Your charger";
   const light = lightFor(pill);
+  const lit = lightOf(light);
 
   return (
     <Screen black testID="screen-host-home">
+      {lit === undefined ? null : <Wash light={lit} strength={glow} />}
       <View style={styles.topbar}>
         <Tap
           accessibilityRole="button"
@@ -115,8 +121,14 @@ export function HostHome() {
       />
 
       <View style={styles.hero}>
-        <Pool light={light} />
-        <Zappi model="v2" finish={charger?.finish ?? "white"} state={light} size="lg" />
+        {lit === undefined ? <Pool /> : null}
+        <ScaledZappi
+          model="v2"
+          finish={charger?.finish ?? "white"}
+          state={light}
+          width={260}
+          lamp={glow}
+        />
       </View>
 
       <View style={styles.actions}>
@@ -340,21 +352,16 @@ function StateLine({
 }
 
 /** The charger stands on a faint pool of its own light. */
-function Pool({ light }: { readonly light: "available" | "busy" | "offline" | "fault" }) {
+/** A faint pool of grey light under a charger whose own light is off. */
+function Pool() {
   // Gradient ids are global on the web, so each drawing needs its own.
   const gradient = useId().replace(/\W/g, "");
-  const c =
-    light === "busy"
-      ? "rgba(242,163,58,0.16)"
-      : light === "available"
-        ? "rgba(61,220,151,0.12)"
-        : "rgba(255,255,255,0.07)";
   return (
     <Svg width={220} height={36} style={styles.pool}>
       <Defs>
         <RadialGradient id={gradient} cx="50%" cy="50%" r="50%">
-          <Stop offset="0" stopColor={c} stopOpacity={1} />
-          <Stop offset="1" stopColor={c} stopOpacity={0} />
+          <Stop offset="0" stopColor="rgba(255,255,255,0.07)" stopOpacity={1} />
+          <Stop offset="1" stopColor="rgba(255,255,255,0.07)" stopOpacity={0} />
         </RadialGradient>
       </Defs>
       <Ellipse cx={110} cy={18} rx={110} ry={18} fill={`url(#${gradient})`} />
@@ -416,7 +423,8 @@ const styles = StyleSheet.create({
     lineHeight: 21,
     color: color.fg2,
   },
-  hero: { height: 350, alignItems: "center", justifyContent: "center" },
+  // Below the name and the state line, so that its light falls behind them.
+  hero: { height: 350, alignItems: "center", justifyContent: "center", zIndex: -1 },
   pool: { position: "absolute", bottom: 6 },
   actions: {
     flexDirection: "row",

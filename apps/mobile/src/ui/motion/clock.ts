@@ -1,3 +1,4 @@
+import { useIsFocused } from "expo-router";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { AccessibilityInfo, AppState, Platform } from "react-native";
 import {
@@ -65,6 +66,17 @@ export function useReducedMotion(): boolean {
 /** Whether the app is in the foreground. */
 export function useForeground(): boolean {
   return useSyncExternalStore(foreground.subscribe, foreground.get);
+}
+
+/**
+ * Whether a looping effect on this screen may move: the screen is in front,
+ * the app is in the foreground and motion is not reduced.
+ */
+export function useLoops(): boolean {
+  const focused = useIsFocused();
+  const awake = useForeground();
+  const reduced = useReducedMotion();
+  return focused && awake && !reduced;
 }
 
 /**

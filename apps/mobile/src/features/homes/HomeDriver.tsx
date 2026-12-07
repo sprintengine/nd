@@ -1,8 +1,6 @@
 import { arrivalOpensAt, distanceMeters } from "@nd/domain";
 import { router } from "expo-router";
-import { useId } from "react";
 import { StyleSheet, View } from "react-native";
-import Svg, { Defs, Ellipse, RadialGradient, Stop } from "react-native-svg";
 
 import { useData, useNow } from "../../data/DataProvider.tsx";
 import { freeCancellationUntil, nextDriverBooking, nightFrom } from "../../data/select.ts";
@@ -20,6 +18,7 @@ import { color, font, pad } from "../../theme/tokens.ts";
 import { SectionHeading } from "../../ui/Bits.tsx";
 import { Icon } from "../../ui/Icon.tsx";
 import type { IconName } from "../../ui/icons.ts";
+import { lightOf, useBreath, Wash } from "../../ui/Lamp.tsx";
 import { Group, Row } from "../../ui/List.tsx";
 import { LoadFailed } from "../../ui/LoadFailed.tsx";
 import { Screen } from "../../ui/Screen.tsx";
@@ -27,8 +26,8 @@ import { T } from "../../ui/T.tsx";
 import { Tap } from "../../ui/Tap.tsx";
 import { useToast } from "../../ui/Toast.tsx";
 import { IconButton } from "../../ui/TopBar.tsx";
-import { Zappi } from "../../ui/Zappi.tsx";
 import { bookedMinutes, streetOf } from "../journey2/booking-view.ts";
+import { ScaledZappi } from "../journey2/ScaledZappi.tsx";
 import { SEARCH_CENTRE } from "../location.ts";
 import { cableLabel, MapCard, NearbyGroup, SeeAll, zappiModel } from "../nearby.tsx";
 import { HomeSwitch } from "./HomeSwitch.tsx";
@@ -64,6 +63,8 @@ export function HomeDriver() {
 
   const booking = data?.next;
   const listing = data?.listing;
+  const heroState = booking?.status === "active" ? "busy" : "available";
+  const glow = useBreath(booking === undefined ? undefined : lightOf(heroState));
   if (data === undefined || booking === undefined || listing === undefined) {
     return (
       <Screen black testID="screen-home-driver">
@@ -104,6 +105,7 @@ export function HomeDriver() {
 
   return (
     <Screen black testID="screen-home-driver">
+      <Wash light={lightOf(heroState) ?? "green"} strength={glow} />
       <View style={styles.topbar}>
         <T style={styles.cName} numberOfLines={1} accessibilityRole="header">
           {name}
@@ -124,13 +126,13 @@ export function HomeDriver() {
       </T>
 
       <View style={styles.hero}>
-        <HeroGlow />
-        <Zappi
+        <ScaledZappi
           model={zappiModel(listing.model)}
           finish={listing.finish}
-          state={booking.status === "active" ? "busy" : "available"}
-          size="lg"
+          state={heroState}
+          width={260}
           tethered={listing.connectorType === "tethered"}
+          lamp={glow}
         />
       </View>
 
@@ -283,23 +285,6 @@ function Action({
   );
 }
 
-/** A faint pool of green light under the charger: free and waiting for you. */
-function HeroGlow() {
-  // Gradient ids are global on the web, so each drawing needs its own.
-  const gradient = useId().replace(/\W/g, "");
-  return (
-    <Svg style={styles.glow} width={260} height={40} viewBox="0 0 260 40" pointerEvents="none">
-      <Defs>
-        <RadialGradient id={gradient} cx="0.5" cy="0.5" r="0.5">
-          <Stop offset="0" stopColor={color.accent} stopOpacity={0.12} />
-          <Stop offset="1" stopColor={color.accent} stopOpacity={0} />
-        </RadialGradient>
-      </Defs>
-      <Ellipse cx={130} cy={20} rx={110} ry={18} fill={`url(#${gradient})`} />
-    </Svg>
-  );
-}
-
 const styles = StyleSheet.create({
   topbar: {
     flexDirection: "row",
@@ -320,8 +305,8 @@ const styles = StyleSheet.create({
   },
   free: { fontFamily: font.medium, color: color.accent },
   busy: { fontFamily: font.medium, color: color.busy },
-  hero: { height: 350, alignItems: "center", justifyContent: "center" },
-  glow: { position: "absolute", bottom: 0 },
+  // Below the name and the state line, so that its light falls behind them.
+  hero: { height: 350, alignItems: "center", justifyContent: "center", zIndex: -1 },
   actions: {
     flexDirection: "row",
     justifyContent: "space-around",
