@@ -7,5 +7,14 @@ export default mergeConfig(
   defineUnitConfig({
     coverageThresholds: { lines: 85, functions: 85, branches: 75, statements: 84 },
   }),
-  { test: { coverage: { include: ["src/data/**/*.ts", "src/lib/**/*.ts"] } } },
+  {
+    test: {
+      coverage: {
+        include: ["src/data/**/*.ts", "src/lib/**/*.ts"],
+        // It binds React Native's modules, which do not load in Node. The
+        // tests cover each part that it wires together instead.
+        exclude: ["src/data/api/native.ts"],
+      },
+    },
+  },
 );

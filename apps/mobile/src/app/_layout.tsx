@@ -10,6 +10,7 @@ import interRegular from "../../assets/fonts/Inter-Regular.ttf";
 import interSemiBold from "../../assets/fonts/Inter-SemiBold.ttf";
 import youngSerif from "../../assets/fonts/YoungSerif-Regular.ttf";
 import { DataProvider } from "../data/DataProvider.tsx";
+import { SessionGate } from "../features/session/SessionGate.tsx";
 import { color } from "../theme/tokens.ts";
 import { ToastProvider } from "../ui/Toast.tsx";
 
@@ -33,13 +34,15 @@ export default function RootLayout() {
     <DataProvider>
       <ToastProvider>
         <StatusBar style="light" />
-        <Stack
-          screenOptions={{
-            headerShown: false,
-            contentStyle: { backgroundColor: color.bg2 },
-            animation: "default",
-          }}
-        />
+        <SessionGate>
+          <Stack
+            screenOptions={{
+              headerShown: false,
+              contentStyle: { backgroundColor: color.bg2 },
+              animation: "default",
+            }}
+          />
+        </SessionGate>
       </ToastProvider>
     </DataProvider>
   );
