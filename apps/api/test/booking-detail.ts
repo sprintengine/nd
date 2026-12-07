@@ -40,6 +40,7 @@ export function bookingDetail(
     host?: Partial<BookingDetail["host"]>;
     charger?: Partial<BookingDetail["charger"]>;
     driver?: Partial<BookingDetail["driver"]>;
+    energy?: Partial<BookingDetail["energy"]>;
   } = {},
 ): BookingDetail {
   return {
@@ -84,6 +85,7 @@ export function bookingDetail(
     },
     driver: { name: "Cian Byrne", stripeCustomerId: "cus_1", ...overrides.driver },
     payment: overrides.payment === null ? null : payment(overrides.payment),
+    energy: { kwh: null, ...overrides.energy },
   };
 }
 

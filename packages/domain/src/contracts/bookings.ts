@@ -80,6 +80,17 @@ export const bookingSchema = z
     driver: driverStandingSchema
       .nullable()
       .describe("The driver's rating and completed bookings; shown to the host only"),
+    arrivedAt: z.iso
+      .datetime()
+      .nullable()
+      .describe('When the driver checked in ("I\'m here"); null before'),
+    kwh: z
+      .number()
+      .nonnegative()
+      .nullable()
+      .describe(
+        "Energy the booking's sessions delivered, in kWh, once they have ended; null while none has. For information only: the price is the booked hours",
+      ),
   })
   .meta({ id: "Booking" });
 export type Booking = z.infer<typeof bookingSchema>;

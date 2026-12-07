@@ -485,6 +485,26 @@ describe("reading bookings", () => {
     });
   });
 
+  it("shows when the driver checked in and what the session delivered", async () => {
+    given(
+      bookingDetail(USER_ID, {
+        booking: { status: "completed", arrivedAt: new Date("2027-01-12T21:40:00Z") },
+        energy: { kwh: "18.4004" },
+      }),
+    );
+    expect((await send("GET", `/bookings/${BOOKING_ID}`)).json()).toMatchObject({
+      arrivedAt: "2027-01-12T21:40:00.000Z",
+      kwh: 18.4,
+    });
+  });
+
+  it("sends no energy and no check-in before either happened", async () => {
+    expect((await send("GET", `/bookings/${BOOKING_ID}`)).json()).toMatchObject({
+      arrivedAt: null,
+      kwh: null,
+    });
+  });
+
   it("hides the address from the driver of a request", async () => {
     given(
       bookingDetail(USER_ID, {

@@ -77,6 +77,8 @@ const booking = {
   location: { lat: 53.32651, lng: -6.25549 },
   timezone: "Europe/Dublin",
   driver: { rating: null, reviewCount: 1, isNew: true, completedBookings: 2 },
+  arrivedAt: null,
+  kwh: null,
 };
 
 const receipt = {

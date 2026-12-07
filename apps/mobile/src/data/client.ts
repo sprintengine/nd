@@ -68,12 +68,7 @@ export type ChargerDetail = ChargerListing &
   };
 
 /** A booking in a list, with what the session delivered. */
-export type BookingWithEnergy = Booking & {
-  /** Gap: energy delivered, for the host's and driver's past bookings (receipt has it per booking). */
-  readonly kwh: number | null;
-  /** Gap: when the driver checked in, once arrived. */
-  readonly arrivedAt: string | null;
-};
+export type BookingWithEnergy = Booking;
 
 /** The signed-in person as Account shows them. */
 export type Profile = Me & {

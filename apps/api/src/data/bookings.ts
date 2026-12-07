@@ -5,6 +5,7 @@ import {
   formatTimeRange,
   hosts,
   payments,
+  sessions,
   stripeWebhookEvents,
   users,
 } from "@nd/db";
@@ -267,6 +268,16 @@ function bookingDetailQuery(db: Executor, where: SQL | undefined) {
         stripeCustomerId: users.stripeCustomerId,
       },
       payment: payments,
+      energy: {
+        // What the booking's ended sessions delivered: the reconciled figure, or
+        // the meter's difference before reconciliation. Null while none has ended.
+        kwh: sql<string | null>`(
+          select sum(coalesce(${sessions.kwh}, (${sessions.meterStopWh} - ${sessions.meterStartWh}) / 1000.0))
+          from ${sessions}
+          where ${sessions.bookingId} = ${bookings.id}
+            and ${sessions.status} in ('stopped', 'needs_review', 'reconciled')
+        )`,
+      },
     })
     .from(bookings)
     .innerJoin(chargers, eq(chargers.id, bookings.chargerId))

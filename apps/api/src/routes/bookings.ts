@@ -42,7 +42,7 @@ export function bookingView(
   viewerId: string,
   standings?: ReadonlyMap<string, DriverStanding>,
 ): Booking {
-  const { booking, charger, host, driver, payment } = detail;
+  const { booking, charger, host, driver, payment, energy } = detail;
   const role = host.userId === viewerId ? "host" : "driver";
   const addressVisible = role === "host" || driverSeesAddress(booking.status);
   return {
@@ -69,6 +69,8 @@ export function bookingView(
     location: addressVisible ? charger.location : null,
     timezone: charger.timezone,
     driver: role === "host" ? (standings?.get(booking.driverId) ?? null) : null,
+    arrivedAt: booking.arrivedAt?.toISOString() ?? null,
+    kwh: energy.kwh === null ? null : Math.round(Number(energy.kwh) * 1000) / 1000,
   };
 }
 
