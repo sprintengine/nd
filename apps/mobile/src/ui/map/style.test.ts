@@ -6,7 +6,12 @@ import { attribution, mapStyle, OPENFREEMAP, tileHost } from "./style.ts";
 interface Style {
   sources: Record<string, { url?: string }>;
   glyphs: string;
-  layers: { id: string; "source-layer"?: string; layout?: { "text-font"?: string[] } }[];
+  layers: {
+    id: string;
+    "source-layer"?: string;
+    filter?: unknown;
+    layout?: { "text-font"?: string[] };
+  }[];
 }
 
 describe("tileHost", () => {
@@ -33,6 +38,20 @@ describe("mapStyle", () => {
       mapStyle(OPENFREEMAP) as Parameters<typeof validateStyleMin>[0],
     );
     expect(errors.map((e) => e.message)).toEqual([]);
+  });
+
+  it("keeps the names of areas clear of the searcher's dot, and stays valid", () => {
+    const you = { lat: 53.3256, lng: -6.2569 };
+    const style = mapStyle(OPENFREEMAP, you) as Style;
+    const names = style.layers.find((l) => l.id === "area-name");
+    expect(JSON.stringify(names?.filter)).toContain('["!",["within",');
+    expect(
+      validateStyleMin(style as unknown as Parameters<typeof validateStyleMin>[0]).map(
+        (e) => e.message,
+      ),
+    ).toEqual([]);
+    const plain = (mapStyle(OPENFREEMAP) as Style).layers.find((l) => l.id === "area-name");
+    expect(JSON.stringify(plain?.filter)).not.toContain("within");
   });
 
   it("draws no points of interest and labels only in fonts the host serves", () => {

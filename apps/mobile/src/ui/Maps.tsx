@@ -74,6 +74,15 @@ export function PriceMap({
     size === undefined ? undefined : framePadding(size, { top: topInset, bottom: bottomInset });
   const bounds = boundsOf(region ?? regionFor(pins, you));
   const ordered = useMemo(() => selectedLast(pins, selectedId), [pins, selectedId]);
+  // A new style reloads the whole map, so it changes only when the dot moves.
+  const [lat, lng] = [you?.lat, you?.lng];
+  const look = useMemo(
+    () =>
+      lat === undefined || lng === undefined
+        ? STYLE
+        : (mapStyle(TILE_HOST, { lat, lng }) as MapProps["mapStyle"]),
+    [lat, lng],
+  );
 
   // The map frames the pins once. It frames them again only when the set of
   // pins changes, such as after a filter, so choosing a pin or the sheet
@@ -96,7 +105,7 @@ export function PriceMap({
       }}
     >
       {padding === undefined ? null : (
-        <Map style={StyleSheet.absoluteFill} {...LOOK} {...(still ? STILL : {})}>
+        <Map style={StyleSheet.absoluteFill} {...LOOK} mapStyle={look} {...(still ? STILL : {})}>
           <Camera ref={camera} initialViewState={{ bounds, padding }} />
           {you === undefined ? null : (
             <Marker lngLat={[you.lng, you.lat]} anchor="center">

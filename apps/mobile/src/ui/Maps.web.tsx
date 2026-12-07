@@ -24,7 +24,9 @@ import { mapStyle, TILE_HOST } from "./map/style.ts";
  * points that the map projects them to. Without WebGL, or when tiles fail,
  * the map stays a plain dark surface.
  */
-const STYLE = mapStyle(TILE_HOST) as NonNullable<MapOptions["style"]>;
+const glStyle = (keepClear?: LatLng) =>
+  mapStyle(TILE_HOST, keepClear) as NonNullable<MapOptions["style"]>;
+const STYLE = glStyle();
 
 /** Where to look: the pins' box with the overlays' room, or a centre and a zoom. */
 type Frame =
@@ -54,6 +56,7 @@ function cameraFor(frame: Frame, size: Size): Camera {
 function GlView({
   frame,
   frameKey,
+  keepClear,
   interactive,
   marks,
   credit,
@@ -63,6 +66,8 @@ function GlView({
   readonly frame: Frame;
   /** The map frames itself again only when this changes; see Maps.tsx. */
   readonly frameKey: string;
+  /** The searcher's dot, which the names of areas keep clear of; see mapStyle. */
+  readonly keepClear?: LatLng | undefined;
   readonly interactive: boolean;
   readonly marks: (at: Project) => ReactNode;
   /** Where the credit sits, or false when the screen shows it beside the map. */
@@ -75,6 +80,8 @@ function GlView({
   const [size, setSize] = useState<Size>();
   const latest = useRef<{ frame: Frame; size?: Size }>({ frame });
   const framed = useRef(frameKey);
+  // A map keeps the style that it starts with.
+  const look = useRef(keepClear === undefined ? STYLE : glStyle(keepClear));
   const [map, setMap] = useState<GlMap>();
   // Whether the map has drawn everything it can, which the screenshot walk waits for.
   const [settled, setSettled] = useState(false);
@@ -92,7 +99,7 @@ function GlView({
       try {
         gl = new GlMap({
           container: element,
-          style: STYLE,
+          style: look.current,
           interactive,
           attributionControl: false,
           dragRotate: false,
@@ -189,6 +196,7 @@ export function PriceMap({
     <GlView
       frame={frame}
       frameKey={pinSetKey(pins)}
+      keepClear={you}
       interactive={!still}
       style={style}
       credit={credit ? { bottom: bottomInset + 4 } : false}

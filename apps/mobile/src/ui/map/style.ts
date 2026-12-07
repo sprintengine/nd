@@ -1,3 +1,4 @@
+import type { LatLng } from "./pins.ts";
 import shipped from "./style.json";
 
 /**
@@ -16,12 +17,48 @@ export function tileHost(setting: string | undefined): string {
   return host === "" ? OPENFREEMAP : host;
 }
 
+interface Layer {
+  readonly id: string;
+  filter?: unknown;
+}
+
 /**
  * The shipped style, pointed at a tile host. MapLibre Native and MapLibre GL JS
  * each have their own type for a style, so each map names its own.
+ *
+ * With `keepClear`, the names of areas leave out any area whose label point is
+ * close to that spot. The searcher's dot sits there, and the name of the area
+ * that they are searching in would otherwise sit on top of it.
  */
-export function mapStyle(host: string): unknown {
-  return JSON.parse(JSON.stringify(shipped).replaceAll(OPENFREEMAP, host));
+export function mapStyle(host: string, keepClear?: LatLng): unknown {
+  const style = JSON.parse(JSON.stringify(shipped).replaceAll(OPENFREEMAP, host)) as {
+    layers: Layer[];
+  };
+  const names = style.layers.find((l) => l.id === "area-name");
+  if (keepClear !== undefined && names !== undefined)
+    names.filter = ["all", names.filter, ["!", ["within", around(keepClear)]]];
+  return style;
+}
+
+/**
+ * A box about 500 metres wide and 450 metres tall around a spot. At the zoom of
+ * the home card, an area's name spreads about that far around its point.
+ */
+function around({ lat, lng }: LatLng) {
+  const dLat = 0.002;
+  const dLng = 0.004;
+  return {
+    type: "Polygon",
+    coordinates: [
+      [
+        [lng - dLng, lat - dLat],
+        [lng + dLng, lat - dLat],
+        [lng + dLng, lat + dLat],
+        [lng - dLng, lat + dLat],
+        [lng - dLng, lat - dLat],
+      ],
+    ],
+  };
 }
 
 /**
