@@ -27,7 +27,6 @@ import type {
   Me,
   OwnReview,
   PendingReviews,
-  RatingSummary,
   Receipt,
   ReviewInput,
   ReviewPage,
@@ -65,15 +64,7 @@ export type ChargerDetail = ChargerListing & AreaExtras;
 export type BookingWithEnergy = Booking;
 
 /** The signed-in person as Account shows them. */
-export type Profile = Me & {
-  /** Gap: the area they live in, as they gave it. */
-  readonly area: string;
-  /** Gap: when they joined. */
-  readonly memberSince: string;
-  /** Gap: their own ratings, as a driver and (for hosts) as a host. */
-  readonly driverRating: RatingSummary;
-  readonly hostRating: RatingSummary | null;
-};
+export type Profile = Me;
 
 /** A host's charger with its live connection state, for the host screens. */
 export type HostChargerDetail = HostCharger &

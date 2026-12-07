@@ -185,7 +185,6 @@ export const ME = {
   name: "Cathal Byrne",
   email: "cathal@example.com",
   phone: "+353 87 ••• 4412",
-  area: "Ranelagh",
   memberSinceDaysAgo: 270,
   plate: "26-D-10421",
   card: { brand: "visa", last4: "4821", expMonth: 9, expYear: 2028 },

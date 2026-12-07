@@ -815,7 +815,6 @@ export function createMockClient(
         phoneVerified: true,
         isHost: host,
         host: host ? { id: demoId(5, 1), payoutStatus: "enabled", payoutsEnabled: true } : null,
-        area: ME.area,
         memberSince: iso(new Date(now().getTime() - ME.memberSinceDaysAgo * DAY)),
         driverRating: summarizeRating(scenario === "new" ? null : 4.9, scenario === "new" ? 0 : 6),
         hostRating: host ? summarizeRating(4.8, 31) : null,

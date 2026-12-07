@@ -46,6 +46,8 @@ describe("magic link", () => {
       emailVerified: true,
       phoneVerified: false,
       isHost: false,
+      driverRating: { rating: null, reviewCount: 0, isNew: true },
+      hostRating: null,
     });
   });
 });

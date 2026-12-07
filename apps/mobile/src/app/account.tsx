@@ -61,9 +61,7 @@ export default function Account() {
           <T v="l" accessibilityRole="header">
             {me.name}
           </T>
-          <T v="s">
-            {me.area} · since {monthYear(new Date(me.memberSince))}
-          </T>
+          <T v="s">Joined {monthYear(new Date(me.memberSince))}</T>
         </View>
       </View>
 

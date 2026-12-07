@@ -1980,6 +1980,61 @@
                 "type": "null"
               }
             ]
+          },
+          "memberSince": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+            "description": "When the account was created"
+          },
+          "driverRating": {
+            "type": "object",
+            "properties": {
+              "rating": {
+                "description": "Average of visible reviews, to one decimal place; null while fewer than 3 (show \"New\")",
+                "type": ["number", "null"]
+              },
+              "reviewCount": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991,
+                "description": "Visible reviews"
+              },
+              "isNew": {
+                "type": "boolean",
+                "description": "Fewer than 3 visible reviews: show \"New\""
+              }
+            },
+            "required": ["rating", "reviewCount", "isNew"],
+            "description": "What hosts said about the user as a driver"
+          },
+          "hostRating": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "rating": {
+                    "description": "Average of visible reviews, to one decimal place; null while fewer than 3 (show \"New\")",
+                    "type": ["number", "null"]
+                  },
+                  "reviewCount": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991,
+                    "description": "Visible reviews"
+                  },
+                  "isNew": {
+                    "type": "boolean",
+                    "description": "Fewer than 3 visible reviews: show \"New\""
+                  }
+                },
+                "required": ["rating", "reviewCount", "isNew"]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What drivers said about the user as a host; null when not a host"
           }
         },
         "required": [
@@ -1991,7 +2046,10 @@
           "phoneNumber",
           "phoneVerified",
           "isHost",
-          "host"
+          "host",
+          "memberSince",
+          "driverRating",
+          "hostRating"
         ]
       },
       "CardSetupInput": {
@@ -4478,6 +4536,63 @@
                 "type": "null"
               }
             ]
+          },
+          "memberSince": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+            "description": "When the account was created"
+          },
+          "driverRating": {
+            "type": "object",
+            "properties": {
+              "rating": {
+                "description": "Average of visible reviews, to one decimal place; null while fewer than 3 (show \"New\")",
+                "type": ["number", "null"]
+              },
+              "reviewCount": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991,
+                "description": "Visible reviews"
+              },
+              "isNew": {
+                "type": "boolean",
+                "description": "Fewer than 3 visible reviews: show \"New\""
+              }
+            },
+            "required": ["rating", "reviewCount", "isNew"],
+            "additionalProperties": false,
+            "description": "What hosts said about the user as a driver"
+          },
+          "hostRating": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "rating": {
+                    "description": "Average of visible reviews, to one decimal place; null while fewer than 3 (show \"New\")",
+                    "type": ["number", "null"]
+                  },
+                  "reviewCount": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991,
+                    "description": "Visible reviews"
+                  },
+                  "isNew": {
+                    "type": "boolean",
+                    "description": "Fewer than 3 visible reviews: show \"New\""
+                  }
+                },
+                "required": ["rating", "reviewCount", "isNew"],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What drivers said about the user as a host; null when not a host"
           }
         },
         "required": [
@@ -4489,7 +4604,10 @@
           "phoneNumber",
           "phoneVerified",
           "isHost",
-          "host"
+          "host",
+          "memberSince",
+          "driverRating",
+          "hostRating"
         ],
         "additionalProperties": false
       },

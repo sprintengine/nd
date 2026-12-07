@@ -12,6 +12,7 @@ export async function findUserWithHost(db: Executor, userId: string) {
       image: users.image,
       phone: users.phone,
       phoneVerified: users.phoneVerified,
+      createdAt: users.createdAt,
     })
     .from(users)
     .where(eq(users.id, userId))
