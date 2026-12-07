@@ -8,7 +8,10 @@ import {
   useRef,
   useState,
 } from "react";
+import { StyleSheet, View } from "react-native";
 
+import { color } from "../theme/tokens.ts";
+import { LoadFailed } from "../ui/LoadFailed.tsx";
 import type { ApiClient } from "./api/client.ts";
 import type { NdClient } from "./client.ts";
 import { createMockClient } from "./mock/client.ts";
@@ -27,7 +30,8 @@ const API_URL: string = process.env.EXPO_PUBLIC_ND_API_URL ?? "";
  * Provides the back end to every screen: the API client when
  * `EXPO_PUBLIC_ND_API_URL` is set, and the mock otherwise. The API client is
  * loaded only when it is used, so the mock never loads the native modules
- * that the session needs (the keychain, the browser for sign-in).
+ * that the session needs (the keychain, the browser for sign-in). If it
+ * cannot be loaded, the app says so and offers to try again.
  */
 export function DataProvider({
   children,
@@ -39,15 +43,40 @@ export function DataProvider({
   const [value, setValue] = useState<NdClient | undefined>(
     () => client ?? (API_URL === "" ? createMockClient() : undefined),
   );
+  const [failure, setFailure] = useState<unknown>(undefined);
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     if (value !== undefined) return;
-    void import("./api/native.ts").then(({ createNativeApiClient }) => {
-      setValue(createNativeApiClient(API_URL));
-    });
-  }, [value]);
-  if (value === undefined) return null;
+    let live = true;
+    import("./api/native.ts")
+      .then(({ createNativeApiClient }) => {
+        if (live) setValue(createNativeApiClient(API_URL));
+      })
+      .catch((error: unknown) => {
+        if (live) setFailure(error);
+      });
+    return () => {
+      live = false;
+    };
+  }, [value, attempt]);
+  const retry = useCallback(() => {
+    setFailure(undefined);
+    setAttempt((n) => n + 1);
+  }, []);
+  if (value === undefined) {
+    if (failure === undefined) return null;
+    return (
+      <View style={styles.page}>
+        <LoadFailed error={failure} onRetry={retry} />
+      </View>
+    );
+  }
   return <ClientContext value={value}>{children}</ClientContext>;
 }
+
+const styles = StyleSheet.create({
+  page: { flex: 1, backgroundColor: color.bg, justifyContent: "center" },
+});
 
 /** The API client, with its session; undefined on the mock. */
 export function useApiClient(): ApiClient | undefined {
