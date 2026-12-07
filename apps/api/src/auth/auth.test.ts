@@ -84,6 +84,19 @@ describe("createAuth", () => {
     expect(auth.options.plugins.map((plugin) => plugin.id)).toContain("expo");
   });
 
+  it("refuses a sign-in that would return to another app's scheme, under test as in production", async () => {
+    const { auth } = setup();
+    expect(auth.options.advanced.disableOriginCheck).toBe(false);
+    const response = await auth.handler(
+      new Request("http://localhost:3000/auth/sign-in/magic-link", {
+        method: "POST",
+        headers: { "content-type": "application/json", "expo-origin": "otherapp://" },
+        body: JSON.stringify({ email: "dev@example.com", callbackURL: "otherapp://signed-in" }),
+      }),
+    );
+    expect(response.status).toBe(403);
+  });
+
   it("uses our id generator", () => {
     const generateId = setup().auth.options.advanced.database.generateId as
       ((options: { model: string }) => string) | undefined;

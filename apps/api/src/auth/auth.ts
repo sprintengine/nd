@@ -175,6 +175,10 @@ export function createAuth({ config, db, ids, email, sms }: AuthDeps) {
       max: 100,
     },
     advanced: {
+      // Better Auth skips its Origin and callbackURL checks when NODE_ENV is
+      // "test" unless this is set, so the tests would not run the checks that
+      // production runs. Setting it keeps them on everywhere.
+      disableOriginCheck: false,
       useSecureCookies: config.secureCookies,
       ipAddress: { ipAddressHeaders: [CLIENT_IP_HEADER] },
       database: { generateId: () => ids.newId() },
