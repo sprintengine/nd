@@ -79,6 +79,7 @@ export function bookingDetail(
       userId: HOST_USER_ID,
       cancellationCutoffMinutes: 120,
       stripeAccountId: "acct_host",
+      name: "Niamh Walsh",
       ...overrides.host,
     },
     driver: { name: "Cian Byrne", stripeCustomerId: "cus_1", ...overrides.driver },

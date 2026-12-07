@@ -56,11 +56,7 @@ interface AreaExtras {
 }
 
 /** A search result as the nearby list shows it. */
-export type NearbyCharger = ChargerSearchResult &
-  AreaExtras & {
-    /** Gap: search results carry the host's rating but not their first name. */
-    readonly hostFirstName: string;
-  };
+export type NearbyCharger = ChargerSearchResult & AreaExtras;
 
 /** A listing as the charger screen shows it. */
 export type ChargerDetail = ChargerListing &
@@ -75,8 +71,6 @@ export type ChargerDetail = ChargerListing &
 export type BookingWithEnergy = Booking & {
   /** Gap: energy delivered, for the host's and driver's past bookings (receipt has it per booking). */
   readonly kwh: number | null;
-  /** Gap: the host's first name, for the driver's bookings ("Aoife's charger"). */
-  readonly hostFirstName: string;
   /** Gap: when the driver checked in, once arrived. */
   readonly arrivedAt: string | null;
 };

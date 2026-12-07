@@ -10,6 +10,7 @@ import {
 } from "@nd/db";
 import type { BookingStatus, CancelledBy, Currency, PaymentStatus } from "@nd/domain";
 import { and, desc, eq, inArray, type SQL, sql } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 
 import { isSlotTaken } from "../bookings/rules.ts";
 
@@ -239,6 +240,9 @@ export function insertBookingWithPayment(
     });
 }
 
+/** The host's user row, joined beside the driver's. */
+const hostUsers = alias(users, "host_users");
+
 /** Bookings with their charger, host, driver and payment, matching `where`. */
 function bookingDetailQuery(db: Executor, where: SQL | undefined) {
   return db
@@ -256,6 +260,7 @@ function bookingDetailQuery(db: Executor, where: SQL | undefined) {
         userId: hosts.userId,
         cancellationCutoffMinutes: hosts.cancellationCutoffMinutes,
         stripeAccountId: hosts.stripeAccountId,
+        name: hostUsers.name,
       },
       driver: {
         name: users.name,
@@ -266,6 +271,7 @@ function bookingDetailQuery(db: Executor, where: SQL | undefined) {
     .from(bookings)
     .innerJoin(chargers, eq(chargers.id, bookings.chargerId))
     .innerJoin(hosts, eq(hosts.id, chargers.hostId))
+    .innerJoin(hostUsers, eq(hostUsers.id, hosts.userId))
     .innerJoin(users, eq(users.id, bookings.driverId))
     .leftJoin(payments, eq(payments.bookingId, bookings.id))
     .where(where);

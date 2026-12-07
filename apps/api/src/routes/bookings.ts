@@ -7,6 +7,7 @@ import {
   createBookingBodySchema,
   createdBookingSchema,
   type DriverStanding,
+  firstNameOf,
   hostBookingListQuerySchema,
 } from "@nd/domain";
 import type { FastifyInstance } from "fastify";
@@ -56,7 +57,8 @@ export function bookingView(
     currency: booking.currency,
     kwhCap: booking.kwhCap,
     vehiclePlate: booking.vehiclePlate,
-    driverFirstName: role === "host" ? (driver.name.trim().split(/\s+/)[0] ?? "") : null,
+    driverFirstName: role === "host" ? firstNameOf(driver.name) : null,
+    hostFirstName: firstNameOf(host.name),
     createdAt: booking.createdAt.toISOString(),
     cancelledAt: booking.cancelledAt?.toISOString() ?? null,
     cancelledBy: booking.cancelledBy,

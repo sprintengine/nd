@@ -57,6 +57,7 @@ export const chargerSearchResultSchema = z
     currency: currencySchema,
     kwhCap: z.number().nullable(),
     instantBook: z.boolean(),
+    hostFirstName: z.string().describe("The host's first name only, never their surname"),
     ...ratingSummaryFields,
   })
   .describe("The rating is the host's, from drivers' reviews of all their chargers")

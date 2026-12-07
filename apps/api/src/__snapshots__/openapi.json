@@ -551,6 +551,10 @@
             "description": "Shown to the host only",
             "type": ["string", "null"]
           },
+          "hostFirstName": {
+            "type": "string",
+            "description": "The host's first name only, never their surname"
+          },
           "createdAt": {
             "type": "string",
             "format": "date-time",
@@ -660,6 +664,7 @@
           "kwhCap",
           "vehiclePlate",
           "driverFirstName",
+          "hostFirstName",
           "createdAt",
           "cancelledAt",
           "cancelledBy",
@@ -736,6 +741,10 @@
           "driverFirstName": {
             "description": "Shown to the host only",
             "type": ["string", "null"]
+          },
+          "hostFirstName": {
+            "type": "string",
+            "description": "The host's first name only, never their surname"
           },
           "createdAt": {
             "type": "string",
@@ -864,6 +873,7 @@
           "kwhCap",
           "vehiclePlate",
           "driverFirstName",
+          "hostFirstName",
           "createdAt",
           "cancelledAt",
           "cancelledBy",
@@ -933,6 +943,10 @@
           "instantBook": {
             "type": "boolean"
           },
+          "hostFirstName": {
+            "type": "string",
+            "description": "The host's first name only, never their surname"
+          },
           "rating": {
             "description": "Average of visible reviews, to one decimal place; null while fewer than 3 (show \"New\")",
             "type": ["number", "null"]
@@ -960,6 +974,7 @@
           "currency",
           "kwhCap",
           "instantBook",
+          "hostFirstName",
           "rating",
           "reviewCount",
           "isNew"
@@ -2893,6 +2908,10 @@
             "description": "Shown to the host only",
             "type": ["string", "null"]
           },
+          "hostFirstName": {
+            "type": "string",
+            "description": "The host's first name only, never their surname"
+          },
           "createdAt": {
             "type": "string",
             "format": "date-time",
@@ -3004,6 +3023,7 @@
           "kwhCap",
           "vehiclePlate",
           "driverFirstName",
+          "hostFirstName",
           "createdAt",
           "cancelledAt",
           "cancelledBy",
@@ -3081,6 +3101,10 @@
           "driverFirstName": {
             "description": "Shown to the host only",
             "type": ["string", "null"]
+          },
+          "hostFirstName": {
+            "type": "string",
+            "description": "The host's first name only, never their surname"
           },
           "createdAt": {
             "type": "string",
@@ -3212,6 +3236,7 @@
           "kwhCap",
           "vehiclePlate",
           "driverFirstName",
+          "hostFirstName",
           "createdAt",
           "cancelledAt",
           "cancelledBy",
@@ -3283,6 +3308,10 @@
           "instantBook": {
             "type": "boolean"
           },
+          "hostFirstName": {
+            "type": "string",
+            "description": "The host's first name only, never their surname"
+          },
           "rating": {
             "description": "Average of visible reviews, to one decimal place; null while fewer than 3 (show \"New\")",
             "type": ["number", "null"]
@@ -3310,6 +3339,7 @@
           "currency",
           "kwhCap",
           "instantBook",
+          "hostFirstName",
           "rating",
           "reviewCount",
           "isNew"

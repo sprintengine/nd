@@ -857,7 +857,11 @@ describe("reading bookings", () => {
       address: "7 Test Row, Dublin 6",
     });
     const asDriver = await call("GET", `/bookings/${body.id}`, driver);
-    expect(asDriver.json()).toMatchObject({ role: "driver", driverFirstName: null });
+    expect(asDriver.json()).toMatchObject({
+      role: "driver",
+      driverFirstName: null,
+      hostFirstName: expect.any(String) as unknown,
+    });
     const stranger = await h.user("aine@example.com");
     expect((await call("GET", `/bookings/${body.id}`, stranger)).statusCode).toBe(404);
 

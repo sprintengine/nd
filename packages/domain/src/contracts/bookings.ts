@@ -58,6 +58,7 @@ export const bookingSchema = z
     kwhCap: z.number().nullable(),
     vehiclePlate: z.string().nullable(),
     driverFirstName: z.string().nullable().describe("Shown to the host only"),
+    hostFirstName: z.string().describe("The host's first name only, never their surname"),
     createdAt: z.iso.datetime(),
     cancelledAt: z.iso.datetime().nullable(),
     cancelledBy: cancelledBySchema.nullable(),

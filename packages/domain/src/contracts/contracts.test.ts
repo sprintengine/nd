@@ -66,6 +66,7 @@ const booking = {
   kwhCap: 20,
   vehiclePlate: "251 D 1234",
   driverFirstName: "Seán",
+  hostFirstName: "Aoife",
   createdAt: "2027-01-10T09:00:00.000Z",
   cancelledAt: null,
   cancelledBy: null,

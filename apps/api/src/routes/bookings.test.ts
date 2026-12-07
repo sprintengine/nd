@@ -480,6 +480,7 @@ describe("reading bookings", () => {
       addressVisible: true,
       address: "7 Test Row, Dublin 6",
       driverFirstName: null,
+      hostFirstName: "Niamh",
       payment: { status: "authorised", amountCents: 1000 },
     });
   });
@@ -510,6 +511,7 @@ describe("reading bookings", () => {
         userId: USER_ID,
         cancellationCutoffMinutes: 120,
         stripeAccountId: "acct_host",
+        name: "Niamh Walsh",
       },
     });
     vi.mocked(reviewData.visibleRatings).mockResolvedValue(
@@ -594,6 +596,7 @@ describe("host answers", () => {
         userId: USER_ID,
         cancellationCutoffMinutes: 120,
         stripeAccountId: "acct_host",
+        name: "Niamh Walsh",
       },
     });
   };
@@ -737,6 +740,7 @@ describe("POST /bookings/:id/cancel", () => {
         userId: USER_ID,
         cancellationCutoffMinutes: 120,
         stripeAccountId: "acct_host",
+        name: "Niamh Walsh",
       },
     });
     await send("POST", `/bookings/${BOOKING_ID}/cancel`);
@@ -798,6 +802,7 @@ describe("POST /bookings/:id/cancel", () => {
           userId: USER_ID,
           cancellationCutoffMinutes: 120,
           stripeAccountId: "acct_host",
+          name: "Niamh Walsh",
         },
       });
       await send("POST", `/bookings/${BOOKING_ID}/cancel`);

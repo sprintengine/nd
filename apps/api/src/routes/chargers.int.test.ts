@@ -70,6 +70,9 @@ describe("GET /chargers", () => {
     expect(response.body).not.toContain(String(exact.lat));
     expect(response.body).not.toContain(String(exact.lng));
     expect(response.body).not.toContain("Test Lane");
+    // The host's first name, never the surname.
+    expect(result?.hostFirstName).toBe("Sam");
+    expect(response.body).not.toContain("Byrne");
   });
 
   it("rejects a malformed query with a problem listing each field", async () => {

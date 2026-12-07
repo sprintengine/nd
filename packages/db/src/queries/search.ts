@@ -1,6 +1,7 @@
 import {
   type ConnectorType,
   type Currency,
+  firstNameOf,
   MAX_SEARCH_RADIUS_M,
   SLOT_HOLDING_BOOKING_STATUSES,
   summarizeRating,
@@ -44,6 +45,8 @@ export interface ChargerSearchResult {
   readonly currency: Currency;
   readonly kwhCap: number | null;
   readonly instantBook: boolean;
+  /** The host's first name; never their surname. */
+  readonly hostFirstName: string;
   /**
    * The host's rating from drivers' visible reviews, across all their
    * chargers; null while they are New (fewer than three).
@@ -67,6 +70,7 @@ export interface ChargerSearchRow extends Record<string, unknown> {
   currency: Currency;
   kwh_cap: string | null;
   instant_book: boolean;
+  host_name: string;
   rating: string | null;
   review_count: number | string;
 }
@@ -127,10 +131,12 @@ export function searchChargersQuery(input: SearchChargersInput): SQL {
       rule.currency,
       rule.kwh_cap,
       rule.instant_book,
+      u.name as host_name,
       rating.rating,
       rating.review_count
     from chargers c
     join hosts h on h.id = c.host_id
+    join users u on u.id = h.user_id
     cross join lateral (
       select ar.price_per_hour_cents, ar.currency, ar.kwh_cap, ar.instant_book
       from availability_rules ar
@@ -182,6 +188,7 @@ export function toSearchResult(row: ChargerSearchRow): ChargerSearchResult {
     currency: row.currency,
     kwhCap: row.kwh_cap === null ? null : Number(row.kwh_cap),
     instantBook: row.instant_book,
+    hostFirstName: firstNameOf(row.host_name),
     ...summarizeRating(row.rating === null ? null : Number(row.rating), Number(row.review_count)),
   };
 }
