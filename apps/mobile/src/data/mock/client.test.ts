@@ -220,6 +220,38 @@ describe("mock client: on the night", () => {
     expect(client.now().getTime() - new Date(s.startAt ?? 0).getTime()).toBe(9_300_000);
   });
 
+  it("shows a one-hour booking mid-charge, with time still left in its slot", async () => {
+    const client = createMockClient({ scenario: "new", clock });
+    const { start } = nightFrom(client.now());
+    const end = new Date(start.getTime() + 3_600_000);
+    const created = await client.createBooking({
+      chargerId: aoife,
+      from: start.toISOString(),
+      to: end.toISOString(),
+      vehiclePlate: "26D1",
+    });
+    client.demo.setSession(created.id, "charging");
+    const s = await client.session(created.id);
+    expect(new Date(s.startAt ?? 0).getTime() - start.getTime()).toBe(120_000);
+    // Halfway through the 58 minutes between the start and the end of the slot.
+    expect(client.now().getTime() - new Date(s.startAt ?? 0).getTime()).toBe(1_740_000);
+    expect(client.now().getTime()).toBeLessThan(end.getTime());
+  });
+
+  it("leaves the clock alone for a booking on another night", async () => {
+    const client = createMockClient({ scenario: "new", clock });
+    const before = client.now().getTime();
+    const night = nightFrom(client.now(), 2);
+    const created = await client.createBooking({
+      chargerId: aoife,
+      from: night.start.toISOString(),
+      to: night.end.toISOString(),
+      vehiclePlate: "26D1",
+    });
+    client.demo.setSession(created.id, "charging");
+    expect(client.now().getTime() - before).toBeLessThan(1000);
+  });
+
   it("keeps the clock and tonight's booking when a session changes inside the slot", async () => {
     const client = createMockClient({ scenario: "host", clock });
     const before = client.now().getTime();

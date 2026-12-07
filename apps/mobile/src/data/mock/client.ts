@@ -47,6 +47,7 @@ import type {
   Scenario,
   StartOutcome,
 } from "../client.ts";
+import { nightFrom } from "../select.ts";
 import {
   AOIFE_REVIEWS,
   CHARGERS,
@@ -722,17 +723,19 @@ export function createMockClient(
     },
     setSession(bookingId, state: DemoSessionState) {
       const r = find(bookingId);
-      // A running session started two minutes into the slot. Shown before the
-      // slot begins, the demo clock first jumps to 2 h 35 m into the charge, so
-      // the start, the time elapsed and the time left agree with the booking.
-      // Inside the slot the clock stays put, so the night's bookings stay
-      // tonight's.
+      // A running session started two minutes into the slot. Shown for
+      // tonight's booking before its slot begins, the demo clock first jumps
+      // into the charge, so the start, the time elapsed and the time left agree
+      // with the booking. It jumps 2 h 35 m in, or halfway through a shorter
+      // slot. Inside the slot the clock stays put, and it never jumps for
+      // another night, so the home and its bookings keep to tonight.
       const began = new Date(r.start.getTime() + 2 * MINUTE);
       const running = state !== "scheduled" && state !== "starting" && state !== "failed";
-      if (running && now() < began)
-        base = new Date(
-          base.getTime() + (began.getTime() + 2 * HOUR + 35 * MINUTE - now().getTime()),
-        );
+      const tonight = nightFrom(now());
+      if (running && now() < began && r.start < tonight.end) {
+        const into = Math.min(2 * HOUR + 35 * MINUTE, (r.end.getTime() - began.getTime()) / 2);
+        base = new Date(base.getTime() + (began.getTime() + into - now().getTime()));
+      }
       const t = now();
       const startedAt = began;
       const sim: Sim = {
