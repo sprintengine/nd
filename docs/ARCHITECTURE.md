@@ -468,7 +468,7 @@ POST   /admin/bookings/:id/refund                support: refund in full or in p
 POST   /webhooks/stripe
 ```
 
-The phone app signs in through Better Auth's Expo plugin. Its requests name the app's scheme (`APP_SCHEME`, `nightdock` by default) in an `expo-origin` header, which Better Auth trusts as an origin, and after a magic link or Apple and Google the API redirects into the app with the session cookie in the URL. The app keeps that cookie in the keychain and sends it as a Cookie header on every request and on the socket.
+The phone app signs in through Better Auth's Expo plugin. Its requests name the app's scheme (`APP_SCHEME`, `nightdock` by default) in an `expo-origin` header, which Better Auth trusts as an origin, and after a magic link or Apple and Google the API redirects into the app with the session cookie in the URL. The app keeps that cookie in the keychain and sends it as a Cookie header on every request and on the socket. The app will accept such a link only for a sign-in that the same device started, by a nonce that the link carries back, so that nobody can sign another person's phone into their own account ([apps/mobile/README.md](../apps/mobile/README.md#the-api-client)).
 
 Booking a slot that ends more than 6 days ahead is 422 `beyond-booking-horizon`. Errors are `application/problem+json` (RFC 9457) with a stable `code` and the request id. Booking and hosting need a verified phone number (403 otherwise). Hosts see and change only their own chargers; any other charger id is 404. Search and listings are rate limited per client IP, and Better Auth limits its own routes.
 

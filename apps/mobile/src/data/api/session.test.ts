@@ -30,17 +30,6 @@ function fakeAuth(overrides: Partial<AuthPort> = {}) {
   let signedIn: AuthSessionData | null = null;
   const port: AuthPort = {
     getSession: vi.fn(() => Promise.resolve(ok(signedIn))),
-    sendMagicLink: vi.fn(() => Promise.resolve(ok({ status: true }))),
-    verifyMagicLink: vi.fn(() => {
-      signedIn = AOIFE;
-      return Promise.resolve(ok({}));
-    }),
-    signInSocial: vi.fn(() => {
-      signedIn = AOIFE;
-      return Promise.resolve(ok({}));
-    }),
-    sendPhoneCode: vi.fn(() => Promise.resolve(ok({}))),
-    verifyPhone: vi.fn(() => Promise.resolve(ok({}))),
     signOut: vi.fn(() => Promise.resolve(ok({}))),
     cookie: () => Promise.resolve(jar),
     storeSetCookie: vi.fn((header: string) => {
@@ -97,59 +86,6 @@ describe("createSession", () => {
     await expect(session.refresh()).rejects.toBeInstanceOf(SignInError);
     expect(session.state().status).toBe("signed-in");
     await expect(session.refresh()).resolves.toEqual({ status: "signed-out" });
-  });
-
-  it("finishes a sign-in from the API's redirect into the app, which carries the cookie", async () => {
-    const { port } = fakeAuth();
-    const session = createSession(port);
-    const cookie = encodeURIComponent("better-auth.session_token=xyz; Max-Age=2592000; Path=/");
-    await expect(
-      session.completeSignIn(`nightdock://signed-in?cookie=${cookie}`),
-    ).resolves.toMatchObject({ status: "signed-in" });
-    expect(port.storeSetCookie).toHaveBeenCalledWith(
-      "better-auth.session_token=xyz; Max-Age=2592000; Path=/",
-    );
-    await expect(session.cookie()).resolves.toBe("better-auth.session_token=xyz");
-  });
-
-  it("finishes a sign-in from a magic link's token", async () => {
-    const { port } = fakeAuth();
-    const session = createSession(port);
-    await session.completeSignIn("nightdock://signed-in?token=t0k3n&x");
-    expect(port.verifyMagicLink).toHaveBeenCalledWith("t0k3n");
-    expect(session.state().status).toBe("signed-in");
-  });
-
-  it("refuses a link without a session, and a token that Better Auth refuses", async () => {
-    const session = createSession(
-      fakeAuth({
-        verifyMagicLink: () => Promise.resolve(refused(400, "INVALID_TOKEN", "Invalid token")),
-      }).port,
-    );
-    await expect(session.completeSignIn("nightdock://signed-in")).rejects.toMatchObject({
-      code: "no-session-in-link",
-    });
-    await expect(
-      session.completeSignIn("nightdock://signed-in?token=bad#top"),
-    ).rejects.toMatchObject({ status: 400, code: "INVALID_TOKEN", message: "Invalid token" });
-    await expect(
-      createSession(
-        fakeAuth({ sendMagicLink: () => Promise.resolve(refused(429)) }).port,
-      ).sendMagicLink("a@example.com", "nightdock://signed-in"),
-    ).rejects.toMatchObject({ code: "auth-error", message: "That didn't work. Try again." });
-  });
-
-  it("passes the other sign-in steps to Better Auth", async () => {
-    const { port } = fakeAuth();
-    const session = createSession(port);
-    await session.sendMagicLink("aoife@example.com", "nightdock://signed-in");
-    expect(port.sendMagicLink).toHaveBeenCalledWith("aoife@example.com", "nightdock://signed-in");
-    await expect(session.signInSocial("apple", "nightdock://signed-in")).resolves.toMatchObject({
-      status: "signed-in",
-    });
-    await session.sendPhoneCode("+353861234567");
-    await session.verifyPhone("+353861234567", "123456");
-    expect(port.verifyPhone).toHaveBeenCalledWith("+353861234567", "123456");
   });
 
   it("keeps a renewed cookie, and forgets the session when the API says it expired", async () => {

@@ -42,22 +42,12 @@ export interface AuthSessionData {
   };
 }
 
-export type SocialProvider = "apple" | "google";
-
-/** What the session needs of Better Auth's client. */
+/**
+ * What the session needs of Better Auth's client. Signing in is not here yet:
+ * the sign-in stage adds it together with its screens (see the README).
+ */
 export interface AuthPort {
   readonly getSession: () => Promise<AuthResult<AuthSessionData | null>>;
-  /** Emails a magic link that opens `callbackURL` in the app once it has signed in. */
-  readonly sendMagicLink: (email: string, callbackURL: string) => Promise<AuthResult<unknown>>;
-  /** Signs in with the token from a magic link that the app opened itself. */
-  readonly verifyMagicLink: (token: string) => Promise<AuthResult<unknown>>;
-  /** Signs in with Apple or Google in the system browser, then returns to `callbackURL`. */
-  readonly signInSocial: (
-    provider: SocialProvider,
-    callbackURL: string,
-  ) => Promise<AuthResult<unknown>>;
-  readonly sendPhoneCode: (phoneNumber: string) => Promise<AuthResult<unknown>>;
-  readonly verifyPhone: (phoneNumber: string, code: string) => Promise<AuthResult<unknown>>;
   readonly signOut: () => Promise<AuthResult<unknown>>;
   /** The stored session cookie as a Cookie header, or "". */
   readonly cookie: () => Promise<string>;
@@ -67,7 +57,7 @@ export interface AuthPort {
   readonly clearCookie: () => Promise<void>;
 }
 
-/** A sign-in step that Better Auth refused. */
+/** Better Auth could not say who is signed in. */
 export class SignInError extends Error {
   override readonly name = "SignInError";
   readonly status: number;
@@ -80,7 +70,7 @@ export class SignInError extends Error {
   }
 }
 
-/** The session as the app uses it. Sign-in screens (a later stage) build on these calls. */
+/** The session as the app uses it. */
 export interface Session {
   state(): SessionState;
   /** Calls `listener` on every change of state; returns the unsubscribe. */
@@ -93,41 +83,8 @@ export interface Session {
   absorbSetCookie(header: string): void;
   /** The API refused a request with 401, so the stored session is no longer valid. */
   expired(): void;
-
-  /** Emails a magic link. The link opens `callbackURL` in the app, signed in. */
-  sendMagicLink(email: string, callbackURL: string): Promise<void>;
-  /**
-   * Finishes a sign-in from a link into the app. The API's redirect carries
-   * the session cookie (`cookie`), or a magic link carries its `token`.
-   */
-  completeSignIn(url: string): Promise<SessionState>;
-  signInSocial(provider: SocialProvider, callbackURL: string): Promise<SessionState>;
-  sendPhoneCode(phoneNumber: string): Promise<void>;
-  verifyPhone(phoneNumber: string, code: string): Promise<SessionState>;
   /** Signs out on this device, and on the API when it can be reached. Never fails. */
   signOut(): Promise<void>;
-}
-
-function unwrap<T>(result: AuthResult<T>): T {
-  if (result.error !== null) {
-    const { status, code, message } = result.error;
-    throw new SignInError(status, code ?? "auth-error", message ?? "That didn't work. Try again.");
-  }
-  return result.data;
-}
-
-/** The query parameters of a URL, without needing a full URL parser. */
-function paramsOf(url: string): Map<string, string> {
-  const query = url.split("#")[0]?.split("?")[1] ?? "";
-  const params = new Map<string, string>();
-  for (const pair of query.split("&")) {
-    if (pair === "") continue;
-    const at = pair.indexOf("=");
-    const key = at === -1 ? pair : pair.slice(0, at);
-    const value = at === -1 ? "" : pair.slice(at + 1);
-    params.set(decodeURIComponent(key), decodeURIComponent(value.replaceAll("+", " ")));
-  }
-  return params;
 }
 
 function sameState(a: SessionState, b: SessionState): boolean {
@@ -191,30 +148,6 @@ export function createSession(auth: AuthPort): Session {
       if (state.status === "signed-out") return;
       set({ status: "signed-out" });
       void auth.clearCookie().catch(() => undefined);
-    },
-
-    async sendMagicLink(email, callbackURL) {
-      unwrap(await auth.sendMagicLink(email, callbackURL));
-    },
-    async completeSignIn(url) {
-      const params = paramsOf(url);
-      const cookie = params.get("cookie") ?? "";
-      const token = params.get("token") ?? "";
-      if (cookie !== "") await auth.storeSetCookie(cookie);
-      else if (token !== "") unwrap(await auth.verifyMagicLink(token));
-      else throw new SignInError(400, "no-session-in-link", "That link didn't sign you in.");
-      return refresh();
-    },
-    async signInSocial(provider, callbackURL) {
-      unwrap(await auth.signInSocial(provider, callbackURL));
-      return refresh();
-    },
-    async sendPhoneCode(phoneNumber) {
-      unwrap(await auth.sendPhoneCode(phoneNumber));
-    },
-    async verifyPhone(phoneNumber, code) {
-      unwrap(await auth.verifyPhone(phoneNumber, code));
-      return refresh();
     },
     async signOut() {
       // The cookie goes either way; if the API cannot be told, its session lapses on its own.

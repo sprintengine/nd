@@ -82,12 +82,20 @@ export function createApiClient(deps: ApiClientDeps): ApiClient {
     onChange: changed,
   });
 
+  // The socket is opened with one person's cookie, so it belongs to that
+  // person. When someone else signs in, it is closed and opened again.
+  const initial = session.state();
+  let socketUser = initial.status === "signed-in" ? initial.user.id : undefined;
   session.subscribe((state) => {
-    if (state.status === "signed-in") realtime.start();
-    else realtime.stop();
+    const user = state.status === "signed-in" ? state.user.id : undefined;
+    if (user !== socketUser) {
+      if (socketUser !== undefined) realtime.stop();
+      if (user !== undefined) realtime.start();
+      socketUser = user;
+    }
     changed();
   });
-  if (session.state().status === "signed-in") realtime.start();
+  if (socketUser !== undefined) realtime.start();
 
   /** Runs a request that changes something, then tells the screens. */
   async function change<T>(request: Promise<T>): Promise<T> {

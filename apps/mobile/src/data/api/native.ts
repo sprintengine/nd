@@ -7,7 +7,6 @@
 import { expoClient, getSetCookie, storageAdapter } from "@better-auth/expo/client";
 import { REALTIME_PATH } from "@nd/domain";
 import { createAuthClient } from "better-auth/client";
-import { magicLinkClient, phoneNumberClient } from "better-auth/client/plugins";
 import * as SecureStore from "expo-secure-store";
 import { AppState } from "react-native";
 
@@ -35,22 +34,12 @@ type NativeSocketConstructor = new (
 function authPort(apiUrl: string): AuthPort {
   const client = createAuthClient({
     baseURL: `${apiUrl}${AUTH_PATH}`,
-    plugins: [
-      expoClient({ scheme: SCHEME, storagePrefix: STORAGE_PREFIX, storage: SecureStore }),
-      magicLinkClient(),
-      phoneNumberClient(),
-    ],
+    plugins: [expoClient({ scheme: SCHEME, storagePrefix: STORAGE_PREFIX, storage: SecureStore })],
   });
   // The same store object as the client's, so writes to the cookie are serialised.
   const storage = storageAdapter(SecureStore);
   return {
     getSession: () => client.getSession(),
-    sendMagicLink: (email, callbackURL) => client.signIn.magicLink({ email, callbackURL }),
-    verifyMagicLink: (token) => client.magicLink.verify({ query: { token } }),
-    signInSocial: (provider, callbackURL) => client.signIn.social({ provider, callbackURL }),
-    sendPhoneCode: (phoneNumber) => client.phoneNumber.sendOtp({ phoneNumber }),
-    verifyPhone: (phoneNumber, code) =>
-      client.phoneNumber.verify({ phoneNumber, code, updatePhoneNumber: true }),
     signOut: () => client.signOut(),
     cookie: () => client.getCookie(),
     async storeSetCookie(header) {

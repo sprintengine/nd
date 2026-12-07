@@ -39,11 +39,6 @@ function setup(routes: Record<string, Route | FakeReply>) {
         data: { user: { id: "u", email: "a@example.com", name: "Aoife" } },
         error: null,
       }),
-    sendMagicLink: vi.fn(),
-    verifyMagicLink: vi.fn(),
-    signInSocial: vi.fn(),
-    sendPhoneCode: vi.fn(),
-    verifyPhone: vi.fn(),
     signOut: vi.fn(() => Promise.resolve({ data: {}, error: null })),
     cookie: () => Promise.resolve("better-auth.session_token=abc"),
     storeSetCookie: () => Promise.resolve(),
@@ -395,5 +390,29 @@ describe("createApiClient", () => {
       realtime: () => ({ start, stop: vi.fn() }),
     });
     expect(start).toHaveBeenCalledOnce();
+  });
+
+  it("opens the socket again when someone else signs in, and not for a change to the same person", async () => {
+    let user = { id: "u", email: "a@example.com", name: "A", phoneNumberVerified: false };
+    const session = createSession({
+      getSession: () => Promise.resolve({ data: { user }, error: null }),
+    } as AuthPort);
+    const start = vi.fn();
+    const stop = vi.fn();
+    createApiClient({
+      session,
+      http: { request: vi.fn() },
+      realtime: () => ({ start, stop }),
+    });
+    await session.refresh();
+    expect(start).toHaveBeenCalledOnce();
+    user = { ...user, phoneNumberVerified: true };
+    await session.refresh();
+    expect(stop).not.toHaveBeenCalled();
+    user = { id: "v", email: "b@example.com", name: "B", phoneNumberVerified: false };
+    await session.refresh();
+    expect(stop).toHaveBeenCalledOnce();
+    expect(start).toHaveBeenCalledTimes(2);
+    expect(stop.mock.invocationCallOrder[0]).toBeLessThan(start.mock.invocationCallOrder[1] ?? 0);
   });
 });
