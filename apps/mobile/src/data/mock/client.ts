@@ -606,7 +606,6 @@ export function createMockClient(
       maxSessionsPerDay: 1,
       nightRateWindow: { start: hostSettings.from, end: hostSettings.to },
       publishBlockers: [],
-      name: HOST_CHARGER.name,
       area: HOST_CHARGER.area,
       finish: HOST_CHARGER.finish,
       lastHeartbeatAt: iso(new Date(now().getTime() - (live ? 1 : 3) * MINUTE)),

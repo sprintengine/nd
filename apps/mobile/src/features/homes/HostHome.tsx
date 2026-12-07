@@ -18,6 +18,7 @@ import { T } from "../../ui/T.tsx";
 import { Tap } from "../../ui/Tap.tsx";
 import { IconButton } from "../../ui/TopBar.tsx";
 import { Zappi } from "../../ui/Zappi.tsx";
+import { streetOf } from "../journey2/booking-view.ts";
 import { lightFor } from "../journey3/host.tsx";
 import { SEARCH_CENTRE } from "../location.ts";
 import { MapCard, NearbyGroup, SeeAll } from "../nearby.tsx";
@@ -78,7 +79,7 @@ export function HostHome() {
     (b) => b.status === "confirmed" && Date.parse(b.start) > now.getTime(),
   ).length;
   const requests = dash.pendingRequests.length;
-  const name = charger?.name ?? "Your charger";
+  const name = streetOf(charger?.address ?? null) ?? "Your charger";
   const light = lightFor(pill);
 
   return (

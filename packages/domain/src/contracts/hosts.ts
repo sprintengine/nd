@@ -152,7 +152,7 @@ export type ChargerSettingsPatch = z.input<typeof chargerSettingsPatchSchema>;
 
 const blockerSchema = z.object({ code: z.string(), message: z.string() });
 
-/** A charger as its host manages it: `PATCH /hosts/chargers/:id`. */
+/** A charger as its host manages it: `GET` and `PATCH /hosts/chargers/:id`. */
 export const hostChargerSchema = z
   .object({
     id: z.uuid(),
@@ -169,6 +169,10 @@ export const hostChargerSchema = z
     finish: chargerFinishSchema.nullable(),
     timezone: z.string(),
     acceptingBookings: z.boolean(),
+    lastHeartbeatAt: z.iso
+      .datetime()
+      .nullable()
+      .describe("When the charger last reported to the gateway; null before it first did"),
     pricePerHourCents: z.number().int().nullable(),
     netPerHourCents: z
       .number()

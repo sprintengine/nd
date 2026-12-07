@@ -52,6 +52,7 @@ const view = {
   payoutStatus: "enabled",
   taxDetailsComplete: true,
   currency: "EUR",
+  lastHeartbeatAt: new Date("2027-01-11T11:58:00Z"),
   maxSessionsPerDay: 2,
   cancellationCutoffMinutes: 120,
   nightRateStart: "23:00:00",
@@ -291,6 +292,28 @@ describe("GET /hosts/chargers/:id/onboarding", () => {
     vi.mocked(data.findOwnedCharger).mockResolvedValue(undefined);
     const response = await send("GET", `/hosts/chargers/${CHARGER_ID}/onboarding`);
     expect(response.statusCode).toBe(404);
+  });
+});
+
+describe("GET /hosts/chargers/:id", () => {
+  const url = `/hosts/chargers/${CHARGER_ID}`;
+
+  it("shows the host their charger with its last heartbeat", async () => {
+    const response = await send("GET", url);
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toMatchObject({
+      id: CHARGER_ID,
+      address: "3 Test Terrace",
+      lastHeartbeatAt: "2027-01-11T11:58:00.000Z",
+      cancellationCutoffMinutes: 120,
+    });
+  });
+
+  it("is 404 for a charger the user does not own", async () => {
+    vi.mocked(data.findOwnedCharger).mockResolvedValueOnce(undefined);
+    const response = await send("GET", url);
+    expect(response.statusCode).toBe(404);
+    expect(data.findHostChargerView).not.toHaveBeenCalled();
   });
 });
 

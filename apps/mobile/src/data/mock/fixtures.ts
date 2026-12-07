@@ -191,7 +191,6 @@ export const ME = {
 /** The demo user's own charger, as its host sees it. */
 export const HOST_CHARGER = {
   id: ID.hostCharger,
-  name: "Larch Grove",
   address: "14 Larch Grove, Ranelagh, Dublin 6",
   location: { lat: 53.3247, lng: -6.2531 },
   area: "Ranelagh",

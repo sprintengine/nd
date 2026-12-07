@@ -4,6 +4,7 @@ import { useState } from "react";
 import { StyleSheet, View } from "react-native";
 
 import { useClient, useData } from "../data/DataProvider.tsx";
+import { streetOf } from "../features/journey2/booking-view.ts";
 import { Sub } from "../features/journey4/parts.tsx";
 import { monthYear, perHour } from "../lib/format.ts";
 import { color, font, pad, radius } from "../theme/tokens.ts";
@@ -88,7 +89,7 @@ export default function Account() {
           <SectionLabel title="Your chargers" />
           <Group>
             <Row
-              label={charger.detail.name}
+              label={streetOf(charger.detail.address) ?? "Your charger"}
               labelSize={17}
               testID="Your charger"
               lead={

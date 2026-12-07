@@ -95,6 +95,7 @@ async function hostChargerView(
     finish: row.finish,
     timezone: row.timezone,
     acceptingBookings: row.acceptingBookings,
+    lastHeartbeatAt: row.lastHeartbeatAt?.toISOString() ?? null,
     pricePerHourCents: first?.pricePerHourCents ?? null,
     netPerHourCents:
       first === undefined ? null : chargeSplit(first.pricePerHourCents, fees).hostNetCents,
@@ -294,6 +295,26 @@ export function registerHostRoutes(app: FastifyInstance, deps: AppDeps): void {
             ? `Connected, but the firmware is too old to list. Update it to ${MIN_FIRMWARE} or later.`
             : null,
       };
+    },
+  );
+
+  typed.get(
+    "/hosts/chargers/:id",
+    {
+      onRequest: requireVerifiedPhone,
+      schema: {
+        summary: "One of the host's chargers",
+        description:
+          "The charger as its host manages it: its terms, availability, connection state and what still stops it being listed. Any charger the host does not own is 404.",
+        tags: ["hosts"],
+        params: chargerParams,
+        response: { 200: hostChargerSchema, ...problemResponses(400, 401, 403, 404) },
+      },
+    },
+    async (request) => {
+      const { userId } = sessionOf(request);
+      await ownedCharger(db, userId, request.params.id);
+      return hostChargerView(db, request.params.id, config.fees);
     },
   );
 

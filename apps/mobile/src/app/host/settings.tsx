@@ -4,6 +4,7 @@ import { StyleSheet, View } from "react-native";
 
 import type { HostChargerDetail } from "../../data/client.ts";
 import { useClient, useData, useNow } from "../../data/DataProvider.tsx";
+import { streetOf } from "../../features/journey2/booking-view.ts";
 import { toHostCents } from "../../features/journey3/host.tsx";
 import { agoLabel, money, timeLabel } from "../../lib/format.ts";
 import { color, font, pad, radius } from "../../theme/tokens.ts";
@@ -88,7 +89,7 @@ export default function ChargerSettings() {
       <TopBar title="Charger settings" />
       <View style={styles.hero}>
         <View style={styles.flex}>
-          <T v="l">{ch.name}</T>
+          <T v="l">{streetOf(ch.address) ?? "Your charger"}</T>
           <T
             style={[
               styles.light,
@@ -100,9 +101,7 @@ export default function ChargerSettings() {
               : statusLine(ch)}
           </T>
           {stale ? <T style={styles.where}>Last heard from {agoLabel(seen, now)}</T> : null}
-          <T style={styles.where}>
-            {ch.address.split(",")[0]} · {ch.model}
-          </T>
+          <T style={styles.where}>{ch.model}</T>
         </View>
         <Zappi
           model="v2"

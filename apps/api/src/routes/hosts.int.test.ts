@@ -365,6 +365,12 @@ describe("PATCH /hosts/chargers/:id", () => {
     expect(described.json()).toMatchObject({ area: "Ranelagh", finish: "black" });
     const cleared = await call("PATCH", `/hosts/chargers/${chargerId}`, host, { area: null });
     expect(cleared.json()).toMatchObject({ area: null, finish: "black" });
+
+    const read = await call("GET", `/hosts/chargers/${chargerId}`, host);
+    expect(read.statusCode).toBe(200);
+    expect(read.json()).toEqual(cleared.json());
+    const stranger = await h.user("eimear@example.com", "+353861230009");
+    expect((await call("GET", `/hosts/chargers/${chargerId}`, stranger)).statusCode).toBe(404);
   });
 
   it("prices a UK host's windows in sterling", async () => {

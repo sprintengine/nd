@@ -237,6 +237,7 @@ export async function findHostChargerView(db: Executor, chargerId: string) {
       finish: chargers.finish,
       timezone: chargers.timezone,
       acceptingBookings: chargers.acceptingBookings,
+      lastHeartbeatAt: chargers.lastHeartbeatAt,
       payoutStatus: hosts.payoutStatus,
       taxDetailsComplete: hosts.taxDetailsComplete,
       currency: hosts.currency,

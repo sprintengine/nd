@@ -50,11 +50,7 @@ export type BookingWithEnergy = Booking;
 export type Profile = Me;
 
 /** A host's charger with its live connection state, for the host screens. */
-export type HostChargerDetail = HostCharger & {
-  /** Gap: the charger's label ("Larch Grove"); the API has only the address. */
-  readonly name: string;
-  readonly lastHeartbeatAt: string | null;
-};
+export type HostChargerDetail = HostCharger;
 
 /** A slot as the driver books it. */
 export interface Night {
