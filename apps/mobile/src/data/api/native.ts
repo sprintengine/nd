@@ -36,17 +36,35 @@ function authPort(apiUrl: string): AuthPort {
     baseURL: `${apiUrl}${AUTH_PATH}`,
     plugins: [expoClient({ scheme: SCHEME, storagePrefix: STORAGE_PREFIX, storage: SecureStore })],
   });
-  // The same store object as the client's, so writes to the cookie are serialised.
+  // Over the same keychain as the client's. The adapter queues each single
+  // read and each single write per key, and that queue is shared with the
+  // client's own writes.
   const storage = storageAdapter(SecureStore);
+  // Our own changes to the cookie run one at a time: each reads the cookie and
+  // writes it back before the next begins, so two responses that renew it, or
+  // a renewal and a sign-out, cannot undo each other. The client's own update
+  // after an /auth response is not in this chain and could land between our
+  // read and our write. The cost is at most one lost renewal of the cookie's
+  // expiry; the token in it stays the same.
+  let changes: Promise<void> = Promise.resolve();
+  const change = (run: () => Promise<void>): Promise<void> => {
+    const next = changes.then(run);
+    changes = next.catch(() => undefined);
+    return next;
+  };
   return {
     getSession: () => client.getSession(),
     signOut: () => client.signOut(),
     cookie: () => client.getCookie(),
-    async storeSetCookie(header) {
-      const previous = (await storage.getItemAsync(COOKIE_KEY)) ?? undefined;
-      await storage.setItemAsync(COOKIE_KEY, getSetCookie(header, previous));
-    },
-    clearCookie: () => storage.setItemAsync(COOKIE_KEY, "{}"),
+    storeSetCookie: (header) =>
+      change(async () => {
+        const previous = (await storage.getItemAsync(COOKIE_KEY)) ?? undefined;
+        await storage.setItemAsync(COOKIE_KEY, getSetCookie(header, previous));
+      }),
+    clearCookie: () =>
+      change(async () => {
+        await storage.setItemAsync(COOKIE_KEY, "{}");
+      }),
   };
 }
 
