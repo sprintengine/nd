@@ -12,6 +12,7 @@ import youngSerif from "../../assets/fonts/YoungSerif-Regular.ttf";
 import { DataProvider } from "../data/DataProvider.tsx";
 import { SessionGate } from "../features/session/SessionGate.tsx";
 import { color } from "../theme/tokens.ts";
+import { ShimmerDriver } from "../ui/Skeleton.tsx";
 import { ToastProvider } from "../ui/Toast.tsx";
 
 void SplashScreen.preventAutoHideAsync();
@@ -34,6 +35,7 @@ export default function RootLayout() {
     <DataProvider>
       <ToastProvider>
         <StatusBar style="light" />
+        <ShimmerDriver />
         <SessionGate>
           <Stack
             screenOptions={{

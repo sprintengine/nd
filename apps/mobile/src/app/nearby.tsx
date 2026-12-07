@@ -20,6 +20,7 @@ import { LoadFailed } from "../ui/LoadFailed.tsx";
 // No extension: Metro picks Maps.web.tsx for the web build.
 import { PriceMap } from "../ui/Maps";
 import { Screen } from "../ui/Screen.tsx";
+import { SkeletonRow } from "../ui/Skeleton.tsx";
 import { T } from "../ui/T.tsx";
 import { Tap } from "../ui/Tap.tsx";
 import { useToast } from "../ui/Toast.tsx";
@@ -225,6 +226,9 @@ export default function Nearby() {
                   }}
                 />
               ))}
+              {data === undefined && error === undefined
+                ? [0, 1, 2].map((i) => <SkeletonRow key={i} />)
+                : null}
               {data === undefined ? <LoadFailed error={error} onRetry={reload} /> : null}
               {shown.length === 0 && data !== undefined ? (
                 <T v="s" style={styles.empty}>
@@ -322,6 +326,7 @@ function ListRow({
 }) {
   return (
     <Tap
+      spring={false}
       accessibilityRole="button"
       accessibilityLabel={`${charger.hostFirstName}, ${money(charger.pricePerHourCents)} per hour`}
       testID={`charger-${charger.hostFirstName}`}

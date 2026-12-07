@@ -56,6 +56,7 @@ export function Question({ q, a }: { readonly q: string; readonly a: string }) {
   return (
     <View>
       <Tap
+        spring={false}
         accessibilityRole="button"
         accessibilityState={{ expanded: open }}
         testID={q}

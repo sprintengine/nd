@@ -262,6 +262,7 @@ export function HostHome() {
       >
         <View style={styles.opts}>
           <Tap
+            spring={false}
             accessibilityRole="radio"
             accessibilityState={{ checked: true }}
             testID={`charger-option-${name}`}
@@ -280,6 +281,7 @@ export function HostHome() {
             <Icon name="check" color={color.fg} />
           </Tap>
           <Tap
+            spring={false}
             accessibilityRole="button"
             testID="Add a charger"
             onPress={() => {

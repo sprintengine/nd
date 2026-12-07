@@ -97,6 +97,7 @@ export function Row({
   }
   return (
     <Tap
+      spring={false}
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel ?? label}
       onPress={onPress}

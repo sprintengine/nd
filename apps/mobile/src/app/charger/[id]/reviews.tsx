@@ -180,6 +180,7 @@ export default function Reviews() {
             return (
               <Tap
                 key={o.reason}
+                spring={false}
                 accessibilityRole="radio"
                 accessibilityState={{ checked: on }}
                 testID={o.label}

@@ -336,6 +336,7 @@ function DangerRow({
 }) {
   return (
     <Tap
+      spring={false}
       accessibilityRole="button"
       accessibilityLabel={label}
       testID={label}
