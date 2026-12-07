@@ -186,6 +186,7 @@ export function createMockClient(
     from: HOST_CHARGER.from as string,
     to: HOST_CHARGER.to as string,
     acceptingBookings: true,
+    cancellationCutoffMinutes: HOST_CHARGER.cancellationCutoffMinutes as number,
   };
   let nextId = 1;
 
@@ -609,7 +610,7 @@ export function createMockClient(
       area: HOST_CHARGER.area,
       finish: HOST_CHARGER.finish,
       lastHeartbeatAt: iso(new Date(now().getTime() - (live ? 1 : 3) * MINUTE)),
-      cancellationCutoffMinutes: HOST_CHARGER.cancellationCutoffMinutes,
+      cancellationCutoffMinutes: hostSettings.cancellationCutoffMinutes,
     };
   }
 
@@ -883,6 +884,7 @@ export function createMockClient(
           firstName: c.hostFirstName,
           memberSince: iso(new Date(now().getTime() - c.hostSinceDaysAgo * DAY)),
           ...summarizeRating(c.rating, c.reviewCount),
+          ratingCounts: c.ratingCounts,
         },
         slots,
         addressVisible: mine !== undefined,
@@ -891,7 +893,6 @@ export function createMockClient(
         area: c.area,
         finish: c.finish,
         cancellationCutoffMinutes: 120,
-        ratingCounts: c.ratingCounts,
       });
     },
 
@@ -951,7 +952,10 @@ export function createMockClient(
 
     cancelBooking(id): Promise<Booking> {
       const r = find(id);
-      const cutoff = new Date(r.start.getTime() - 120 * MINUTE);
+      const cutoffMinutes = isHostCharger(r.chargerId)
+        ? hostSettings.cancellationCutoffMinutes
+        : 120;
+      const cutoff = new Date(r.start.getTime() - cutoffMinutes * MINUTE);
       r.status = "cancelled";
       r.cancelledAt = now();
       r.cancelledBy = r.role;
@@ -1104,6 +1108,8 @@ export function createMockClient(
       if (patch.instantBook !== undefined) hostSettings.instantBook = patch.instantBook;
       if (patch.acceptingBookings !== undefined)
         hostSettings.acceptingBookings = patch.acceptingBookings;
+      if (patch.cancellationCutoffMinutes !== undefined)
+        hostSettings.cancellationCutoffMinutes = patch.cancellationCutoffMinutes;
       if (patch.availability !== undefined) {
         hostSettings.nights = [...new Set(patch.availability.map((w) => w.weekday))].sort();
         const first = patch.availability[0];

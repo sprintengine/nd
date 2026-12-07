@@ -51,6 +51,7 @@ const view = {
   taxDetailsComplete: true,
   currency: "EUR",
   maxSessionsPerDay: 2,
+  cancellationCutoffMinutes: 120,
   nightRateStart: "23:00:00",
   nightRateEnd: "08:00:00",
 } satisfies data.HostChargerRow;
@@ -378,6 +379,15 @@ describe("PATCH /hosts/chargers/:id", () => {
     vi.mocked(data.findOwnedCharger).mockResolvedValue({ ...owned, acceptingBookings: true });
     const response = await send("PATCH", url, { availability: [] });
     expect(response.statusCode).toBe(409);
+  });
+
+  it("updates the host's free-cancellation cutoff and shows it", async () => {
+    const response = await send("PATCH", url, { cancellationCutoffMinutes: 180 });
+    expect(data.updateHostSettings).toHaveBeenCalledWith(expect.anything(), host.id, {
+      cancellationCutoffMinutes: 180,
+    });
+    expect(response.json()).toMatchObject({ cancellationCutoffMinutes: 120 });
+    expect((await send("PATCH", url, { cancellationCutoffMinutes: 1441 })).statusCode).toBe(400);
   });
 
   it("updates the host's session cap and night-rate window", async () => {

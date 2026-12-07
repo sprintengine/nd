@@ -323,6 +323,7 @@ describe("PATCH /hosts/chargers/:id", () => {
       instantBook: true,
       availability,
       maxSessionsPerDay: 1,
+      cancellationCutoffMinutes: 180,
       nightRateWindow: { start: "23:00", end: "08:00" },
       acceptingBookings: true,
     });
@@ -333,6 +334,7 @@ describe("PATCH /hosts/chargers/:id", () => {
       kwhCap: 40,
       instantBook: true,
       maxSessionsPerDay: 1,
+      cancellationCutoffMinutes: 180,
       nightRateWindow: { start: "23:00", end: "08:00" },
       publishBlockers: [],
     });

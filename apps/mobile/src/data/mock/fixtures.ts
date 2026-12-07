@@ -3,6 +3,8 @@
  * mock-ups, placed around Ranelagh, Dublin 6 (the same centre as the API's
  * seed data). All names, addresses, plates and identifiers are invented.
  */
+import type { RatingCounts } from "@nd/domain";
+
 import type { ChargerFinish } from "../client.ts";
 
 /** A fixed, valid v4-shaped UUID for demo record `n`. */
@@ -28,7 +30,7 @@ export interface DemoCharger {
   readonly pricePerHourCents: number;
   readonly rating: number | null;
   readonly reviewCount: number;
-  readonly ratingCounts: readonly [number, number, number, number, number];
+  readonly ratingCounts: RatingCounts;
   readonly instantBook: boolean;
   readonly area: string;
   readonly address: string;

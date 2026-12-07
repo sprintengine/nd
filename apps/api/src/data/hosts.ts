@@ -200,6 +200,7 @@ export async function updateHostSettings(
   hostId: string,
   settings: {
     maxSessionsPerDay?: number;
+    cancellationCutoffMinutes?: number;
     nightRateStart?: string | null;
     nightRateEnd?: string | null;
   },
@@ -227,6 +228,7 @@ export async function findHostChargerView(db: Executor, chargerId: string) {
       taxDetailsComplete: hosts.taxDetailsComplete,
       currency: hosts.currency,
       maxSessionsPerDay: hosts.maxSessionsPerDay,
+      cancellationCutoffMinutes: hosts.cancellationCutoffMinutes,
       nightRateStart: hosts.nightRateStart,
       nightRateEnd: hosts.nightRateEnd,
     })

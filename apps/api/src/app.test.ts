@@ -344,6 +344,7 @@ describe("GET /chargers/:id", () => {
     hostUserId: "user-sam",
     hostName: "Sam Byrne",
     hostSince: new Date("2026-01-01T00:00:00Z"),
+    cancellationCutoffMinutes: 120,
   };
 
   beforeEach(() => {
@@ -380,6 +381,7 @@ describe("GET /chargers/:id", () => {
       reviewCount: 3,
       isNew: false,
     });
+    vi.mocked(listingData.hostRatingCounts).mockResolvedValue([2, 1, 0, 0, 0]);
   });
 
   it("shows the listing with approximate position and no address", async () => {
@@ -398,7 +400,9 @@ describe("GET /chargers/:id", () => {
         rating: 4.7,
         reviewCount: 3,
         isNew: false,
+        ratingCounts: [2, 1, 0, 0, 0],
       },
+      cancellationCutoffMinutes: 120,
       addressVisible: false,
       address: null,
       location: null,

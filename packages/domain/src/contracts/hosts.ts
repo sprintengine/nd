@@ -125,6 +125,15 @@ export const chargerSettingsPatchSchema = z
       .optional()
       .describe("Replaces every window"),
     maxSessionsPerDay: z.number().int().min(1).max(10).optional().describe("Applies to the host"),
+    cancellationCutoffMinutes: z
+      .number()
+      .int()
+      .min(0)
+      .max(1440)
+      .optional()
+      .describe(
+        "Free cancellation until this many minutes before the start; applies to the host's chargers",
+      ),
     nightRateWindow: z
       .object({ start: timeOfDay, end: timeOfDay })
       .nullable()
@@ -167,6 +176,10 @@ export const hostChargerSchema = z
       z.object({ weekday: z.number().int(), start: z.string(), end: z.string() }),
     ),
     maxSessionsPerDay: z.number().int(),
+    cancellationCutoffMinutes: z
+      .number()
+      .int()
+      .describe("Free cancellation until this many minutes before the start"),
     nightRateWindow: z.object({ start: z.string(), end: z.string() }).nullable(),
     publishBlockers: z.array(blockerSchema).describe("Unmet conditions for publishing"),
   })

@@ -8,7 +8,12 @@ import {
   reviews,
   users,
 } from "@nd/db";
-import { type RatingSummary, SLOT_HOLDING_BOOKING_STATUSES, summarizeRating } from "@nd/domain";
+import {
+  type RatingCounts,
+  type RatingSummary,
+  SLOT_HOLDING_BOOKING_STATUSES,
+  summarizeRating,
+} from "@nd/domain";
 import { and, avg, count, eq, inArray, lte } from "drizzle-orm";
 
 import type { AvailabilityRule } from "../chargers/slots.ts";
@@ -33,6 +38,7 @@ export async function findListingCharger(db: Executor, chargerId: string) {
       hostUserId: hosts.userId,
       hostName: users.name,
       hostSince: users.createdAt,
+      cancellationCutoffMinutes: hosts.cancellationCutoffMinutes,
     })
     .from(chargers)
     .innerJoin(hosts, eq(hosts.id, chargers.hostId))
@@ -137,4 +143,28 @@ export async function hostRating(
       ),
     );
   return toSummary(row);
+}
+
+/**
+ * Drivers' visible reviews of the host across all their chargers, counted by
+ * star from 5 down to 1: the same reviews as the host's rating and review list.
+ */
+export async function hostRatingCounts(
+  db: Executor,
+  hostUserId: string,
+  now: Date,
+): Promise<RatingCounts> {
+  const rows = await db
+    .select({ rating: reviews.rating, count: count(reviews.id) })
+    .from(reviews)
+    .where(
+      and(
+        eq(reviews.revieweeId, hostUserId),
+        eq(reviews.reviewerSide, "driver"),
+        lte(reviews.visibleAt, now),
+      ),
+    )
+    .groupBy(reviews.rating);
+  const of = (stars: number) => rows.find((row) => row.rating === stars)?.count ?? 0;
+  return [of(5), of(4), of(3), of(2), of(1)];
 }

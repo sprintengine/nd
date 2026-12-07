@@ -58,7 +58,8 @@ export default function Reviews() {
     );
   }
   const { listing, page } = data;
-  const counts = listing.ratingCounts;
+  // The bar chart, the average and the list are all the host's reviews from drivers.
+  const { rating, reviewCount, ratingCounts: counts } = listing.host;
   const total = counts.reduce((a, b) => a + b, 0);
   const tz = listing.timezone;
 
@@ -85,11 +86,11 @@ export default function Reviews() {
       <View style={styles.sum}>
         <View>
           <T v="big" num>
-            {listing.rating === null ? "New" : listing.rating.toFixed(1)}
+            {rating === null ? "New" : rating.toFixed(1)}
           </T>
-          <Stars value={listing.rating ?? 0} size={16} />
+          <Stars value={rating ?? 0} size={16} />
           <T v="s" style={styles.n}>
-            {listing.reviewCount} reviews
+            {reviewCount} reviews
           </T>
         </View>
         <View

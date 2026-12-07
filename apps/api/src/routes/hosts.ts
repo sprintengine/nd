@@ -104,6 +104,7 @@ async function hostChargerView(
       end: hhmm(rule.endTime),
     })),
     maxSessionsPerDay: row.maxSessionsPerDay,
+    cancellationCutoffMinutes: row.cancellationCutoffMinutes,
     nightRateWindow:
       row.nightRateStart === null || row.nightRateEnd === null
         ? null
@@ -381,6 +382,9 @@ export function registerHostRoutes(app: FastifyInstance, deps: AppDeps): void {
           ...(patch.maxSessionsPerDay === undefined
             ? {}
             : { maxSessionsPerDay: patch.maxSessionsPerDay }),
+          ...(patch.cancellationCutoffMinutes === undefined
+            ? {}
+            : { cancellationCutoffMinutes: patch.cancellationCutoffMinutes }),
           ...(patch.nightRateWindow === undefined
             ? {}
             : {

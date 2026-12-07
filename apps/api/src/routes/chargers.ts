@@ -17,6 +17,7 @@ import {
   hasSlotHoldingBooking,
   heldSlots,
   hostRating,
+  hostRatingCounts,
 } from "../data/listing.ts";
 import type { AppDeps } from "../deps.ts";
 import { HttpProblem, problemResponses } from "../http/problem.ts";
@@ -87,11 +88,12 @@ export function registerChargerRoutes(app: FastifyInstance, deps: AppDeps): void
         start: now,
         end: new Date(now.getTime() + SLOT_HORIZON_DAYS * 24 * HOUR_MS),
       };
-      const [rules, taken, forCharger, forHost] = await Promise.all([
+      const [rules, taken, forCharger, forHost, counts] = await Promise.all([
         chargerRules(db, id),
         listed ? heldSlots(db, id, horizon) : Promise.resolve([]),
         chargerRating(db, id, row.hostUserId, now),
         hostRating(db, row.hostUserId, now),
+        hostRatingCounts(db, row.hostUserId, now),
       ]);
 
       const slots = listed ? freeSlots({ rules, taken, timeZone: row.timezone, now }) : [];
@@ -117,12 +119,14 @@ export function registerChargerRoutes(app: FastifyInstance, deps: AppDeps): void
           firstName: firstNameOf(row.hostName),
           memberSince: row.hostSince.toISOString(),
           ...forHost,
+          ratingCounts: counts,
         },
         slots: slots.map((slot) => ({
           ...slot,
           start: slot.start.toISOString(),
           end: slot.end.toISOString(),
         })),
+        cancellationCutoffMinutes: row.cancellationCutoffMinutes,
         addressVisible: hasBooking,
         address: hasBooking ? row.address : null,
         location: hasBooking ? row.location : null,

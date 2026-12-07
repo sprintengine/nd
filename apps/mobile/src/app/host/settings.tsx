@@ -54,8 +54,6 @@ export default function ChargerSettings() {
   const now = useNow(15_000);
   const [hoursOpen, setHoursOpen] = useState(false);
   const [detailsOpen, setDetailsOpen] = useState(false);
-  // Gap: the free-cancellation cutoff is not a charger setting in the API yet, so it lives here for now.
-  const [cutoffHours, setCutoffHours] = useState<number | undefined>();
   const { data } = useData(async (c) => {
     const dash = await c.hostDashboard();
     const card = dash.chargers[0];
@@ -72,7 +70,7 @@ export default function ChargerSettings() {
   const from = ch.availability[0]?.start ?? "23:00";
   const to = ch.availability[0]?.end ?? "07:00";
   const price = ch.pricePerHourCents ?? 0;
-  const cutoff = cutoffHours ?? ch.cancellationCutoffMinutes / 60;
+  const cutoff = ch.cancellationCutoffMinutes / 60;
   const seenAt = session?.lastSeenAt ?? ch.lastHeartbeatAt;
   const seen = seenAt === null ? undefined : new Date(seenAt);
   const stale = seen !== undefined && now.getTime() - seen.getTime() > STALE_MINUTES * 60_000;
@@ -231,10 +229,10 @@ export default function ChargerSettings() {
               minusDisabled={cutoff <= 1}
               plusDisabled={cutoff >= 24}
               onMinus={() => {
-                setCutoffHours(cutoff - 1);
+                save({ cancellationCutoffMinutes: (cutoff - 1) * 60 });
               }}
               onPlus={() => {
-                setCutoffHours(cutoff + 1);
+                save({ cancellationCutoffMinutes: (cutoff + 1) * 60 });
               }}
             />
           }

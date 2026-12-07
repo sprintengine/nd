@@ -106,7 +106,13 @@ describe("GET /chargers/:id", () => {
       const listing = response.json<Record<string, unknown>>();
       expect(listing).toMatchObject({ addressVisible: false, address: null, location: null });
       expect(response.body).not.toContain("Test Lane");
-      expect(listing.host).toMatchObject({ firstName: "Sam", rating: null, reviewCount: 0 });
+      expect(listing.host).toMatchObject({
+        firstName: "Sam",
+        rating: null,
+        reviewCount: 0,
+        ratingCounts: [0, 0, 0, 0, 0],
+      });
+      expect(listing.cancellationCutoffMinutes).toBe(120);
       expect(listing.pricePerHourCents).toBe(250);
     }
   });

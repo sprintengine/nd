@@ -81,6 +81,12 @@ export const slotSchema = z
   .meta({ id: "Slot" });
 export type Slot = z.infer<typeof slotSchema>;
 
+/** Visible reviews by star, from 5 stars down to 1. */
+export const ratingCountsSchema = z
+  .tuple([z.int(), z.int(), z.int(), z.int(), z.int()])
+  .describe("Visible reviews with 5, 4, 3, 2 and 1 stars, in that order");
+export type RatingCounts = z.infer<typeof ratingCountsSchema>;
+
 /** `GET /chargers/:id`: a charger's listing. */
 export const chargerListingSchema = z
   .object({
@@ -100,9 +106,17 @@ export const chargerListingSchema = z
         firstName: z.string(),
         memberSince: z.iso.datetime(),
         ...ratingSummaryFields,
+        ratingCounts: ratingCountsSchema.describe(
+          "The host's visible reviews from drivers by star, the same reviews as `GET /chargers/:id/reviews`",
+        ),
       })
       .describe("The host's rating from drivers' reviews of all their chargers"),
     slots: z.array(slotSchema).describe("Free slots over the next 7 days"),
+    cancellationCutoffMinutes: z
+      .int()
+      .describe(
+        "A driver who cancels this many minutes or more before the start has the hold released; later, it is charged in full",
+      ),
     addressVisible: z
       .boolean()
       .describe("True only for a driver with a confirmed, arrived or active booking here"),

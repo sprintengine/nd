@@ -37,7 +37,12 @@ const listing = {
   currency: "EUR",
   instantBook: true,
   ...rating,
-  host: { firstName: "Aoife", memberSince: "2026-03-01T10:00:00.000Z", ...rating },
+  host: {
+    firstName: "Aoife",
+    memberSince: "2026-03-01T10:00:00.000Z",
+    ...rating,
+    ratingCounts: [9, 2, 1, 0, 0],
+  },
   slots: [
     {
       start: "2027-01-12T20:00:00.000Z",
@@ -48,6 +53,7 @@ const listing = {
       instantBook: true,
     },
   ],
+  cancellationCutoffMinutes: 120,
   addressVisible: false,
   address: null,
   location: null,

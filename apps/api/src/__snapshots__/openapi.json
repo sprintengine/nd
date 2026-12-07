@@ -1160,9 +1160,50 @@
               "isNew": {
                 "type": "boolean",
                 "description": "Fewer than 3 visible reviews: show \"New\""
+              },
+              "ratingCounts": {
+                "type": "array",
+                "prefixItems": [
+                  {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  },
+                  {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  },
+                  {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  },
+                  {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  },
+                  {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  }
+                ],
+                "items": false,
+                "minItems": 5,
+                "maxItems": 5,
+                "description": "The host's visible reviews from drivers by star, the same reviews as `GET /chargers/:id/reviews`"
               }
             },
-            "required": ["firstName", "memberSince", "rating", "reviewCount", "isNew"],
+            "required": [
+              "firstName",
+              "memberSince",
+              "rating",
+              "reviewCount",
+              "isNew",
+              "ratingCounts"
+            ],
             "description": "The host's rating from drivers' reviews of all their chargers"
           },
           "slots": {
@@ -1171,6 +1212,12 @@
               "$ref": "#/components/schemas/SlotInput"
             },
             "description": "Free slots over the next 7 days"
+          },
+          "cancellationCutoffMinutes": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "A driver who cancels this many minutes or more before the start has the hold released; later, it is charged in full"
           },
           "addressVisible": {
             "type": "boolean",
@@ -1207,6 +1254,7 @@
           "isNew",
           "host",
           "slots",
+          "cancellationCutoffMinutes",
           "addressVisible",
           "address",
           "location"
@@ -1489,6 +1537,12 @@
             "minimum": -9007199254740991,
             "maximum": 9007199254740991
           },
+          "cancellationCutoffMinutes": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "Free cancellation until this many minutes before the start"
+          },
           "nightRateWindow": {
             "anyOf": [
               {
@@ -1545,6 +1599,7 @@
           "instantBook",
           "availability",
           "maxSessionsPerDay",
+          "cancellationCutoffMinutes",
           "nightRateWindow",
           "publishBlockers"
         ]
@@ -3581,9 +3636,50 @@
               "isNew": {
                 "type": "boolean",
                 "description": "Fewer than 3 visible reviews: show \"New\""
+              },
+              "ratingCounts": {
+                "type": "array",
+                "prefixItems": [
+                  {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  },
+                  {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  },
+                  {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  },
+                  {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  },
+                  {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  }
+                ],
+                "items": false,
+                "minItems": 5,
+                "maxItems": 5,
+                "description": "The host's visible reviews from drivers by star, the same reviews as `GET /chargers/:id/reviews`"
               }
             },
-            "required": ["firstName", "memberSince", "rating", "reviewCount", "isNew"],
+            "required": [
+              "firstName",
+              "memberSince",
+              "rating",
+              "reviewCount",
+              "isNew",
+              "ratingCounts"
+            ],
             "additionalProperties": false,
             "description": "The host's rating from drivers' reviews of all their chargers"
           },
@@ -3593,6 +3689,12 @@
               "$ref": "#/components/schemas/Slot"
             },
             "description": "Free slots over the next 7 days"
+          },
+          "cancellationCutoffMinutes": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "A driver who cancels this many minutes or more before the start has the hold released; later, it is charged in full"
           },
           "addressVisible": {
             "type": "boolean",
@@ -3629,6 +3731,7 @@
           "isNew",
           "host",
           "slots",
+          "cancellationCutoffMinutes",
           "addressVisible",
           "address",
           "location"
@@ -3920,6 +4023,12 @@
             "minimum": -9007199254740991,
             "maximum": 9007199254740991
           },
+          "cancellationCutoffMinutes": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "Free cancellation until this many minutes before the start"
+          },
           "nightRateWindow": {
             "anyOf": [
               {
@@ -3978,6 +4087,7 @@
           "instantBook",
           "availability",
           "maxSessionsPerDay",
+          "cancellationCutoffMinutes",
           "nightRateWindow",
           "publishBlockers"
         ],
@@ -5508,6 +5618,12 @@
                     "type": "integer",
                     "minimum": 1,
                     "maximum": 10
+                  },
+                  "cancellationCutoffMinutes": {
+                    "description": "Free cancellation until this many minutes before the start; applies to the host's chargers",
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 1440
                   },
                   "nightRateWindow": {
                     "description": "The host's cheap electricity window",

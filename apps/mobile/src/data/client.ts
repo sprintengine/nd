@@ -59,13 +59,7 @@ interface AreaExtras {
 export type NearbyCharger = ChargerSearchResult & AreaExtras;
 
 /** A listing as the charger screen shows it. */
-export type ChargerDetail = ChargerListing &
-  AreaExtras & {
-    /** Gap: the host's free-cancellation cutoff before the start, in minutes. */
-    readonly cancellationCutoffMinutes: number;
-    /** Gap: visible reviews per star, 5 down to 1, for the bar chart on Reviews. */
-    readonly ratingCounts: readonly [number, number, number, number, number];
-  };
+export type ChargerDetail = ChargerListing & AreaExtras;
 
 /** A booking in a list, with what the session delivered. */
 export type BookingWithEnergy = Booking;
@@ -87,8 +81,6 @@ export type HostChargerDetail = HostCharger &
     /** Gap: the charger's label ("Larch Grove"); the API has only the address. */
     readonly name: string;
     readonly lastHeartbeatAt: string | null;
-    /** Gap: the free-cancellation cutoff, in minutes; not yet a charger setting. */
-    readonly cancellationCutoffMinutes: number;
   };
 
 /** A slot as the driver books it. */
