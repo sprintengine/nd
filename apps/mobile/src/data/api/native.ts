@@ -21,6 +21,8 @@ const SCHEME = "nightdock";
 /** Better Auth's client keeps its cookie in the keychain under `<prefix>_cookie`. */
 const STORAGE_PREFIX = "nightdock";
 const COOKIE_KEY = `${STORAGE_PREFIX}_cookie`;
+/** It caches the signed-in user beside it, under `<prefix>_session_data`. */
+const SESSION_CACHE_KEY = `${STORAGE_PREFIX}_session_data`;
 
 /** Better Auth is mounted under /auth on the API. */
 const AUTH_PATH = "/auth";
@@ -61,9 +63,10 @@ function authPort(apiUrl: string): AuthPort {
         const previous = (await storage.getItemAsync(COOKIE_KEY)) ?? undefined;
         await storage.setItemAsync(COOKIE_KEY, getSetCookie(header, previous));
       }),
-    clearCookie: () =>
+    forget: () =>
       change(async () => {
         await storage.setItemAsync(COOKIE_KEY, "{}");
+        await storage.setItemAsync(SESSION_CACHE_KEY, "{}");
       }),
   };
 }

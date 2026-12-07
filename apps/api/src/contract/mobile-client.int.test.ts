@@ -87,7 +87,7 @@ function authOver(app: FastifyInstance, cookie: string): AuthPort {
     signOut: () => Promise.reject(new Error("not used by this test")),
     cookie: () => Promise.resolve(cookie),
     storeSetCookie: () => Promise.resolve(),
-    clearCookie: () => Promise.resolve(),
+    forget: () => Promise.resolve(),
   };
 }
 

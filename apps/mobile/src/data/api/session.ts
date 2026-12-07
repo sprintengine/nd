@@ -53,8 +53,11 @@ export interface AuthPort {
   readonly cookie: () => Promise<string>;
   /** Stores the cookies of a Set-Cookie header, as the client does with its own responses. */
   readonly storeSetCookie: (header: string) => Promise<void>;
-  /** Forgets the stored cookie. */
-  readonly clearCookie: () => Promise<void>;
+  /**
+   * Forgets the session on this device: the stored cookie and the user that
+   * Better Auth's client caches beside it, as its own sign-out does.
+   */
+  readonly forget: () => Promise<void>;
 }
 
 /** Better Auth could not say who is signed in. */
@@ -147,12 +150,12 @@ export function createSession(auth: AuthPort): Session {
     expired() {
       if (state.status === "signed-out") return;
       set({ status: "signed-out" });
-      void auth.clearCookie().catch(() => undefined);
+      void auth.forget().catch(() => undefined);
     },
     async signOut() {
       // The cookie goes either way; if the API cannot be told, its session lapses on its own.
       await auth.signOut().catch(() => undefined);
-      await auth.clearCookie().catch(() => undefined);
+      await auth.forget().catch(() => undefined);
       set({ status: "signed-out" });
     },
   };

@@ -37,7 +37,7 @@ function fakeAuth(overrides: Partial<AuthPort> = {}) {
       signedIn = AOIFE;
       return Promise.resolve();
     }),
-    clearCookie: vi.fn(() => {
+    forget: vi.fn(() => {
       jar = "";
       signedIn = null;
       return Promise.resolve();
@@ -97,7 +97,7 @@ describe("createSession", () => {
     session.expired();
     session.expired();
     expect(session.state()).toEqual({ status: "signed-out" });
-    expect(port.clearCookie).toHaveBeenCalledOnce();
+    expect(port.forget).toHaveBeenCalledOnce();
   });
 
   it("signs out on the device even when the API cannot be told", async () => {

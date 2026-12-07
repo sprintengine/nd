@@ -42,7 +42,7 @@ function setup(routes: Record<string, Route | FakeReply>) {
     signOut: vi.fn(() => Promise.resolve({ data: {}, error: null })),
     cookie: () => Promise.resolve("better-auth.session_token=abc"),
     storeSetCookie: () => Promise.resolve(),
-    clearCookie: vi.fn(() => Promise.resolve()),
+    forget: vi.fn(() => Promise.resolve()),
   };
   const session = createSession(auth);
   const realtime: Realtime = { start: vi.fn(), stop: vi.fn() };
@@ -325,7 +325,7 @@ describe("createApiClient", () => {
     await client.deleteAccount().catch(() => undefined);
     expect(sent[0]?.url).toBe(`${BASE}/me/delete`);
     await client.signOut();
-    expect(auth.clearCookie).toHaveBeenCalled();
+    expect(auth.forget).toHaveBeenCalled();
     expect(session.state()).toEqual({ status: "signed-out" });
   });
 
