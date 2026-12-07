@@ -14,7 +14,8 @@ export type ApiErrorKind =
   "problem" | "network" | "timeout" | "invalid-response" | "not-available-yet";
 
 /** Parts of the app that later stages build, behind a seam that fails with `not-available-yet`. */
-export type LaterFeature = "card-authentication" | "charger-details" | "device-location";
+export type LaterFeature =
+  "card-authentication" | "charger-details" | "device-location" | "vehicle-plate";
 
 const MESSAGES = {
   network: "No connection. Check your signal and try again.",
@@ -27,6 +28,7 @@ const LATER: Record<LaterFeature, string> = {
     "Your bank wants to confirm this payment, and the app can't ask you to do that yet. The booking will lapse on its own.",
   "charger-details": "The app can't take your charger's details yet.",
   "device-location": "The app can't use your location yet.",
+  "vehicle-plate": "The app can't ask for your number plate yet, so it can't book for you.",
 };
 
 /**

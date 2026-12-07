@@ -3,7 +3,7 @@ import { router, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
 
-import { failureText } from "../../data/api/errors.ts";
+import { ApiError, failureText } from "../../data/api/errors.ts";
 import { useClient, useData } from "../../data/DataProvider.tsx";
 import { freeCancellationUntil } from "../../data/select.ts";
 import { EnergyNote, PolicyItem } from "../../features/journey1/parts.tsx";
@@ -24,10 +24,12 @@ import { TopBar } from "../../ui/TopBar.tsx";
 import { Zappi } from "../../ui/Zappi.tsx";
 
 /**
- * The number plate the host sees on the booking. Phase 1 sends a fixed demo
- * plate; phase 2 asks the driver for it once and remembers it.
+ * The number plate the host sees on the booking. The demo sends a fixed
+ * plate. A later stage asks the driver for theirs once and remembers it;
+ * until then the app does not book on the API, so no host is shown a plate
+ * that is not the driver's.
  */
-const VEHICLE_PLATE = "26-D-10421";
+const DEMO_PLATE = "26-D-10421";
 
 const STEP = 30;
 const MIN_MINUTES = 60;
@@ -83,14 +85,20 @@ export default function Book() {
   const book = () => {
     if (dock === undefined) return;
     setBusy(true);
-    client
-      .createBooking({
-        chargerId: listing.id,
-        from: dock.start.toISOString(),
-        to: dock.end.toISOString(),
-        vehiclePlate: VEHICLE_PLATE,
-        ...(card === undefined ? {} : { paymentMethodId: card.id }),
-      })
+    const plate =
+      client.kind === "mock"
+        ? Promise.resolve(DEMO_PLATE)
+        : Promise.reject(ApiError.notAvailableYet("vehicle-plate"));
+    plate
+      .then((vehiclePlate) =>
+        client.createBooking({
+          chargerId: listing.id,
+          from: dock.start.toISOString(),
+          to: dock.end.toISOString(),
+          vehiclePlate,
+          ...(card === undefined ? {} : { paymentMethodId: card.id }),
+        }),
+      )
       .then(
         (booking) => {
           router.replace(`/booking/${booking.id}/confirmed`);
