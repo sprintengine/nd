@@ -144,7 +144,7 @@ export default function Confirmed() {
                 kind="fill"
                 style={styles.placeBtn}
                 onPress={() => {
-                  toast(`In phase 2 this opens directions to ${street} in Maps`);
+                  toast(`Directions to ${street} come in the next version`);
                 }}
               />
               <Button
@@ -153,7 +153,7 @@ export default function Confirmed() {
                 kind="outline"
                 style={styles.placeBtnOutline}
                 onPress={() => {
-                  toast("In phase 2 this adds the booking to your calendar");
+                  toast("Adding the booking to your calendar comes in the next version");
                 }}
               />
             </View>

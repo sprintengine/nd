@@ -2,7 +2,7 @@
 
 The driver and host app: one Expo (React Native) app for iOS and Android, with Expo Router and strict TypeScript ([ADR 0008](../../docs/adr/0008-one-expo-app.md)).
 
-Phase 1 ports every screen of the approved design to native components and runs on demo data, so every journey can be tapped through end to end. Phase 2 connects it to the API.
+Phase 1 ported every screen of the approved design to native components on demo data, so every journey can be tapped through end to end. Phase 2 connects it to the API, while the demo data stays for development and the screenshot walks.
 
 ## Layout
 
@@ -13,7 +13,7 @@ src/app/            Screens, one file per route (Expo Router)
 src/features/       Pieces shared by a few screens: the homes, the nearby list and map card
 src/theme/          Design tokens: colours, radii, spacing, font faces
 src/ui/             Design system: text, icons, buttons, rows, sheets, the map, the charger drawing
-src/data/           The data layer: NdClient, the phase 1 mock, React bindings, shared rules
+src/data/           The data layer: NdClient, the API client, the mock, React bindings, shared rules
 src/lib/            Formatting of prices, times and durations
 e2e/device/         Drives the app on a physical iPhone and saves screenshots
 e2e/web/            Walks the same journeys in the web build and saves screenshots
@@ -101,15 +101,26 @@ Two were dropped from the screens because the API has no honest source for them:
 
 A charger whose host has given no area shows "Approximate location" where it would say "Near" and the area, and one whose colour is unknown is drawn black.
 
-### Phase 2: the API client
+### The API client
 
-A second `NdClient` implementation replaces the mock in `DataProvider`, chosen for example by `EXPO_PUBLIC_ND_API_URL`:
+`DataProvider` uses the API client (`src/data/api/`) when the app is built with `EXPO_PUBLIC_ND_API_URL` set to the API's address, such as `https://api.example.com`, and the mock otherwise. The mock keeps its demo scenarios, deep links and demo strips, and it never loads the API client's native modules.
 
-- **Auth:** Better Auth sessions (magic link, Sign in with Apple, Google, phone OTP) with its Expo client, storing the session in the keychain; a sign-in flow before the homes.
-- **REST:** each method maps to one route in [docs/ARCHITECTURE.md](../../docs/ARCHITECTURE.md#9-api-surface); responses are parsed with the same schemas, and `application/problem+json` errors with `problemSchema`.
-- **Realtime:** a WebSocket to `/ws` with the session cookie, parsing frames with `serverMessageSchema`; `session:update` feeds `onMessage`, and `booking:update`, `charger:status` and `resync` trigger `onChange` so screens refetch.
-- **Payments:** Stripe's React Native SDK. Booking places the hold (`CreatedBooking.paymentAction` asks for 3-D Secure when the bank wants it), and cards are saved with a SetupIntent through Stripe's payment sheet.
-- **Device:** location for the search centre, push notification registration (`/me/devices`), Maps and Calendar links from the booking.
+- **REST** (`http.ts`, `client.ts`): one method per route in [docs/ARCHITECTURE.md](../../docs/ARCHITECTURE.md#9-api-surface). Responses are parsed with the API's own schemas. Every failure is one `ApiError` with a `kind` (`problem`, `network`, `timeout`, `invalid-response` or `not-available-yet`), a stable `code` (the problem's own code, such as `slot-taken`), a message that can be shown as it is, and the request id that the API logs. Each attempt gives up after 15 seconds. Only GET is retried, twice, with backoff, after no answer, a timeout, or 502, 503 or 504. The client sends its own `x-request-id`, so even a request that never got an answer can be found in the API's logs.
+- **Session** (`session.ts`, `native.ts`): Better Auth's Expo client keeps the session cookie in the keychain (`expo-secure-store`), and the client sends it as a Cookie header, never through the platform's cookie jar. The session offers what the sign-in screens will need: a magic link, Apple and Google, the phone code, sign-out, the current user and a signed-out state. A link back into the app finishes a sign-in with `completeSignIn(url)`. A 401 from the API signs the device out. Until the sign-in screens exist, the app shows a plain page to someone signed out.
+- **Realtime** (`realtime.ts`): a WebSocket to `/ws` with the session cookie, and with the API's own origin as `Origin`, which the API accepts. Frames are parsed with `serverMessageSchema`. `session:update` goes to `onMessage`, and `booking:update`, `charger:status` and `resync` also call `onChange`, so the screens refetch. The client pings on the server's heartbeat and replaces a socket whose ping went unanswered. It reconnects with backoff from 1 to 30 seconds. It closes while the app is in the background, and refetches what is on screen when it is back.
+- **Failures:** a screen whose data failed to load shows one sentence saying why and a "Try again" button, in place of its content. An action that fails shows the API's message in a toast. The mock refuses in the same form as the API (a problem with a code), so screens treat both alike.
+
+Some parts are left for later stages. Each fails with `ApiError.notAvailableYet`, and never pretends to work:
+
+- **Card authentication:** when the bank wants 3-D Secure, `createBooking` fails with `not-available-yet:card-authentication`. The booking lapses unless the driver confirms the hold, which needs Stripe's React Native SDK. Saving a card also needs it; the Account screen says so.
+- **Location:** "Show my location" fails with `not-available-yet:device-location`. Search uses a fixed point in Ranelagh, Dublin 6 (`src/features/location.ts`) on the API as on the mock.
+- **A charger's details:** the connect screen registers the demo's charger only on the mock. On the API it fails with `not-available-yet:charger-details` until the "Your details" step exists.
+- **The number plate:** the host sees the driver's plate on each booking, and nothing asks the driver for it yet. The mock books with a demo plate. On the API, booking from the app fails with `not-available-yet:vehicle-plate`, so no host is shown a plate that is not the driver's.
+- **Sign-in screens, push notifications (`/me/devices`), and the Maps and Calendar links** from a booking are not built yet.
+
+The session and the socket need three native modules (`expo-secure-store`, `expo-web-browser` and `expo-network`), so a development build made before them must be rebuilt.
+
+`apps/api/src/contract/mobile-client.int.test.ts` sends this client's requests through the API in its integration tests, and parses the answers with the same schemas, so a route that drifts from what the app expects fails there.
 
 ## The web build
 

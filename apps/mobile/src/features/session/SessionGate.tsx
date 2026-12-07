@@ -38,7 +38,7 @@ function Gate({ session, children }: { readonly session: Session; readonly child
         <View style={styles.signedOut}>
           <Logo height={30} />
           <T v="s" center>
-            Signing in comes with the next version of the app.
+            Signing in comes in the next version.
           </T>
         </View>
       ) : error === undefined ? (

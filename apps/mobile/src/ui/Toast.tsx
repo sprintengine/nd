@@ -7,7 +7,7 @@ import { T } from "./T.tsx";
 
 const ToastContext = createContext<(text: string) => void>(() => undefined);
 
-/** Shows a short message at the bottom, for things that leave the app in phase 2 (directions, calendar). */
+/** Shows a short message at the bottom of the screen. */
 export function ToastProvider({ children }: { readonly children: ReactNode }) {
   const [text, setText] = useState<string | undefined>();
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);

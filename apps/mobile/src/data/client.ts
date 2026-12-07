@@ -1,12 +1,11 @@
 /**
  * What the screens need from the back end. Every request and response type is
- * the API's own contract from `@nd/domain` (the Zod schemas the API validates
- * with), so phase 2 can put the real HTTP and WebSocket client behind this
- * interface without touching a screen.
+ * the API's own contract from `@nd/domain` (the Zod schemas that the API
+ * validates with), so the mock and the API client are interchangeable.
  *
- * Phase 1 runs on `createMockClient()` (./mock/client.ts). Phase 2 adds an
- * implementation over REST with the Better Auth session, `/ws` for `onMessage`,
- * and Stripe's React Native SDK for the card hold (`CreatedBooking.paymentAction`).
+ * `createMockClient()` (./mock/client.ts) is the demo back end. The API client
+ * (./api/client.ts) talks to the API over REST with the Better Auth session,
+ * and to `/ws` for `onMessage`.
  */
 import type {
   Arrival,
@@ -45,7 +44,7 @@ export interface Night {
 
 /** Everything the app can ask of the back end. */
 export interface NdClient {
-  /** "mock" in phase 1; screens show demo controls only for the mock. */
+  /** "mock" for the demo back end, "api" for the API. Screens show demo controls only on the mock. */
   readonly kind: "mock" | "api";
   /** The current time as the back end sees it (the mock runs a demo clock). */
   now(): Date;
@@ -95,7 +94,7 @@ export interface NdClient {
   readonly demo?: DemoControls;
 }
 
-/** Which home a phase 1 demo starts on: the three persons in the mock-ups. */
+/** Which home a demo starts on: the three people in the mock-ups. */
 export const SCENARIOS = ["new", "booked", "host"] as const;
 export type Scenario = (typeof SCENARIOS)[number];
 
