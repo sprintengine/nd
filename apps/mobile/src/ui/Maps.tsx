@@ -34,6 +34,21 @@ const LOOK = {
   touchPitch: false,
 } as const;
 
+/**
+ * A map that is a picture, not a control. pointerEvents alone does not stop
+ * MapLibre's own gestures on Android, so they are turned off too. Android's
+ * default surface view ignores a parent's rounded corners; a texture view is
+ * clipped by them, which the small maps in cards need.
+ */
+const STILL = {
+  dragPan: false,
+  touchZoom: false,
+  doubleTapZoom: false,
+  doubleTapHoldZoom: false,
+  androidView: "texture",
+  pointerEvents: "none",
+} as const;
+
 /** The map with each charger as a black rounded price label. */
 export const PriceMap = memo(function PriceMap({
   pins,
@@ -66,15 +81,7 @@ export const PriceMap = memo(function PriceMap({
       }}
     >
       {padding === undefined ? null : (
-        <Map
-          style={StyleSheet.absoluteFill}
-          {...LOOK}
-          dragPan={!still}
-          touchZoom={!still}
-          doubleTapZoom={!still}
-          doubleTapHoldZoom={!still}
-          pointerEvents={still ? "none" : "auto"}
-        >
+        <Map style={StyleSheet.absoluteFill} {...LOOK} {...(still ? STILL : {})}>
           {/* The frame follows the overlays when they change size, such as the sheet below. */}
           <Camera
             initialViewState={{ bounds, padding }}
@@ -96,10 +103,8 @@ export const PriceMap = memo(function PriceMap({
                 id={pin.id}
                 lngLat={[pin.lng, pin.lat]}
                 anchor="center"
-                accessibilityRole={still ? "image" : "button"}
-                accessibilityLabel={pin.accessibilityLabel}
-                accessibilityState={{ selected: sel }}
-                testID={`pin-${pin.name}`}
+                // iOS stacks markers by latitude unless told otherwise.
+                style={{ zIndex: sel ? 2 : 1 }}
                 {...(still || onSelect === undefined
                   ? {}
                   : {
@@ -108,7 +113,15 @@ export const PriceMap = memo(function PriceMap({
                       },
                     })}
               >
-                <View style={styles.room}>
+                {/* The marker's own view is not what lands on the map, so its child carries the name. */}
+                <View
+                  style={styles.room}
+                  accessible
+                  accessibilityRole={still ? "image" : "button"}
+                  accessibilityLabel={pin.accessibilityLabel}
+                  accessibilityState={{ selected: sel }}
+                  testID={`pin-${pin.name}`}
+                >
                   <PricePill label={pin.label} model={pin.model} selected={sel} />
                 </View>
               </Marker>
@@ -125,7 +138,7 @@ export const PriceMap = memo(function PriceMap({
 export function ExactMap({ location, label, height = 170 }: ExactMapProps) {
   return (
     <View style={[styles.surface, { height }]} accessibilityLabel={`Map of ${label}`}>
-      <Map style={StyleSheet.absoluteFill} {...LOOK} pointerEvents="none">
+      <Map style={StyleSheet.absoluteFill} {...LOOK} {...STILL}>
         <Camera initialViewState={{ center: [location.lng, location.lat], zoom: 16 }} />
         {/* The drop's tip pokes 5 points below its box, and the shadow room adds to the box. */}
         <Marker
