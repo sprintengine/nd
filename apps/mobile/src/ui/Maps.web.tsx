@@ -1,16 +1,16 @@
 import { Map as GlMap, type MapOptions } from "maplibre-gl";
-import { memo, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { type HostInstance, Pressable, StyleSheet, View, type ViewStyle } from "react-native";
 
 import { ExactPin, MapCredit, PricePill, YouDot } from "./map/Marks.tsx";
 import {
   type Bounds,
-  boundsKey,
+  boundsOf,
   type ExactMapProps,
   framePadding,
-  fromBoundsKey,
   type LatLng,
   type Padding,
+  pinSetKey,
   type PriceMapProps,
   regionFor,
   selectedLast,
@@ -53,12 +53,15 @@ function cameraFor(frame: Frame, size: Size): Camera {
 
 function GlView({
   frame,
+  frameKey,
   interactive,
   marks,
   credit,
   style,
 }: {
   readonly frame: Frame;
+  /** The map frames itself again only when this changes; see Maps.tsx. */
+  readonly frameKey: string;
   readonly interactive: boolean;
   readonly marks: (at: Project) => ReactNode;
   /** Where the credit sits, or false when the screen shows it beside the map. */
@@ -68,8 +71,7 @@ function GlView({
   // The margin around the pins depends on the map's size, so the map waits for it.
   const [size, setSize] = useState<Size>();
   const latest = useRef<{ frame: Frame; size?: Size }>({ frame });
-  // The camera last applied, so that the map moves only when it changes.
-  const applied = useRef("");
+  const framed = useRef(frameKey);
   const [map, setMap] = useState<GlMap>();
   // Whether the map has drawn everything it can, which the screenshot walk waits for.
   const [settled, setSettled] = useState(false);
@@ -83,7 +85,6 @@ function GlView({
       const { frame: start, size: at } = latest.current;
       if (element === null || at === undefined) return;
       const camera = cameraFor(start, at);
-      applied.current = JSON.stringify(camera);
       let gl: GlMap;
       try {
         gl = new GlMap({
@@ -121,19 +122,21 @@ function GlView({
     [interactive],
   );
 
-  // Move when the frame changes, such as when the sheet below the full map
-  // changes height.
   useEffect(() => {
     latest.current.frame = frame;
-    if (map === undefined || size === undefined) return;
-    const camera = cameraFor(frame, size);
-    const key = JSON.stringify(camera);
-    if (key === applied.current) return;
-    applied.current = key;
+  });
+
+  // Frame again only when the set of pins changes, so that choosing a pin or
+  // the sheet changing height never undoes the person's panning and zooming.
+  useEffect(() => {
+    const at = latest.current.size;
+    if (map === undefined || at === undefined || framed.current === frameKey) return;
+    framed.current = frameKey;
+    const camera = cameraFor(latest.current.frame, at);
     if ("bounds" in camera)
       map.fitBounds(camera.bounds, { padding: camera.padding, duration: 300 });
     else map.jumpTo(camera);
-  }, [map, frame, size]);
+  }, [map, frameKey]);
 
   return (
     <View
@@ -160,7 +163,7 @@ function GlView({
 }
 
 /** The map with each charger as a black rounded price label. */
-export const PriceMap = memo(function PriceMap({
+export function PriceMap({
   pins,
   selectedId,
   onSelect,
@@ -172,16 +175,15 @@ export const PriceMap = memo(function PriceMap({
   bottomInset = 0,
   credit = true,
 }: PriceMapProps) {
-  const key = boundsKey(region ?? regionFor(pins, you));
-  const bounds = useMemo(() => fromBoundsKey(key), [key]);
-  const frame = useMemo(
-    () => ({ bounds, inset: { top: topInset, bottom: bottomInset } }),
-    [bounds, topInset, bottomInset],
-  );
+  const frame = {
+    bounds: boundsOf(region ?? regionFor(pins, you)),
+    inset: { top: topInset, bottom: bottomInset },
+  };
   const ordered = useMemo(() => selectedLast(pins, selectedId), [pins, selectedId]);
   return (
     <GlView
       frame={frame}
+      frameKey={pinSetKey(pins)}
       interactive={!still}
       style={style}
       credit={credit ? { bottom: bottomInset + 4 } : false}
@@ -225,16 +227,15 @@ export const PriceMap = memo(function PriceMap({
       )}
     />
   );
-});
+}
 
 /** A booked charger's exact spot, with the pin's tip on it. */
 export function ExactMap({ location, label, height = 170 }: ExactMapProps) {
-  const { lat, lng } = location;
-  const frame = useMemo(() => ({ center: { lat, lng }, zoom: 16 }), [lat, lng]);
   return (
     <View style={{ height }} accessibilityLabel={`Map of ${label}`}>
       <GlView
-        frame={frame}
+        frame={{ center: location, zoom: 16 }}
+        frameKey={`${String(location.lat)},${String(location.lng)}`}
         interactive={false}
         credit
         marks={(at) => {

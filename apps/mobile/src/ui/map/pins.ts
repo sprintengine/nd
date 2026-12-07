@@ -104,18 +104,14 @@ export function boundsOf(region: Region): Bounds {
 }
 
 /**
- * A region's edges as text, equal whenever the edges are. Screens build their
- * pins afresh on every render; a map keyed on this text frames them again
- * only when the place really changes, not on every render.
+ * Names the set of pins: the same text for the same chargers, whatever their
+ * order. A map frames its pins again only when this changes.
  */
-export function boundsKey(region: Region): string {
-  return boundsOf(region).join(",");
-}
-
-/** The edges back from boundsKey. */
-export function fromBoundsKey(key: string): Bounds {
-  const [west = 0, south = 0, east = 0, north = 0] = key.split(",").map(Number);
-  return [west, south, east, north];
+export function pinSetKey(pins: readonly { readonly id: string }[]): string {
+  return pins
+    .map((p) => p.id)
+    .sort()
+    .join(",");
 }
 
 export interface Padding {

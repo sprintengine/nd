@@ -1,14 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import {
-  boundsKey,
-  boundsOf,
-  framePadding,
-  fromBoundsKey,
-  glyphXml,
-  regionFor,
-  selectedLast,
-} from "./pins.ts";
+import { boundsOf, framePadding, glyphXml, pinSetKey, regionFor, selectedLast } from "./pins.ts";
 
 describe("regionFor", () => {
   it("centres on the pins and you, and spans them all", () => {
@@ -55,11 +47,10 @@ describe("boundsOf", () => {
   });
 });
 
-describe("boundsKey", () => {
-  it("is the same for the same place, and turns back into its edges", () => {
-    const region = { latitude: 53.33, longitude: -6.26, latitudeDelta: 0.02, longitudeDelta: 0.04 };
-    expect(boundsKey(region)).toBe(boundsKey({ ...region }));
-    expect(fromBoundsKey(boundsKey(region))).toEqual(boundsOf(region));
+describe("pinSetKey", () => {
+  it("is the same for the same chargers in any order, and changes with the set", () => {
+    expect(pinSetKey([{ id: "b" }, { id: "a" }])).toBe(pinSetKey([{ id: "a" }, { id: "b" }]));
+    expect(pinSetKey([{ id: "a" }])).not.toBe(pinSetKey([{ id: "a" }, { id: "b" }]));
   });
 });
 

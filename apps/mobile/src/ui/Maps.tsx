@@ -1,13 +1,19 @@
-import { Camera, Map, type MapProps, Marker } from "@maplibre/maplibre-react-native";
-import { memo, useMemo, useState } from "react";
+import {
+  Camera,
+  type CameraRef,
+  Map,
+  type MapProps,
+  Marker,
+} from "@maplibre/maplibre-react-native";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
 
 import { ExactPin, MapCredit, PILL_SHADOW_ROOM, PricePill, YouDot } from "./map/Marks.tsx";
 import {
-  boundsKey,
+  boundsOf,
   type ExactMapProps,
   framePadding,
-  fromBoundsKey,
+  pinSetKey,
   type PriceMapProps,
   regionFor,
   selectedLast,
@@ -50,7 +56,7 @@ const STILL = {
 } as const;
 
 /** The map with each charger as a black rounded price label. */
-export const PriceMap = memo(function PriceMap({
+export function PriceMap({
   pins,
   selectedId,
   onSelect,
@@ -62,16 +68,25 @@ export const PriceMap = memo(function PriceMap({
   bottomInset = 0,
   credit = true,
 }: PriceMapProps) {
-  const key = boundsKey(region ?? regionFor(pins, you));
-  const bounds = useMemo(() => fromBoundsKey(key), [key]);
   // The margin around the pins depends on the map's size, so the map waits for it.
   const [size, setSize] = useState<{ width: number; height: number }>();
-  const padding = useMemo(
-    () =>
-      size === undefined ? undefined : framePadding(size, { top: topInset, bottom: bottomInset }),
-    [size, topInset, bottomInset],
-  );
+  const padding =
+    size === undefined ? undefined : framePadding(size, { top: topInset, bottom: bottomInset });
+  const bounds = boundsOf(region ?? regionFor(pins, you));
   const ordered = useMemo(() => selectedLast(pins, selectedId), [pins, selectedId]);
+
+  // The map frames the pins once. It frames them again only when the set of
+  // pins changes, such as after a filter, so choosing a pin or the sheet
+  // changing height never undoes the person's own panning and zooming.
+  const camera = useRef<CameraRef>(null);
+  const key = pinSetKey(pins);
+  const framed = useRef(key);
+  useEffect(() => {
+    if (padding === undefined || framed.current === key) return;
+    framed.current = key;
+    camera.current?.fitBounds(bounds, { padding, duration: 300, easing: "ease" });
+  }, [key, bounds, padding]);
+
   return (
     <View
       style={[StyleSheet.absoluteFill, styles.surface, style]}
@@ -82,14 +97,7 @@ export const PriceMap = memo(function PriceMap({
     >
       {padding === undefined ? null : (
         <Map style={StyleSheet.absoluteFill} {...LOOK} {...(still ? STILL : {})}>
-          {/* The frame follows the overlays when they change size, such as the sheet below. */}
-          <Camera
-            initialViewState={{ bounds, padding }}
-            bounds={bounds}
-            padding={padding}
-            duration={300}
-            easing="ease"
-          />
+          <Camera ref={camera} initialViewState={{ bounds, padding }} />
           {you === undefined ? null : (
             <Marker lngLat={[you.lng, you.lat]} anchor="center">
               <YouDot />
@@ -132,7 +140,7 @@ export const PriceMap = memo(function PriceMap({
       {credit ? <MapCredit style={{ bottom: bottomInset + 4 }} /> : null}
     </View>
   );
-});
+}
 
 /** A booked charger's exact spot: allowed once the booking is confirmed. */
 export function ExactMap({ location, label, height = 170 }: ExactMapProps) {

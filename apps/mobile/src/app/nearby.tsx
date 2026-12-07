@@ -92,7 +92,8 @@ export default function Nearby() {
   return (
     <Screen fixed testID="screen-nearby">
       <View style={StyleSheet.absoluteFill}>
-        {data === undefined ? null : (
+        {/* The map frames the pins once, so it waits until it knows the sheet's height. */}
+        {data === undefined || sheetHeight === 0 ? null : (
           <PriceMap
             pins={pinsFor(shown)}
             selectedId={picked}
