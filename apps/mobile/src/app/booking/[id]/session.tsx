@@ -3,6 +3,7 @@ import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useState } from "react";
 import { StyleSheet, View } from "react-native";
 
+import { failureText } from "../../../data/api/errors.ts";
 import { useClient, useData, useNow } from "../../../data/DataProvider.tsx";
 import {
   bookedMinutes,
@@ -15,6 +16,7 @@ import { agoLabel, durationLabel, hoursLabel, money, timeLabel } from "../../../
 import { color, font, pad, radius } from "../../../theme/tokens.ts";
 import { Button } from "../../../ui/Button.tsx";
 import { DemoStrip } from "../../../ui/DemoStrip.tsx";
+import { LoadFailed } from "../../../ui/LoadFailed.tsx";
 import { Screen } from "../../../ui/Screen.tsx";
 import { Sheet } from "../../../ui/Sheet.tsx";
 import { T } from "../../../ui/T.tsx";
@@ -78,7 +80,7 @@ export default function Session() {
   const now = useNow(1000);
   const [stopOpen, setStopOpen] = useState(false);
   const [busy, setBusy] = useState(false);
-  const { data, reload } = useData(
+  const { data, error, reload } = useData(
     async (c) => {
       const view = await loadBookingView(c, id);
       return { ...view, session: await c.session(id), loadedAt: c.now().getTime() };
@@ -105,7 +107,7 @@ export default function Session() {
   if (data === undefined)
     return (
       <Screen black testID="screen-session">
-        {null}
+        <LoadFailed error={error} onRetry={reload} />
       </Screen>
     );
   const { booking, listing, session } = data;
@@ -166,8 +168,8 @@ export default function Session() {
         setStopOpen(false);
         router.replace(`/booking/${id}/receipt`);
       })
-      .catch(() => {
-        toast("We couldn't reach the charger just now. Try again in a moment.");
+      .catch((error: unknown) => {
+        toast(failureText(error, "We couldn't reach the charger just now. Try again in a moment."));
       })
       .finally(() => {
         setBusy(false);
@@ -177,8 +179,8 @@ export default function Session() {
     setBusy(true);
     client
       .startCharging(id)
-      .catch(() => {
-        toast("We couldn't reach the charger just now. Try again in a moment.");
+      .catch((error: unknown) => {
+        toast(failureText(error, "We couldn't reach the charger just now. Try again in a moment."));
       })
       .finally(() => {
         setBusy(false);

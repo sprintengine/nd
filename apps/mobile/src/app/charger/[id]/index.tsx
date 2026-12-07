@@ -25,6 +25,7 @@ import { SectionLabel, Stars } from "../../../ui/Bits.tsx";
 import { Button } from "../../../ui/Button.tsx";
 import { Fade } from "../../../ui/Fade.tsx";
 import { Icon } from "../../../ui/Icon.tsx";
+import { LoadFailed } from "../../../ui/LoadFailed.tsx";
 // No extension: Metro picks Maps.web.tsx for the web build.
 import { MapCredit } from "../../../ui/map/Marks.tsx";
 import { PriceMap } from "../../../ui/Maps";
@@ -39,7 +40,7 @@ export default function Charger() {
   const insets = useSafeAreaInsets();
   // Short phones get a smaller drawing, so the name and price show without scrolling.
   const { height } = useWindowDimensions();
-  const { data } = useData(
+  const { data, error, reload } = useData(
     async (client) => {
       const [listing, reviews] = await Promise.all([client.charger(id), client.chargerReviews(id)]);
       return { listing, reviews, now: client.now() };
@@ -47,7 +48,12 @@ export default function Charger() {
     [id],
   );
 
-  if (data === undefined) return <Screen testID="screen-charger">{null}</Screen>;
+  if (data === undefined)
+    return (
+      <Screen testID="screen-charger">
+        <LoadFailed error={error} onRetry={reload} />
+      </Screen>
+    );
   const { listing, reviews, now } = data;
   const tz = listing.timezone;
   const slot = listing.slots[0];

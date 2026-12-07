@@ -12,6 +12,7 @@ import { Avatar, Prompt, SectionHeading } from "../../ui/Bits.tsx";
 import { Icon } from "../../ui/Icon.tsx";
 import type { IconName } from "../../ui/icons.ts";
 import { Group, Row } from "../../ui/List.tsx";
+import { LoadFailed } from "../../ui/LoadFailed.tsx";
 import { Screen } from "../../ui/Screen.tsx";
 import { Sheet } from "../../ui/Sheet.tsx";
 import { T } from "../../ui/T.tsx";
@@ -29,7 +30,7 @@ const DAY = 86_400_000;
 /** The host's home: their charger, tonight's session, requests, earnings and chargers nearby. */
 export function HostHome() {
   const [chooser, setChooser] = useState(false);
-  const { data, reload } = useData(async (client) => {
+  const { data, error, reload } = useData(async (client) => {
     const now = client.now();
     const night = nightFrom(now);
     const [dash, { pending }, bookings, nearby] = await Promise.all([
@@ -61,7 +62,7 @@ export function HostHome() {
   if (data === undefined)
     return (
       <Screen black testID="screen-host-home">
-        {null}
+        <LoadFailed error={error} onRetry={reload} />
       </Screen>
     );
   const { now, dash, pending, bookings, nearby, card, charger, live, session } = data;

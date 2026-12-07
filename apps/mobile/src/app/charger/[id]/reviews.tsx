@@ -3,6 +3,7 @@ import { useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import { StyleSheet, View } from "react-native";
 
+import { failureText } from "../../../data/api/errors.ts";
 import { useClient, useData } from "../../../data/DataProvider.tsx";
 import { zappiModel } from "../../../features/nearby.tsx";
 import { dateLabel, monthLong } from "../../../lib/format.ts";
@@ -10,6 +11,7 @@ import { color, font, pad, radius } from "../../../theme/tokens.ts";
 import { Avatar, SectionLabel, Stars } from "../../../ui/Bits.tsx";
 import { Button } from "../../../ui/Button.tsx";
 import { Icon } from "../../../ui/Icon.tsx";
+import { LoadFailed } from "../../../ui/LoadFailed.tsx";
 import { Screen } from "../../../ui/Screen.tsx";
 import { Sheet } from "../../../ui/Sheet.tsx";
 import { T } from "../../../ui/T.tsx";
@@ -37,7 +39,7 @@ export default function Reviews() {
     { readonly id: string; readonly name: string } | undefined
   >();
   const [reason, setReason] = useState<ReviewReportReason | undefined>();
-  const { data } = useData(
+  const { data, error, reload } = useData(
     async (c) => {
       const [listing, page] = await Promise.all([c.charger(id), c.chargerReviews(id)]);
       return { listing, page };
@@ -54,6 +56,7 @@ export default function Reviews() {
     return (
       <Screen testID="screen-reviews">
         <TopBar title="Reviews" fallback={`/charger/${id}`} />
+        <LoadFailed error={error} onRetry={reload} />
       </Screen>
     );
   }
@@ -199,10 +202,15 @@ export default function Reviews() {
             disabled={reason === undefined}
             onPress={() => {
               if (reporting === undefined || reason === undefined) return;
-              void client.reportReview(reporting.id, { reason }).then(() => {
-                close();
-                toast("Thanks. We'll look at it and let you know.");
-              });
+              client.reportReview(reporting.id, { reason }).then(
+                () => {
+                  close();
+                  toast("Thanks. We'll look at it and let you know.");
+                },
+                (error: unknown) => {
+                  toast(failureText(error, "That didn't send. Try again in a moment."));
+                },
+              );
             }}
           />
           <Button label="Cancel" kind="outline" onPress={close} />

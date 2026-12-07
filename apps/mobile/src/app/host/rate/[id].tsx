@@ -3,6 +3,7 @@ import { router, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import { StyleSheet, View } from "react-native";
 
+import { failureText } from "../../../data/api/errors.ts";
 import { useClient, useData } from "../../../data/DataProvider.tsx";
 import { toHostCents } from "../../../features/journey3/host.tsx";
 import { dateLabel, dayLabel, money, rangeLabel, sameDay } from "../../../lib/format.ts";
@@ -11,6 +12,7 @@ import { Avatar, Stars } from "../../../ui/Bits.tsx";
 import { Button } from "../../../ui/Button.tsx";
 import { StarInput, TextArea } from "../../../ui/Controls.tsx";
 import { Icon } from "../../../ui/Icon.tsx";
+import { LoadFailed } from "../../../ui/LoadFailed.tsx";
 import { Screen } from "../../../ui/Screen.tsx";
 import { T } from "../../../ui/T.tsx";
 import { TopBar } from "../../../ui/TopBar.tsx";
@@ -26,7 +28,11 @@ export default function RateDriver() {
   const [sent, setSent] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | undefined>();
-  const { data } = useData(
+  const {
+    data,
+    error: loadError,
+    reload,
+  } = useData(
     async (c) => {
       const [booking, { pending }] = await Promise.all([c.booking(id), c.pendingReviews()]);
       return { now: c.now(), booking, pending: pending.find((p) => p.bookingId === id) };
@@ -34,7 +40,12 @@ export default function RateDriver() {
     [id],
   );
 
-  if (data === undefined) return <Screen testID="screen-rate-driver">{null}</Screen>;
+  if (data === undefined)
+    return (
+      <Screen testID="screen-rate-driver">
+        <LoadFailed error={loadError} onRetry={reload} />
+      </Screen>
+    );
   const { now, booking: b, pending } = data;
   const tz = b.timezone;
   const name = b.driverFirstName ?? "your driver";
@@ -73,6 +84,8 @@ export default function RateDriver() {
     try {
       await client.review(b.id, parsed.data);
       setSent(true);
+    } catch (failure) {
+      setError(failureText(failure, "That didn't send. Try again in a moment."));
     } finally {
       setBusy(false);
     }

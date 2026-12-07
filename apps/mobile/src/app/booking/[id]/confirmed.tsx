@@ -3,6 +3,7 @@ import { router, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import { StyleSheet, View } from "react-native";
 
+import { failureText } from "../../../data/api/errors.ts";
 import { useClient, useData, useNow } from "../../../data/DataProvider.tsx";
 import { freeCancellationUntil } from "../../../data/select.ts";
 import { SEARCH_CENTRE } from "../../../features/location.ts";
@@ -20,6 +21,7 @@ import { SectionLabel } from "../../../ui/Bits.tsx";
 import { Button } from "../../../ui/Button.tsx";
 import { Icon } from "../../../ui/Icon.tsx";
 import { Group, Row } from "../../../ui/List.tsx";
+import { LoadFailed } from "../../../ui/LoadFailed.tsx";
 // No extension: Metro picks Maps.web.tsx for the web build.
 import { ExactMap } from "../../../ui/Maps";
 import { Screen } from "../../../ui/Screen.tsx";
@@ -38,7 +40,7 @@ export default function Confirmed() {
   const toast = useToast();
   const now = useNow(15_000);
   const [cancelling, setCancelling] = useState(false);
-  const { data } = useData(
+  const { data, error, reload } = useData(
     async (c) => {
       const booking = await c.booking(id);
       const listing = await c.charger(booking.chargerId);
@@ -55,6 +57,7 @@ export default function Confirmed() {
     return (
       <Screen testID="screen-confirmed">
         <TopBar noBack right={<DoneButton onPress={done} />} />
+        <LoadFailed error={error} onRetry={reload} />
       </Screen>
     );
   }
@@ -83,10 +86,15 @@ export default function Confirmed() {
   const tethered = listing.connectorType === "tethered";
 
   const cancel = () => {
-    void client.cancelBooking(booking.id).then(() => {
-      setCancelling(false);
-      router.replace("/");
-    });
+    client.cancelBooking(booking.id).then(
+      () => {
+        setCancelling(false);
+        router.replace("/");
+      },
+      (error: unknown) => {
+        toast(failureText(error, "Couldn't cancel. Try again in a moment."));
+      },
+    );
   };
 
   return (

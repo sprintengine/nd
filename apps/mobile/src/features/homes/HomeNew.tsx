@@ -10,6 +10,7 @@ import { Chip, Chips } from "../../ui/Controls.tsx";
 import { Icon } from "../../ui/Icon.tsx";
 import type { IconName } from "../../ui/icons.ts";
 import { Row } from "../../ui/List.tsx";
+import { LoadFailed } from "../../ui/LoadFailed.tsx";
 import { Logo } from "../../ui/Logo.tsx";
 import { Screen } from "../../ui/Screen.tsx";
 import { T } from "../../ui/T.tsx";
@@ -39,7 +40,7 @@ const HOW: readonly { readonly icon: IconName; readonly title: string; readonly 
 
 /** Home for someone with no charger and nothing booked: find a charger for tonight. */
 export function HomeNew() {
-  const { data } = useData(async (client) => {
+  const { data, error, reload } = useData(async (client) => {
     const now = client.now();
     const tonight = nightFrom(now);
     const chargers = await client.searchChargers({
@@ -109,7 +110,9 @@ export function HomeNew() {
       </View>
 
       <SectionHeading title="Chargers nearby" note="Free tonight" />
-      {data === undefined ? null : (
+      {data === undefined ? (
+        <LoadFailed error={error} onRetry={reload} />
+      ) : (
         <>
           <MapCard chargers={data.chargers} />
           <NearbyGroup chargers={data.chargers.slice(0, 3)} />

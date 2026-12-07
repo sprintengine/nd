@@ -111,7 +111,7 @@ describe("mock client: the driver's first booking", () => {
         to: night.end.toISOString(),
         vehiclePlate: "26D1",
       }),
-    ).rejects.toThrow("just been booked");
+    ).rejects.toMatchObject({ code: "slot-taken" });
   });
 
   it("sends a request when the host approves each booking, and withdraws it", async () => {
@@ -293,7 +293,9 @@ describe("mock client: hosting", () => {
     const stopped = await client.booking(conor.id);
     expect(stopped.status).toBe("cancelled");
     expect(stopped.payment?.status).toBe("cancelled");
-    await expect(client.emergencyStop(HOST_CHARGER.id)).rejects.toThrow("Nothing is charging");
+    await expect(client.emergencyStop(HOST_CHARGER.id)).rejects.toMatchObject({
+      code: "nothing-charging",
+    });
   });
 
   it("changes the charger's settings, and declines a request", async () => {

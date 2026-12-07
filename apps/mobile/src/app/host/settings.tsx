@@ -3,6 +3,7 @@ import { router } from "expo-router";
 import { useState } from "react";
 import { StyleSheet, View } from "react-native";
 
+import { failureText } from "../../data/api/errors.ts";
 import { useClient, useData, useNow } from "../../data/DataProvider.tsx";
 import { streetOf } from "../../features/journey2/booking-view.ts";
 import { toHostCents } from "../../features/journey3/host.tsx";
@@ -14,10 +15,12 @@ import { Stepper, Toggle } from "../../ui/Controls.tsx";
 import { DemoStrip } from "../../ui/DemoStrip.tsx";
 import { Icon } from "../../ui/Icon.tsx";
 import { Group, KV, Row } from "../../ui/List.tsx";
+import { LoadFailed } from "../../ui/LoadFailed.tsx";
 import { Screen } from "../../ui/Screen.tsx";
 import { Sheet } from "../../ui/Sheet.tsx";
 import { T } from "../../ui/T.tsx";
 import { Tap } from "../../ui/Tap.tsx";
+import { useToast } from "../../ui/Toast.tsx";
 import { TopBar } from "../../ui/TopBar.tsx";
 import { Zappi } from "../../ui/Zappi.tsx";
 
@@ -52,10 +55,11 @@ const hhmm = (h: number) => `${String(((h % 24) + 24) % 24).padStart(2, "0")}:00
 /** The host's charger: price, nights and hours, approval, and the charger itself. */
 export default function ChargerSettings() {
   const client = useClient();
+  const toast = useToast();
   const now = useNow(15_000);
   const [hoursOpen, setHoursOpen] = useState(false);
   const [detailsOpen, setDetailsOpen] = useState(false);
-  const { data } = useData(async (c) => {
+  const { data, error, reload } = useData(async (c) => {
     const dash = await c.hostDashboard();
     const card = dash.chargers[0];
     if (card === undefined) return undefined;
@@ -65,7 +69,12 @@ export default function ChargerSettings() {
     return { tz: dash.timezone, card, charger, live, session };
   }, []);
 
-  if (data === undefined) return <Screen testID="screen-settings">{null}</Screen>;
+  if (data === undefined)
+    return (
+      <Screen testID="screen-settings">
+        <LoadFailed error={error} onRetry={reload} />
+      </Screen>
+    );
   const { tz, card, charger: ch, live, session } = data;
   const nights = [...new Set(ch.availability.map((w) => w.weekday))].sort();
   const from = ch.availability[0]?.start ?? "23:00";
@@ -78,7 +87,9 @@ export default function ChargerSettings() {
   const charging = card.pill === "charging";
 
   const save = (patch: Parameters<typeof client.updateCharger>[1]) => {
-    void client.updateCharger(ch.id, patch);
+    client.updateCharger(ch.id, patch).catch((error: unknown) => {
+      toast(failureText(error, "Couldn't save that. Try again in a moment."));
+    });
   };
   const setNights = (next: readonly number[], start = from, end = to) => {
     save({ availability: next.map((weekday) => ({ weekday, start, end })) });

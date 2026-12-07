@@ -6,10 +6,11 @@ import { HomeDriver } from "../features/homes/HomeDriver.tsx";
 import { HomeNew } from "../features/homes/HomeNew.tsx";
 import { HostHome } from "../features/homes/HostHome.tsx";
 import { color } from "../theme/tokens.ts";
+import { LoadFailed } from "../ui/LoadFailed.tsx";
 
 /** One home, chosen by who the person is: a host, a driver with a booking soon, or someone new. */
 export default function Home() {
-  const { data } = useData(async (client) => {
+  const { data, error, reload } = useData(async (client) => {
     const [me, bookings] = await Promise.all([client.me(), client.myBookings()]);
     return homeKind(me, bookings, client.now());
   }, []);
@@ -17,7 +18,11 @@ export default function Home() {
     case undefined:
       return (
         <View style={styles.wait}>
-          <ActivityIndicator color={color.fg2} />
+          {error === undefined ? (
+            <ActivityIndicator color={color.fg2} />
+          ) : (
+            <LoadFailed error={error} onRetry={reload} />
+          )}
         </View>
       );
     case "host":

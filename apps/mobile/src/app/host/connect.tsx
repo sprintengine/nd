@@ -4,6 +4,7 @@ import { router } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, StyleSheet, View } from "react-native";
 
+import { ApiError, failureText } from "../../data/api/errors.ts";
 import { useClient, useData, useNow } from "../../data/DataProvider.tsx";
 import { CloseBar, Fact, Pulse } from "../../features/journey4/parts.tsx";
 import { clockLabel } from "../../lib/format.ts";
@@ -19,9 +20,11 @@ import { Zappi } from "../../ui/Zappi.tsx";
 
 type Pane = "form" | "waiting" | "connected" | "error";
 
-// Phase 2 collects these in step 1 ("Your details"): the serial, the cable,
-// and the home's address and exact position (shown to drivers only once booked).
-const DETAILS = {
+// The demo's charger. A later stage collects these in step 1 ("Your details"):
+// the serial, the cable, and the home's address and exact position (shown to
+// drivers only once booked). Until then only the mock registers a charger, so
+// demo details never reach the API.
+const DEMO_DETAILS = {
   serial: "21048731",
   model: "zappi",
   connectorType: "tethered",
@@ -47,14 +50,20 @@ export default function Connect() {
   // Creating the charger issues its OCPP password, which is shown only once: do it once.
   useEffect(() => {
     let live = true;
-    client.createCharger(DETAILS).then(
-      (created) => {
-        if (live) setCreds(created);
-      },
-      () => {
-        if (live) toast("Couldn't set up the charger. Try again.");
-      },
-    );
+    const details =
+      client.kind === "mock"
+        ? Promise.resolve(DEMO_DETAILS)
+        : Promise.reject(ApiError.notAvailableYet("charger-details"));
+    details
+      .then((body) => client.createCharger(body))
+      .then(
+        (created) => {
+          if (live) setCreds(created);
+        },
+        (error: unknown) => {
+          if (live) toast(failureText(error, "Couldn't set up the charger. Try again."));
+        },
+      );
     const attempts = attempt;
     return () => {
       live = false;
@@ -216,7 +225,7 @@ export default function Connect() {
             Zappi v2.1{firmware === null ? "" : ` · firmware ${firmware}`}
           </T>
           <View style={styles.summary}>
-            <SummaryRow k="Serial" v={DETAILS.serial} />
+            <SummaryRow k="Serial" v={DEMO_DETAILS.serial} />
             <SummaryRow k="Cable" v="Tethered" divided />
             <SummaryRow k="Now" v="Available · locked" ok divided />
           </View>

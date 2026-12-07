@@ -4,10 +4,11 @@ import { type ReactNode, useCallback, useState } from "react";
 import { BackHandler, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { useData } from "../data/DataProvider.tsx";
+import { failureText } from "../data/api/errors.ts";
+import { useClient, useData } from "../data/DataProvider.tsx";
 import { nightFrom } from "../data/select.ts";
 import { FloatButton } from "../features/journey1/parts.tsx";
-import { SEARCH_CENTRE } from "../features/location.ts";
+import { deviceLocation, SEARCH_CENTRE } from "../features/location.ts";
 import { cableLabel, pinsFor, zappiModel } from "../features/nearby.tsx";
 import { dayShort, hoursLabel, money, rangeLabel, walkMinutes } from "../lib/format.ts";
 import { color, font, pad, radius } from "../theme/tokens.ts";
@@ -15,6 +16,7 @@ import { Rating } from "../ui/Bits.tsx";
 import { Button } from "../ui/Button.tsx";
 import { Chip } from "../ui/Controls.tsx";
 import { Icon } from "../ui/Icon.tsx";
+import { LoadFailed } from "../ui/LoadFailed.tsx";
 // No extension: Metro picks Maps.web.tsx for the web build.
 import { PriceMap } from "../ui/Maps";
 import { Screen } from "../ui/Screen.tsx";
@@ -47,6 +49,7 @@ export default function Nearby() {
   // On small phones the night and hours need all the room between the buttons.
   const narrow = useWindowDimensions().width < 380;
   const toast = useToast();
+  const client = useClient();
   const [on, setOn] = useState<readonly FilterKey[]>([]);
   const [picked, setPicked] = useState<string | undefined>();
   const [sheetHeight, setSheetHeight] = useState(0);
@@ -67,7 +70,7 @@ export default function Nearby() {
     }, [picked]),
   );
 
-  const { data } = useData(
+  const { data, error, reload } = useData(
     async (client) => {
       const night = nightFrom(client.now(), offset);
       const chargers = await client.searchChargers({
@@ -134,7 +137,14 @@ export default function Nearby() {
         icon="locate"
         label="Show my location"
         onPress={() => {
-          toast("Centred on you");
+          deviceLocation(client).then(
+            () => {
+              toast("Centred on you");
+            },
+            (error: unknown) => {
+              toast(failureText(error, "Couldn't find where you are."));
+            },
+          );
         }}
         style={{ ...styles.floatAt, top, right: 16 }}
       />
@@ -175,10 +185,12 @@ export default function Nearby() {
               <T v="l" accessibilityRole="header">
                 Chargers nearby
               </T>
-              <T v="s" style={styles.headSub}>
-                {shown.length} free for all of{" "}
-                {offset === 0 ? "tonight" : `the night of ${nightName}`}, {range}
-              </T>
+              {data === undefined ? null : (
+                <T v="s" style={styles.headSub}>
+                  {shown.length} free for all of{" "}
+                  {offset === 0 ? "tonight" : `the night of ${nightName}`}, {range}
+                </T>
+              )}
             </View>
             <ScrollView
               horizontal
@@ -213,6 +225,7 @@ export default function Nearby() {
                   }}
                 />
               ))}
+              {data === undefined ? <LoadFailed error={error} onRetry={reload} /> : null}
               {shown.length === 0 && data !== undefined ? (
                 <T v="s" style={styles.empty}>
                   No chargers match all of these. Try removing a filter.

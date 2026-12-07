@@ -9,6 +9,7 @@ import { router } from "expo-router";
 import { type ReactNode, useState } from "react";
 import { StyleSheet, View } from "react-native";
 
+import { failureText } from "../data/api/errors.ts";
 import { useClient, useData } from "../data/DataProvider.tsx";
 import { freeCancellationUntil } from "../data/select.ts";
 import { DriverLine, toHostCents } from "../features/journey3/host.tsx";
@@ -28,6 +29,7 @@ import { Avatar, SectionLabel } from "../ui/Bits.tsx";
 import { Button } from "../ui/Button.tsx";
 import { Tabs } from "../ui/Controls.tsx";
 import { Group, KV, Row } from "../ui/List.tsx";
+import { LoadFailed } from "../ui/LoadFailed.tsx";
 import { Screen } from "../ui/Screen.tsx";
 import { Sheet } from "../ui/Sheet.tsx";
 import { T } from "../ui/T.tsx";
@@ -48,7 +50,7 @@ const past = (b: Booking, now: Date) =>
 /** Bookings on the host's charger, and the person's own bookings on other chargers. */
 export default function Bookings() {
   const [tab, setTab] = useState<Tab>("mine");
-  const { data } = useData(async (c) => {
+  const { data, error, reload } = useData(async (c) => {
     const now = c.now();
     const me = await c.me();
     const [mine, hostList, { pending }] = await Promise.all([
@@ -65,7 +67,12 @@ export default function Bookings() {
     return { now, me, mine, hostList, pending, session, hostCharger, listings };
   }, []);
 
-  if (data === undefined) return <Screen testID="screen-bookings">{null}</Screen>;
+  if (data === undefined)
+    return (
+      <Screen testID="screen-bookings">
+        <LoadFailed error={error} onRetry={reload} />
+      </Screen>
+    );
   const isHost = data.me.isHost;
   const show: Tab = isHost ? tab : "booked";
 
@@ -365,9 +372,16 @@ function HostList({
                 onPress={() => {
                   const id = open.id;
                   setOpen(undefined);
-                  void client.cancelBooking(id).then(() => {
-                    toast("Booking cancelled. The driver's hold is released and we've told them.");
-                  });
+                  client.cancelBooking(id).then(
+                    () => {
+                      toast(
+                        "Booking cancelled. The driver's hold is released and we've told them.",
+                      );
+                    },
+                    (error: unknown) => {
+                      toast(failureText(error, "Couldn't cancel. Try again in a moment."));
+                    },
+                  );
                 }}
               />
             </View>

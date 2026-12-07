@@ -3,6 +3,7 @@ import { router, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import { StyleSheet, View } from "react-native";
 
+import { failureText } from "../../../data/api/errors.ts";
 import { useClient, useData } from "../../../data/DataProvider.tsx";
 import { loadBookingView, streetOf } from "../../../features/journey2/booking-view.ts";
 import { zappiModel } from "../../../features/nearby.tsx";
@@ -12,6 +13,7 @@ import { Stars } from "../../../ui/Bits.tsx";
 import { Button } from "../../../ui/Button.tsx";
 import { StarInput, TextArea } from "../../../ui/Controls.tsx";
 import { Icon } from "../../../ui/Icon.tsx";
+import { LoadFailed } from "../../../ui/LoadFailed.tsx";
 import { Screen } from "../../../ui/Screen.tsx";
 import { T } from "../../../ui/T.tsx";
 import { TopBar } from "../../../ui/TopBar.tsx";
@@ -35,9 +37,14 @@ export default function RateHost() {
   const [problem, setProblem] = useState<string | undefined>(undefined);
   const [sending, setSending] = useState(false);
   const [sent, setSent] = useState<OwnReview | undefined>(undefined);
-  const { data } = useData((c) => loadBookingView(c, id), [id]);
+  const { data, error, reload } = useData((c) => loadBookingView(c, id), [id]);
 
-  if (data === undefined) return <Screen testID="screen-rate-host">{null}</Screen>;
+  if (data === undefined)
+    return (
+      <Screen testID="screen-rate-host">
+        <LoadFailed error={error} onRetry={reload} />
+      </Screen>
+    );
   const { booking, listing } = data;
   const tz = booking.timezone;
   const host = booking.hostFirstName;
@@ -59,8 +66,8 @@ export default function RateHost() {
     client
       .review(id, parsed.data)
       .then(setSent)
-      .catch(() => {
-        setProblem("That didn't send. Try again in a moment.");
+      .catch((error: unknown) => {
+        setProblem(failureText(error, "That didn't send. Try again in a moment."));
       })
       .finally(() => {
         setSending(false);

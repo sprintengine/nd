@@ -21,6 +21,7 @@ import { SectionHeading } from "../../ui/Bits.tsx";
 import { Icon } from "../../ui/Icon.tsx";
 import type { IconName } from "../../ui/icons.ts";
 import { Group, Row } from "../../ui/List.tsx";
+import { LoadFailed } from "../../ui/LoadFailed.tsx";
 import { Screen } from "../../ui/Screen.tsx";
 import { T } from "../../ui/T.tsx";
 import { Tap } from "../../ui/Tap.tsx";
@@ -36,7 +37,7 @@ import { HomeSwitch } from "./HomeSwitch.tsx";
 export function HomeDriver() {
   const toast = useToast();
   const now = useNow(30_000);
-  const { data } = useData(async (client) => {
+  const { data, error, reload } = useData(async (client) => {
     const at = client.now();
     const bookings = await client.myBookings();
     const next = nextDriverBooking(bookings, at);
@@ -66,7 +67,7 @@ export function HomeDriver() {
   if (data === undefined || booking === undefined || listing === undefined) {
     return (
       <Screen black testID="screen-home-driver">
-        {null}
+        <LoadFailed error={error} onRetry={reload} />
       </Screen>
     );
   }

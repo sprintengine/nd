@@ -10,6 +10,7 @@ import { dateLabel, dayLabel, hoursLabel, money, monthLong, wallClock } from "..
 import { color, font, pad, radius } from "../../theme/tokens.ts";
 import { SectionLabel } from "../../ui/Bits.tsx";
 import { Group, Row } from "../../ui/List.tsx";
+import { LoadFailed } from "../../ui/LoadFailed.tsx";
 import { Screen } from "../../ui/Screen.tsx";
 import { T } from "../../ui/T.tsx";
 import { TopBar } from "../../ui/TopBar.tsx";
@@ -25,12 +26,17 @@ const day = (iso: string) => new Date(`${iso}T12:00:00Z`);
 
 /** What the host earned: this month's totals, eight weeks, and the month's bookings. */
 export default function Earnings() {
-  const { data } = useData(async (c) => {
+  const { data, error, reload } = useData(async (c) => {
     const [dash, bookings] = await Promise.all([c.hostDashboard(), c.hostBookings()]);
     return { now: c.now(), dash, bookings };
   }, []);
 
-  if (data === undefined) return <Screen testID="screen-earnings">{null}</Screen>;
+  if (data === undefined)
+    return (
+      <Screen testID="screen-earnings">
+        <LoadFailed error={error} onRetry={reload} />
+      </Screen>
+    );
   const { now, dash, bookings } = data;
   const tz = dash.timezone;
   const m = dash.month;

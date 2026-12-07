@@ -2,6 +2,7 @@ import { router } from "expo-router";
 import { useEffect, useState } from "react";
 import { StyleSheet, View } from "react-native";
 
+import { failureText } from "../../data/api/errors.ts";
 import { useClient, useData, useNow } from "../../data/DataProvider.tsx";
 import { DriverLine, ScaledZappi, toHostCents } from "../../features/journey3/host.tsx";
 import {
@@ -18,10 +19,12 @@ import { DemoStrip } from "../../ui/DemoStrip.tsx";
 import { Icon } from "../../ui/Icon.tsx";
 import type { IconName } from "../../ui/icons.ts";
 import { Group, Row } from "../../ui/List.tsx";
+import { LoadFailed } from "../../ui/LoadFailed.tsx";
 import { Screen } from "../../ui/Screen.tsx";
 import { Sheet } from "../../ui/Sheet.tsx";
 import { T } from "../../ui/T.tsx";
 import { Tap } from "../../ui/Tap.tsx";
+import { useToast } from "../../ui/Toast.tsx";
 import { TopBar } from "../../ui/TopBar.tsx";
 
 const STALE_MINUTES = 10;
@@ -29,10 +32,11 @@ const STALE_MINUTES = 10;
 /** Who is charging on the host's charger tonight, and the emergency stop. */
 export default function Tonight() {
   const client = useClient();
+  const toast = useToast();
   const now = useNow(1000);
   const [confirm, setConfirm] = useState(false);
   const [stopping, setStopping] = useState(false);
-  const { data, reload } = useData(async (c) => {
+  const { data, error, reload } = useData(async (c) => {
     const dash = await c.hostDashboard();
     const order = [
       "active",
@@ -64,7 +68,7 @@ export default function Tonight() {
   if (data === undefined)
     return (
       <Screen black testID="screen-tonight">
-        {null}
+        <LoadFailed error={error} onRetry={reload} />
       </Screen>
     );
   const { tz, charger, booking: b, session: s } = data;
@@ -121,6 +125,8 @@ export default function Tonight() {
     try {
       await client.emergencyStop(charger.id);
       setConfirm(false);
+    } catch (error) {
+      toast(failureText(error, "Couldn't stop the charger. Try again in a moment."));
     } finally {
       setStopping(false);
     }

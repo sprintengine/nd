@@ -3,6 +3,7 @@ import { router, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
 
+import { failureText } from "../../data/api/errors.ts";
 import { useClient, useData } from "../../data/DataProvider.tsx";
 import { freeCancellationUntil } from "../../data/select.ts";
 import { EnergyNote, PolicyItem } from "../../features/journey1/parts.tsx";
@@ -14,6 +15,7 @@ import { Button } from "../../ui/Button.tsx";
 import { DemoStrip } from "../../ui/DemoStrip.tsx";
 import { Icon } from "../../ui/Icon.tsx";
 import { Group, Hr, KV, Row } from "../../ui/List.tsx";
+import { LoadFailed } from "../../ui/LoadFailed.tsx";
 import { Screen } from "../../ui/Screen.tsx";
 import { T } from "../../ui/T.tsx";
 import { Tap } from "../../ui/Tap.tsx";
@@ -43,7 +45,7 @@ export default function Book() {
   const [pickedStart, setPickedStart] = useState<string | undefined>(startParam);
   const [trim, setTrim] = useState({ s: 0, e: 0 });
   const [busy, setBusy] = useState(false);
-  const { data } = useData(
+  const { data, error, reload } = useData(
     async (c) => {
       const [listing, cards] = await Promise.all([c.charger(chargerId), c.savedCards()]);
       return { listing, cards, now: c.now() };
@@ -55,6 +57,7 @@ export default function Book() {
     return (
       <Screen testID="screen-book">
         <TopBar title="Confirm booking" fallback={`/charger/${chargerId}`} />
+        <LoadFailed error={error} onRetry={reload} />
       </Screen>
     );
   }
@@ -94,7 +97,7 @@ export default function Book() {
         },
         (error: unknown) => {
           setBusy(false);
-          toast(error instanceof Error ? error.message : "That didn't work. Try again.");
+          toast(failureText(error, "That didn't work. Try again."));
         },
       );
   };

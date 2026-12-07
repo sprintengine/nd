@@ -39,6 +39,7 @@ import {
 } from "@nd/domain";
 
 import { addDays, DEFAULT_TIME_ZONE, wallClock, zonedTime } from "../../lib/format.ts";
+import { ApiError } from "../api/errors.ts";
 import type {
   DemoControls,
   DemoSessionState,
@@ -120,6 +121,19 @@ export interface MockOptions {
   readonly clock?: () => Date;
   /** How long a remote start takes to answer, in milliseconds. */
   readonly startDelayMs?: number;
+}
+
+/** A refusal in the API's own form, so screens handle the mock's failures as they will the API's. */
+function refuse(status: number, code: string, title: string, detail?: string): ApiError {
+  return ApiError.fromProblem({
+    type: `urn:nd:problem:${code}`,
+    code,
+    title,
+    status,
+    ...(detail === undefined ? {} : { detail }),
+    instance: "",
+    requestId: "mock",
+  });
 }
 
 function charger(id: string): DemoCharger {
@@ -918,7 +932,14 @@ export function createMockClient(
       const c = charger(parsed.chargerId);
       const slot = { start: new Date(parsed.from), end: new Date(parsed.to) };
       if (takenSlots(c.id).some((b) => overlaps(b, slot))) {
-        return Promise.reject(new Error("That slot has just been booked"));
+        return Promise.reject(
+          refuse(
+            409,
+            "slot-taken",
+            "This slot is already booked",
+            "Another booking holds part of this time. Pick another slot.",
+          ),
+        );
       }
       const instant = instantOverride ?? c.instantBook;
       const r = rec({
@@ -964,7 +985,16 @@ export function createMockClient(
     arrive(id): Promise<Arrival> {
       const r = find(id);
       const opens = new Date(r.start.getTime() - ARRIVAL_LEAD_MINUTES * MINUTE);
-      if (now() < opens) return Promise.reject(new Error("Too early to check in"));
+      if (now() < opens) {
+        return Promise.reject(
+          refuse(
+            409,
+            "too-early",
+            "It is too early to arrive",
+            `You can check in from ${String(ARRIVAL_LEAD_MINUTES)} minutes before your slot starts.`,
+          ),
+        );
+      }
       if (r.status === "confirmed") {
         r.status = "arrived";
         r.arrivedAt = now();
@@ -1119,7 +1149,11 @@ export function createMockClient(
 
     emergencyStop(chargerId) {
       const r = bookings.find((b) => b.chargerId === chargerId && b.status === "active");
-      if (r === undefined) return Promise.reject(new Error("Nothing is charging"));
+      if (r === undefined) {
+        return Promise.reject(
+          refuse(409, "nothing-charging", "No booking is charging on this charger"),
+        );
+      }
       const sim = sims.get(r.id);
       if (sim !== undefined) sims.set(r.id, { ...sim, status: "stopped", stoppedAt: now() });
       r.status = "cancelled";

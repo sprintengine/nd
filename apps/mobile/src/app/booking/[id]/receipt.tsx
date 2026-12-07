@@ -3,6 +3,7 @@ import { router, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import { StyleSheet, View } from "react-native";
 
+import { failureText } from "../../../data/api/errors.ts";
 import { useClient, useData } from "../../../data/DataProvider.tsx";
 import { loadBookingView, streetOf } from "../../../features/journey2/booking-view.ts";
 import { PowerChart } from "../../../features/journey2/PowerChart.tsx";
@@ -14,6 +15,7 @@ import { TextArea } from "../../../ui/Controls.tsx";
 import { DemoStrip } from "../../../ui/DemoStrip.tsx";
 import { Icon } from "../../../ui/Icon.tsx";
 import { Row } from "../../../ui/List.tsx";
+import { LoadFailed } from "../../../ui/LoadFailed.tsx";
 import { Screen } from "../../../ui/Screen.tsx";
 import { Sheet } from "../../../ui/Sheet.tsx";
 import { T } from "../../../ui/T.tsx";
@@ -30,7 +32,7 @@ export default function ReceiptScreen() {
   const [disputeOpen, setDisputeOpen] = useState(false);
   const [reason, setReason] = useState("");
   const [sending, setSending] = useState(false);
-  const { data } = useData(
+  const { data, error, reload } = useData(
     async (c) => {
       const view = await loadBookingView(c, id);
       return { ...view, receipt: await c.receipt(id) };
@@ -38,7 +40,12 @@ export default function ReceiptScreen() {
     [id],
   );
 
-  if (data === undefined) return <Screen testID="screen-receipt">{null}</Screen>;
+  if (data === undefined)
+    return (
+      <Screen testID="screen-receipt">
+        <LoadFailed error={error} onRetry={reload} />
+      </Screen>
+    );
   const { booking, listing, receipt } = data;
   const tz = booking.timezone;
   const cur = receipt.currency;
@@ -70,8 +77,8 @@ export default function ReceiptScreen() {
         setReason("");
         toast("Sent. We'll look at the session record and get back to you by email.");
       })
-      .catch(() => {
-        toast("That didn't send. Try again in a moment.");
+      .catch((error: unknown) => {
+        toast(failureText(error, "That didn't send. Try again in a moment."));
       })
       .finally(() => {
         setSending(false);
