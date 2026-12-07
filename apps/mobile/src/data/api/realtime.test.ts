@@ -175,6 +175,50 @@ describe("createRealtime", () => {
     expect(sockets).toHaveLength(6);
   });
 
+  it("asks for the sign-in to be checked when the API ends the socket's session", async () => {
+    const onAuthLost = vi.fn();
+    const { realtime, sockets, last } = setup({ onAuthLost });
+    realtime.start();
+    await settle();
+    last().receive({ type: "ready", heartbeatSeconds: 30 });
+    last().drop(1006);
+    expect(onAuthLost).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1000);
+    last().receive({ type: "ready", heartbeatSeconds: 30 });
+    last().drop(4001);
+    expect(onAuthLost).toHaveBeenCalledOnce();
+    // It keeps trying until the session stops it.
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(sockets).toHaveLength(3);
+  });
+
+  it("asks for the sign-in to be checked after three sockets in a row close before they are ready", async () => {
+    const onAuthLost = vi.fn();
+    const { realtime, last } = setup({ onAuthLost, backoffMs: 1000, maxBackoffMs: 1000 });
+    realtime.start();
+    await settle();
+    // An upgrade refused with 401 closes the socket before any frame arrives.
+    last().drop();
+    await vi.advanceTimersByTimeAsync(1000);
+    last().drop();
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(onAuthLost).not.toHaveBeenCalled();
+    last().drop();
+    expect(onAuthLost).toHaveBeenCalledOnce();
+    // A ready socket starts the count again.
+    await vi.advanceTimersByTimeAsync(1000);
+    last().receive({ type: "ready", heartbeatSeconds: 30 });
+    last().drop();
+    await vi.advanceTimersByTimeAsync(1000);
+    last().drop();
+    await vi.advanceTimersByTimeAsync(1000);
+    last().drop();
+    expect(onAuthLost).toHaveBeenCalledOnce();
+    await vi.advanceTimersByTimeAsync(1000);
+    last().drop();
+    expect(onAuthLost).toHaveBeenCalledTimes(2);
+  });
+
   it("retries when the socket cannot even be created, or the cookie cannot be read", async () => {
     let fail = true;
     const sockets: FakeSocket[] = [];

@@ -341,6 +341,26 @@ describe("createApiClient", () => {
     stop();
   });
 
+  it("asks who is signed in when the socket loses its sign-in, and stops it once nobody is", async () => {
+    const { session, auth, realtime, socket } = setup({});
+    await session.refresh();
+    const getSession = vi
+      .spyOn(auth, "getSession")
+      .mockResolvedValueOnce({ data: null, error: { status: 503 } })
+      .mockResolvedValueOnce({ data: null, error: { status: 401 } });
+    // The API could not answer: the device stays signed in.
+    socket.onAuthLost();
+    await vi.waitFor(() => {
+      expect(getSession).toHaveBeenCalledOnce();
+    });
+    expect(session.state().status).toBe("signed-in");
+    socket.onAuthLost();
+    await vi.waitFor(() => {
+      expect(session.state()).toEqual({ status: "signed-out" });
+    });
+    expect(realtime.stop).toHaveBeenCalledOnce();
+  });
+
   it("passes realtime messages and changes on to the screens", () => {
     const { client, socket } = setup({});
     const messages: ServerMessage[] = [];

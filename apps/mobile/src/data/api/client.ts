@@ -49,6 +49,7 @@ export interface ApiClientDeps {
   readonly realtime: (handlers: {
     readonly onMessage: (message: ServerMessage) => void;
     readonly onChange: () => void;
+    readonly onAuthLost: () => void;
   }) => Realtime;
   readonly now?: () => Date;
 }
@@ -80,6 +81,10 @@ export function createApiClient(deps: ApiClientDeps): ApiClient {
       for (const listener of messageListeners) listener(message);
     },
     onChange: changed,
+    // A session that ended signs the device out; a failed check changes nothing.
+    onAuthLost() {
+      void session.refresh().catch(() => undefined);
+    },
   });
 
   // The socket is opened with one person's cookie, so it belongs to that

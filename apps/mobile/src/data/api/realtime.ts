@@ -34,6 +34,13 @@ export interface RealtimeOptions {
   readonly onMessage: (message: ServerMessage) => void;
   /** Something on screen may be out of date: refetch it. */
   readonly onChange: () => void;
+  /**
+   * The sign-in may have ended: the API closed the socket because the session
+   * ended, or several sockets in a row closed before they were ready, as an
+   * upgrade refused with 401 does. The session asks the API who is signed in,
+   * and stops the socket if nobody is.
+   */
+  readonly onAuthLost?: () => void;
   /** Milliseconds before the first reconnect; each later one waits twice as long. */
   readonly backoffMs?: number;
   readonly maxBackoffMs?: number;
@@ -47,6 +54,12 @@ export interface Realtime {
 }
 
 /** The ws: or wss: URL of the API's realtime socket. */
+/** The API closes a socket with this code when its user's sign-in ends. */
+const SESSION_ENDED_CLOSE_CODE = 4001;
+
+/** How many sockets in a row may close before they are ready, before the sign-in is checked. */
+const FAILURES_BEFORE_AUTH_CHECK = 3;
+
 export function socketUrl(apiUrl: string, path: string): string {
   return `${apiUrl.replace(/^http/, "ws")}${path}`;
 }
@@ -81,6 +94,8 @@ function parse(data: unknown): ServerMessage | undefined {
  *   background and reconnects when the app returns.
  * - Each connection after the first calls `onChange` once it is ready, since
  *   messages sent while it was away are lost.
+ * - It calls `onAuthLost` when the API ends the socket's session (code 4001),
+ *   or when three sockets in a row close before they are ready.
  */
 export function createRealtime(options: RealtimeOptions): Realtime {
   const backoffMs = options.backoffMs ?? 1_000;
@@ -94,6 +109,10 @@ export function createRealtime(options: RealtimeOptions): Realtime {
   let retryTimer: ReturnType<typeof setTimeout> | undefined;
   let pingTimer: ReturnType<typeof setInterval> | undefined;
   let awaitingPong = false;
+  /** Whether the current socket has received `ready`. */
+  let ready = false;
+  /** Sockets in a row that closed before they were ready. */
+  let failures = 0;
 
   const stopHeartbeat = () => {
     if (pingTimer !== undefined) clearInterval(pingTimer);
@@ -121,10 +140,15 @@ export function createRealtime(options: RealtimeOptions): Realtime {
     }, delay);
   };
 
-  const closed = (closing: SocketLike) => {
+  const closed = (closing: SocketLike, code?: number) => {
     if (closing !== socket) return;
     socket = undefined;
     stopHeartbeat();
+    if (!ready) failures++;
+    if (code === SESSION_ENDED_CLOSE_CODE || failures >= FAILURES_BEFORE_AUTH_CHECK) {
+      failures = 0;
+      options.onAuthLost?.();
+    }
     schedule();
   };
 
@@ -150,6 +174,8 @@ export function createRealtime(options: RealtimeOptions): Realtime {
     switch (message.type) {
       case "ready":
         attempt = 0;
+        ready = true;
+        failures = 0;
         startHeartbeat(live, message.heartbeatSeconds);
         if (connectedBefore) options.onChange();
         connectedBefore = true;
@@ -184,11 +210,12 @@ export function createRealtime(options: RealtimeOptions): Realtime {
           return;
         }
         socket = live;
+        ready = false;
         live.onmessage = (event) => {
           receive(live, event.data);
         };
-        live.onclose = () => {
-          closed(live);
+        live.onclose = (event) => {
+          closed(live, event.code);
         };
         // A failed socket also closes; reconnecting happens there.
         live.onerror = () => undefined;
