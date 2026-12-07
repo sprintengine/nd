@@ -49,6 +49,27 @@ function nightsLabel(nights: readonly number[]): string {
     .join(", ");
 }
 
+/**
+ * A stepper's number while a change to it saves. The number sent shows at
+ * once, until the reloaded charger replaces it, and the stepper is disabled
+ * until the save is answered, so the next tap starts from the number sent and
+ * not from the one loaded before. A save that fails puts the loaded number back.
+ */
+function usePendingStep(loaded: number | undefined) {
+  const [sent, setSent] = useState<{ readonly value: number; readonly from: number | undefined }>();
+  const [busy, setBusy] = useState(false);
+  const value = sent !== undefined && loaded === sent.from ? sent.value : loaded;
+  const step = (next: number, save: (value: number) => Promise<boolean>) => {
+    setSent({ value: next, from: loaded });
+    setBusy(true);
+    void save(next).then((saved) => {
+      if (!saved) setSent(undefined);
+      setBusy(false);
+    });
+  };
+  return { value, busy, step };
+}
+
 const hourOf = (hhmm: string) => Number(hhmm.slice(0, 2));
 const hhmm = (h: number) => `${String(((h % 24) + 24) % 24).padStart(2, "0")}:00`;
 
@@ -68,6 +89,8 @@ export default function ChargerSettings() {
     const session = live === undefined ? undefined : await c.session(live.id);
     return { tz: dash.timezone, card, charger, live, session };
   }, []);
+  const priceStep = usePendingStep(data?.charger.pricePerHourCents ?? undefined);
+  const cutoffStep = usePendingStep(data?.charger.cancellationCutoffMinutes);
 
   if (data === undefined)
     return (
@@ -79,20 +102,26 @@ export default function ChargerSettings() {
   const nights = [...new Set(ch.availability.map((w) => w.weekday))].sort();
   const from = ch.availability[0]?.start ?? "23:00";
   const to = ch.availability[0]?.end ?? "07:00";
-  const price = ch.pricePerHourCents ?? 0;
-  const cutoff = ch.cancellationCutoffMinutes / 60;
+  const price = priceStep.value ?? 0;
+  const cutoff = (cutoffStep.value ?? ch.cancellationCutoffMinutes) / 60;
   const seenAt = session?.lastSeenAt ?? ch.lastHeartbeatAt;
   const seen = seenAt === null ? undefined : new Date(seenAt);
   const stale = seen !== undefined && now.getTime() - seen.getTime() > STALE_MINUTES * 60_000;
   const charging = card.pill === "charging";
 
-  const save = (patch: Parameters<typeof client.updateCharger>[1]) => {
-    client.updateCharger(ch.id, patch).catch((error: unknown) => {
-      toast(failureText(error, "Couldn't save that. Try again in a moment."));
-    });
-  };
+  /** Saves a change; says why in a toast when it fails. Resolves to whether it saved. */
+  const save = (patch: Parameters<typeof client.updateCharger>[1]) =>
+    client.updateCharger(ch.id, patch).then(
+      () => true,
+      (error: unknown) => {
+        toast(failureText(error, "Couldn't save that. Try again in a moment."));
+        return false;
+      },
+    );
+  const savePrice = (cents: number) => save({ pricePerHourCents: cents });
+  const saveCutoff = (minutes: number) => save({ cancellationCutoffMinutes: minutes });
   const setNights = (next: readonly number[], start = from, end = to) => {
-    save({ availability: next.map((weekday) => ({ weekday, start, end })) });
+    void save({ availability: next.map((weekday) => ({ weekday, start, end })) });
   };
 
   return (
@@ -132,13 +161,13 @@ export default function ChargerSettings() {
             <Stepper
               label="price"
               value={money(price, ch.currency)}
-              minusDisabled={price <= 50}
-              plusDisabled={price >= 1000}
+              minusDisabled={priceStep.busy || price <= 50}
+              plusDisabled={priceStep.busy || price >= 1000}
               onMinus={() => {
-                save({ pricePerHourCents: price - PRICE_STEP });
+                priceStep.step(price - PRICE_STEP, savePrice);
               }}
               onPlus={() => {
-                save({ pricePerHourCents: price + PRICE_STEP });
+                priceStep.step(price + PRICE_STEP, savePrice);
               }}
             />
           }
@@ -223,7 +252,7 @@ export default function ChargerSettings() {
               label="Approve each booking"
               value={!ch.instantBook}
               onChange={(approve) => {
-                save({ instantBook: !approve });
+                void save({ instantBook: !approve });
               }}
             />
           }
@@ -236,13 +265,13 @@ export default function ChargerSettings() {
             <Stepper
               label="cancellation time"
               value={`${String(cutoff)} h`}
-              minusDisabled={cutoff <= 1}
-              plusDisabled={cutoff >= 24}
+              minusDisabled={cutoffStep.busy || cutoff <= 1}
+              plusDisabled={cutoffStep.busy || cutoff >= 24}
               onMinus={() => {
-                save({ cancellationCutoffMinutes: (cutoff - 1) * 60 });
+                cutoffStep.step((cutoff - 1) * 60, saveCutoff);
               }}
               onPlus={() => {
-                save({ cancellationCutoffMinutes: (cutoff + 1) * 60 });
+                cutoffStep.step((cutoff + 1) * 60, saveCutoff);
               }}
             />
           }
