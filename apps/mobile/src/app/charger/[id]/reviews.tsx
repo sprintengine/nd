@@ -62,6 +62,7 @@ export default function Reviews() {
   const { rating, reviewCount, ratingCounts: counts } = listing.host;
   const total = counts.reduce((a, b) => a + b, 0);
   const tz = listing.timezone;
+  const since = monthLong(new Date(listing.host.memberSince), tz);
 
   return (
     <Screen testID="screen-reviews">
@@ -78,7 +79,9 @@ export default function Reviews() {
         <View style={styles.flex}>
           <T style={styles.whoB}>{listing.host.firstName}'s charger</T>
           <T style={styles.whoS}>
-            Near {listing.area} · hosting since {monthLong(new Date(listing.host.memberSince), tz)}
+            {listing.area === null
+              ? `Hosting since ${since}`
+              : `Near ${listing.area} · hosting since ${since}`}
           </T>
         </View>
       </View>

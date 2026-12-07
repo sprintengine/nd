@@ -13,6 +13,7 @@ import {
   dateLabel,
   hoursLabel,
   money,
+  nearLabel,
   perHour,
   rangeLabel,
   sameDay,
@@ -171,8 +172,12 @@ export default function Charger() {
             />
           </View>
           <View style={styles.flex}>
-            <T style={styles.approxT}>Near {listing.area}</T>
-            <T style={styles.approxS}>Approximate location · exact address after booking</T>
+            <T style={styles.approxT}>{nearLabel(listing.area)}</T>
+            <T style={styles.approxS}>
+              {listing.area === null
+                ? "Exact address after booking"
+                : "Approximate location · exact address after booking"}
+            </T>
             <T style={styles.approxS}>About a {walkMinutes(distanceM)} min walk</T>
             <MapCredit inline />
           </View>

@@ -31,6 +31,7 @@ import {
   saveStripeAccount,
   setAcceptingBookings,
   updateChargerDetails,
+  updateChargerLooks,
   updateHostSettings,
   updateRuleTerms,
 } from "../data/hosts.ts";
@@ -90,6 +91,8 @@ async function hostChargerView(
     connectorType: row.connectorType,
     address: row.address,
     location: row.location,
+    area: row.area,
+    finish: row.finish,
     timezone: row.timezone,
     acceptingBookings: row.acceptingBookings,
     pricePerHourCents: first?.pricePerHourCents ?? null,
@@ -215,6 +218,8 @@ export function registerHostRoutes(app: FastifyInstance, deps: AppDeps): void {
         location: body.location,
         timezone: body.timezone,
         ocppAuthHash: await hashChargerSecret(secret),
+        area: body.area ?? null,
+        finish: body.finish ?? null,
       };
       let chargerId: string;
       let chargeboxId: string;
@@ -376,6 +381,12 @@ export function registerHostRoutes(app: FastifyInstance, deps: AppDeps): void {
         }
         if (patch.acceptingBookings !== undefined) {
           await setAcceptingBookings(tx, chargerId, patch.acceptingBookings);
+        }
+        if (patch.area !== undefined || patch.finish !== undefined) {
+          await updateChargerLooks(tx, chargerId, {
+            ...(patch.area === undefined ? {} : { area: patch.area }),
+            ...(patch.finish === undefined ? {} : { finish: patch.finish }),
+          });
         }
 
         const settings = {

@@ -33,6 +33,8 @@ const listing = {
   maxKw: 7.4,
   timezone: "Europe/Dublin",
   approximateLocation: { lat: 53.3265, lng: -6.2555 },
+  area: "Ranelagh",
+  finish: "black",
   pricePerHourCents: 250,
   currency: "EUR",
   instantBook: true,

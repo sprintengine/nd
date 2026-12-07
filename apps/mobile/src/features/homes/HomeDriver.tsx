@@ -10,6 +10,7 @@ import {
   dayLabel,
   hoursLabel,
   money,
+  nearLabel,
   rangeLabel,
   sameDay,
   timeLabel,
@@ -174,12 +175,12 @@ export function HomeDriver() {
       <Group>
         <Row
           icon="pin"
-          label={street ?? `Near ${listing.area}`}
+          label={street ?? nearLabel(listing.area)}
           sub={
             street === undefined
               ? `Exact address once ${booking.hostFirstName} approves`
               : [
-                  listing.area,
+                  listing.area ?? undefined,
                   walk === undefined ? undefined : `${String(walk)} min walk`,
                   cableLabel(listing.connectorType),
                 ]

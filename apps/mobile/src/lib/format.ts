@@ -233,3 +233,8 @@ export function addDays(
   const d = new Date(Date.UTC(w.year, w.month - 1, w.day + days));
   return { year: d.getUTCFullYear(), month: d.getUTCMonth() + 1, day: d.getUTCDate() };
 }
+
+/** "Near Ranelagh", or "Approximate location" for a charger whose host gave no area. */
+export function nearLabel(area: string | null): string {
+  return area === null ? "Approximate location" : `Near ${area}`;
+}

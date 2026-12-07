@@ -154,7 +154,8 @@ export default function Book() {
         <View style={styles.flex}>
           <T v="m">{host}'s charger</T>
           <T v="s" style={styles.sumS}>
-            Near {listing.area} · {instant ? "Instant book" : `${host} approves each booking`}
+            {listing.area === null ? "" : `Near ${listing.area} · `}
+            {instant ? "Instant book" : `${host} approves each booking`}
           </T>
         </View>
       </View>

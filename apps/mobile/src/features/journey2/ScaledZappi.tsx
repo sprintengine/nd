@@ -12,7 +12,7 @@ export function ScaledZappi({
   width,
 }: {
   readonly model: "glo" | "v2";
-  readonly finish: "white" | "black";
+  readonly finish: "white" | "black" | null;
   readonly state: ZappiState;
   readonly tethered: boolean;
   readonly width: number;

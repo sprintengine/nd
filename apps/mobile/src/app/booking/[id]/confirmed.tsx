@@ -9,6 +9,7 @@ import { SEARCH_CENTRE } from "../../../features/location.ts";
 import {
   hoursLabel,
   money,
+  nearLabel,
   rangeLabel,
   sameDay,
   timeLabel,
@@ -114,7 +115,7 @@ export default function Confirmed() {
         <Group style={styles.reqPlace}>
           <Row
             icon="pin"
-            label={`Near ${listing.area}`}
+            label={nearLabel(listing.area)}
             sub={`Exact address once ${host} approves`}
           />
         </Group>
@@ -124,8 +125,9 @@ export default function Confirmed() {
           <View style={styles.placeIn}>
             <T style={styles.addr}>{street}</T>
             <T v="s">
-              {listing.area}
-              {walk === undefined ? "" : ` · about a ${String(walk)} min walk`}
+              {[listing.area, walk === undefined ? null : `about a ${String(walk)} min walk`]
+                .filter((part) => part !== null)
+                .join(" · ")}
             </T>
             <View style={styles.placeBtns}>
               <Button

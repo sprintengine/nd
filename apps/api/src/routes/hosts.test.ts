@@ -45,6 +45,8 @@ const view = {
   connectorType: "tethered",
   address: "3 Test Terrace",
   location: { lat: 53.3, lng: -6.2 },
+  area: "Ranelagh",
+  finish: "white",
   timezone: "Europe/Dublin",
   acceptingBookings: true,
   payoutStatus: "enabled",
@@ -182,11 +184,23 @@ describe("POST /hosts/chargers", () => {
       model: "zappi_v2_1",
       maxKw: 7.4,
       timezone: "Europe/Dublin",
+      area: null,
+      finish: null,
     });
     expect(JSON.stringify(inserted)).not.toContain(created.secret);
     await expect(verifyChargerSecret(created.secret, inserted?.ocppAuthHash ?? "")).resolves.toBe(
       true,
     );
+  });
+
+  it("stores the area and the colour the host gives", async () => {
+    await send("POST", "/hosts/chargers", { ...body, area: " Ranelagh ", finish: "black" });
+    expect(vi.mocked(data.insertCharger).mock.calls[0]?.[1]).toMatchObject({
+      area: "Ranelagh",
+      finish: "black",
+    });
+    const long = await send("POST", "/hosts/chargers", { ...body, area: "x".repeat(41) });
+    expect(long.statusCode).toBe(400);
   });
 
   it("rejects an ineligible serial with 422 and a bad one with 400", async () => {
@@ -379,6 +393,24 @@ describe("PATCH /hosts/chargers/:id", () => {
     vi.mocked(data.findOwnedCharger).mockResolvedValue({ ...owned, acceptingBookings: true });
     const response = await send("PATCH", url, { availability: [] });
     expect(response.statusCode).toBe(409);
+  });
+
+  it("changes the area and the colour, and clears the area", async () => {
+    const response = await send("PATCH", url, { area: "Rathgar", finish: "black" });
+    expect(data.updateChargerLooks).toHaveBeenCalledWith(expect.anything(), CHARGER_ID, {
+      area: "Rathgar",
+      finish: "black",
+    });
+    expect(response.json()).toMatchObject({ area: "Ranelagh", finish: "white" });
+    await send("PATCH", url, { area: null });
+    expect(data.updateChargerLooks).toHaveBeenLastCalledWith(expect.anything(), CHARGER_ID, {
+      area: null,
+    });
+  });
+
+  it("leaves the area and the colour alone when neither is sent", async () => {
+    await send("PATCH", url, { instantBook: true });
+    expect(data.updateChargerLooks).not.toHaveBeenCalled();
   });
 
   it("updates the host's free-cancellation cutoff and shows it", async () => {

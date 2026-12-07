@@ -1,12 +1,14 @@
 import { z } from "zod";
 
 import {
+  chargerFinishSchema,
   chargerStatusSchema,
   connectorTypeSchema,
   currencySchema,
   hostCountrySchema,
   hostPayoutStatusSchema,
 } from "../status.ts";
+import { chargerAreaSchema } from "./chargers.ts";
 
 /** Models a host can choose when connecting a charger. */
 export const CHARGER_MODELS = ["zappi", "zappi_glo"] as const;
@@ -63,6 +65,8 @@ export const createChargerBodySchema = z.object({
   maxKw: z.number().positive().max(22).default(7.4),
   address: z.string().trim().min(1).max(300),
   location: latLngSchema.describe("Exact position; shown to drivers only once booked"),
+  area: chargerAreaSchema.optional(),
+  finish: chargerFinishSchema.optional().describe("The colour of the charger's case"),
   timezone: z.string().refine(isTimeZone, "must be an IANA time zone").default("Europe/Dublin"),
 });
 export type CreateChargerBody = z.input<typeof createChargerBodySchema>;
@@ -140,6 +144,8 @@ export const chargerSettingsPatchSchema = z
       .optional()
       .describe("The host's cheap electricity window"),
     acceptingBookings: z.boolean().optional().describe("Publish or unpublish the listing"),
+    area: chargerAreaSchema.nullable().optional(),
+    finish: chargerFinishSchema.nullable().optional().describe("The colour of the charger's case"),
   })
   .strict();
 export type ChargerSettingsPatch = z.input<typeof chargerSettingsPatchSchema>;
@@ -159,6 +165,8 @@ export const hostChargerSchema = z
     connectorType: connectorTypeSchema,
     address: z.string(),
     location: latLngSchema,
+    area: z.string().nullable().describe("The neighbourhood drivers see before they book"),
+    finish: chargerFinishSchema.nullable(),
     timezone: z.string(),
     acceptingBookings: z.boolean(),
     pricePerHourCents: z.number().int().nullable(),

@@ -32,6 +32,8 @@ export async function findListingCharger(db: Executor, chargerId: string) {
       timezone: chargers.timezone,
       location: chargers.location,
       address: chargers.address,
+      area: chargers.area,
+      finish: chargers.finish,
       status: chargers.status,
       acceptingBookings: chargers.acceptingBookings,
       hostId: hosts.id,

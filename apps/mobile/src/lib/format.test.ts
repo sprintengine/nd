@@ -12,6 +12,7 @@ import {
   money,
   monthLong,
   monthYear,
+  nearLabel,
   nightLabel,
   perHour,
   rangeLabel,
@@ -114,5 +115,12 @@ describe("zonedTime", () => {
       day: 29,
     });
     expect(addDays(new Date("2026-11-30T12:00:00Z"), 2)).toEqual({ year: 2026, month: 12, day: 2 });
+  });
+});
+
+describe("nearLabel", () => {
+  it("names the area the host gave, or says the position is approximate", () => {
+    expect(nearLabel("Ranelagh")).toBe("Near Ranelagh");
+    expect(nearLabel(null)).toBe("Approximate location");
   });
 });

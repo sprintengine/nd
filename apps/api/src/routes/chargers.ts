@@ -111,6 +111,8 @@ export function registerChargerRoutes(app: FastifyInstance, deps: AppDeps): void
         maxKw: row.maxKw,
         timezone: row.timezone,
         approximateLocation: approximateLocation(row.location),
+        area: row.area,
+        finish: row.finish,
         pricePerHourCents: cheapest?.pricePerHourCents ?? null,
         currency: cheapest?.currency ?? null,
         instantBook: rules.some((rule) => rule.instantBook),

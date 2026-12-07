@@ -160,6 +160,8 @@ export function buildSeedData(now: Date = new Date()): SeedData {
     connectorType,
     location,
     address: `${String(serialSuffix)} Seed Lane, ${area}, Dublin`,
+    area,
+    finish: serialSuffix % 2 === 0 ? "black" : "white",
     status: "online",
     hostIdTag: `HOST${String(serialSuffix).padStart(4, "0")}`,
     lastHeartbeatAt: now,

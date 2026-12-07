@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import { ratingSummaryFields } from "../reviews.ts";
-import { connectorTypeSchema, currencySchema } from "../status.ts";
+import { chargerFinishSchema, connectorTypeSchema, currencySchema } from "../status.ts";
 
 const HOUR_MS = 60 * 60 * 1000;
 
@@ -13,6 +13,23 @@ export const DEFAULT_SEARCH_RADIUS_M = 5_000;
 
 /** Longest window one search may ask for. */
 export const MAX_SEARCH_WINDOW_HOURS = 24;
+
+/** The neighbourhood a host gives for their charger; shown before anyone books. */
+export const chargerAreaSchema = z
+  .string()
+  .trim()
+  .min(1)
+  .max(40)
+  .describe('A neighbourhood or town, such as "Ranelagh"; never the street or the address');
+
+/** What the app needs to name and draw a charger before anyone books. */
+const publicLooks = {
+  area: z
+    .string()
+    .nullable()
+    .describe("The neighbourhood the host gives, shown with the approximate position"),
+  finish: chargerFinishSchema.nullable().describe("The colour of the charger's case"),
+};
 
 /** A position. */
 export const latLngSchema = z.object({ lat: z.number(), lng: z.number() }).meta({ id: "LatLng" });
@@ -58,6 +75,7 @@ export const chargerSearchResultSchema = z
     kwhCap: z.number().nullable(),
     instantBook: z.boolean(),
     hostFirstName: z.string().describe("The host's first name only, never their surname"),
+    ...publicLooks,
     ...ratingSummaryFields,
   })
   .describe("The rating is the host's, from drivers' reviews of all their chargers")
@@ -97,6 +115,7 @@ export const chargerListingSchema = z
     maxKw: z.number(),
     timezone: z.string(),
     approximateLocation: latLngSchema.describe("Snapped to a grid of about 150 m"),
+    ...publicLooks,
     pricePerHourCents: z.number().int().nullable().describe("Lowest price of any window"),
     currency: currencySchema.nullable(),
     instantBook: z.boolean().describe("Whether any window can be booked without approval"),

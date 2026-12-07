@@ -357,6 +357,14 @@ describe("PATCH /hosts/chargers/:id", () => {
       acceptingBookings: false,
     });
     expect(unpublished.json()).toMatchObject({ acceptingBookings: false });
+
+    const described = await call("PATCH", `/hosts/chargers/${chargerId}`, host, {
+      area: "Ranelagh",
+      finish: "black",
+    });
+    expect(described.json()).toMatchObject({ area: "Ranelagh", finish: "black" });
+    const cleared = await call("PATCH", `/hosts/chargers/${chargerId}`, host, { area: null });
+    expect(cleared.json()).toMatchObject({ area: null, finish: "black" });
   });
 
   it("prices a UK host's windows in sterling", async () => {

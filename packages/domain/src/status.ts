@@ -79,6 +79,11 @@ export const CONNECTOR_TYPES = ["tethered", "untethered"] as const;
 export type ConnectorType = (typeof CONNECTOR_TYPES)[number];
 export const connectorTypeSchema = z.enum(CONNECTOR_TYPES);
 
+/** The colour of the charger's case, for the drawing the app shows of it. */
+export const CHARGER_FINISHES = ["white", "black"] as const;
+export type ChargerFinish = (typeof CHARGER_FINISHES)[number];
+export const chargerFinishSchema = z.enum(CHARGER_FINISHES);
+
 /**
  * The driver's payment for a booking: one destination charge to the host's
  * connected account, held on the card when the booking is made and captured

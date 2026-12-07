@@ -22,6 +22,7 @@ import { geographyPoint, timeRange } from "./columns.ts";
 import {
   bookingStatus,
   cancelledBy,
+  chargerFinish,
   chargerStatus,
   connectorType,
   currency,
@@ -133,6 +134,13 @@ export const chargers = pgTable(
     location: geographyPoint("location").notNull(),
     /** Street address, shown to a driver only once their booking is confirmed. */
     address: text("address").notNull(),
+    /**
+     * The neighbourhood the host gives for the charger, such as "Ranelagh".
+     * Public: shown with the approximate pin before anyone books.
+     */
+    area: text("area"),
+    /** The colour of the charger's case, as the host gives it, for the app's drawing. */
+    finish: chargerFinish("finish"),
     /** IANA time zone that availability rules are written in. */
     timezone: text("timezone").notNull().default("Europe/Dublin"),
     status: chargerStatus("status").notNull().default("onboarding"),
@@ -148,6 +156,7 @@ export const chargers = pgTable(
     index("chargers_location_gist").using("gist", table.location),
     index("chargers_host_id_idx").on(table.hostId),
     check("chargers_max_kw_positive", sql`${table.maxKw} > 0`),
+    check("chargers_area_length", sql`char_length(${table.area}) between 1 and 40`),
   ],
 );
 

@@ -35,6 +35,8 @@ const row: ChargerSearchRow = {
   kwh_cap: "40.00",
   instant_book: true,
   host_name: "Aoife Murphy",
+  area: "Ranelagh",
+  finish: "white",
   rating: "4.6666666666666667",
   review_count: "3",
 };
@@ -112,6 +114,8 @@ describe("toSearchResult", () => {
       kwhCap: 40,
       instantBook: true,
       hostFirstName: "Aoife",
+      area: "Ranelagh",
+      finish: "white",
       rating: 4.7,
       reviewCount: 3,
       isNew: false,

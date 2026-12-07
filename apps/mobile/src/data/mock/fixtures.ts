@@ -3,9 +3,7 @@
  * mock-ups, placed around Ranelagh, Dublin 6 (the same centre as the API's
  * seed data). All names, addresses, plates and identifiers are invented.
  */
-import type { RatingCounts } from "@nd/domain";
-
-import type { ChargerFinish } from "../client.ts";
+import type { ChargerFinish, RatingCounts } from "@nd/domain";
 
 /** A fixed, valid v4-shaped UUID for demo record `n`. */
 export function demoId(kind: number, n: number): string {

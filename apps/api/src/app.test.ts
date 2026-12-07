@@ -371,6 +371,8 @@ describe("GET /chargers/:id", () => {
     hostName: "Sam Byrne",
     hostSince: new Date("2026-01-01T00:00:00Z"),
     cancellationCutoffMinutes: 120,
+    area: "Rathmines",
+    finish: null,
   };
 
   beforeEach(() => {

@@ -1,6 +1,7 @@
 import {
   BOOKING_STATUSES,
   CANCELLED_BY,
+  CHARGER_FINISHES,
   CHARGER_STATUSES,
   CONNECTOR_TYPES,
   CURRENCIES,
@@ -28,6 +29,7 @@ export const sessionStatus = pgEnum("session_status", SESSION_STATUSES);
 export const sessionReviewReason = pgEnum("session_review_reason", SESSION_REVIEW_REASONS);
 export const chargerStatus = pgEnum("charger_status", CHARGER_STATUSES);
 export const connectorType = pgEnum("connector_type", CONNECTOR_TYPES);
+export const chargerFinish = pgEnum("charger_finish", CHARGER_FINISHES);
 export const paymentStatus = pgEnum("payment_status", PAYMENT_STATUSES);
 export const refundStatus = pgEnum("refund_status", REFUND_STATUSES);
 export const refundReason = pgEnum("refund_reason", REFUND_REASONS);

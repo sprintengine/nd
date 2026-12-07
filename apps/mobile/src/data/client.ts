@@ -37,28 +37,11 @@ import type {
   StartChargingBody,
 } from "@nd/domain";
 
-/* ------------------------------------------------------------------------- *
- * API gaps. The mock-ups show a few things the API does not send yet. Each is
- * an explicit extension of a contract type, so phase 2 either adds the field
- * to the contract in @nd/domain (and the API) or drops it from the screen.
- * ------------------------------------------------------------------------- */
-
-/** How the charger looks, for the drawing; the API knows the model, not the colour. */
-export type ChargerFinish = "white" | "black";
-
-/** A neighbourhood to show next to an approximate position ("Ranelagh"). */
-interface AreaExtras {
-  /** Gap: a coarse area name for the approximate position. */
-  readonly area: string;
-  /** Gap: the unit's colour, for the drawing. */
-  readonly finish: ChargerFinish;
-}
-
 /** A search result as the nearby list shows it. */
-export type NearbyCharger = ChargerSearchResult & AreaExtras;
+export type NearbyCharger = ChargerSearchResult;
 
 /** A listing as the charger screen shows it. */
-export type ChargerDetail = ChargerListing & AreaExtras;
+export type ChargerDetail = ChargerListing;
 
 /** A booking in a list, with what the session delivered. */
 export type BookingWithEnergy = Booking;
@@ -67,12 +50,11 @@ export type BookingWithEnergy = Booking;
 export type Profile = Me;
 
 /** A host's charger with its live connection state, for the host screens. */
-export type HostChargerDetail = HostCharger &
-  AreaExtras & {
-    /** Gap: the charger's label ("Larch Grove"); the API has only the address. */
-    readonly name: string;
-    readonly lastHeartbeatAt: string | null;
-  };
+export type HostChargerDetail = HostCharger & {
+  /** Gap: the charger's label ("Larch Grove"); the API has only the address. */
+  readonly name: string;
+  readonly lastHeartbeatAt: string | null;
+};
 
 /** A slot as the driver books it. */
 export interface Night {

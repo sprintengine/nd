@@ -1001,6 +1001,22 @@
             "type": "string",
             "description": "The host's first name only, never their surname"
           },
+          "area": {
+            "description": "The neighbourhood the host gives, shown with the approximate position",
+            "type": ["string", "null"]
+          },
+          "finish": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": ["white", "black"]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The colour of the charger's case"
+          },
           "rating": {
             "description": "Average of visible reviews, to one decimal place; null while fewer than 3 (show \"New\")",
             "type": ["number", "null"]
@@ -1029,6 +1045,8 @@
           "kwhCap",
           "instantBook",
           "hostFirstName",
+          "area",
+          "finish",
           "rating",
           "reviewCount",
           "isNew"
@@ -1093,6 +1111,22 @@
           "approximateLocation": {
             "description": "Snapped to a grid of about 150 m",
             "$ref": "#/components/schemas/LatLngInput"
+          },
+          "area": {
+            "description": "The neighbourhood the host gives, shown with the approximate position",
+            "type": ["string", "null"]
+          },
+          "finish": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": ["white", "black"]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The colour of the charger's case"
           },
           "pricePerHourCents": {
             "anyOf": [
@@ -1246,6 +1280,8 @@
           "maxKw",
           "timezone",
           "approximateLocation",
+          "area",
+          "finish",
           "pricePerHourCents",
           "currency",
           "instantBook",
@@ -1471,6 +1507,21 @@
             },
             "required": ["lat", "lng"]
           },
+          "area": {
+            "description": "The neighbourhood drivers see before they book",
+            "type": ["string", "null"]
+          },
+          "finish": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": ["white", "black"]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "timezone": {
             "type": "string"
           },
@@ -1590,6 +1641,8 @@
           "connectorType",
           "address",
           "location",
+          "area",
+          "finish",
           "timezone",
           "acceptingBookings",
           "pricePerHourCents",
@@ -3533,6 +3586,22 @@
             "type": "string",
             "description": "The host's first name only, never their surname"
           },
+          "area": {
+            "description": "The neighbourhood the host gives, shown with the approximate position",
+            "type": ["string", "null"]
+          },
+          "finish": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": ["white", "black"]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The colour of the charger's case"
+          },
           "rating": {
             "description": "Average of visible reviews, to one decimal place; null while fewer than 3 (show \"New\")",
             "type": ["number", "null"]
@@ -3561,6 +3630,8 @@
           "kwhCap",
           "instantBook",
           "hostFirstName",
+          "area",
+          "finish",
           "rating",
           "reviewCount",
           "isNew"
@@ -3627,6 +3698,22 @@
           "approximateLocation": {
             "description": "Snapped to a grid of about 150 m",
             "$ref": "#/components/schemas/LatLng"
+          },
+          "area": {
+            "description": "The neighbourhood the host gives, shown with the approximate position",
+            "type": ["string", "null"]
+          },
+          "finish": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": ["white", "black"]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The colour of the charger's case"
           },
           "pricePerHourCents": {
             "anyOf": [
@@ -3781,6 +3868,8 @@
           "maxKw",
           "timezone",
           "approximateLocation",
+          "area",
+          "finish",
           "pricePerHourCents",
           "currency",
           "instantBook",
@@ -4014,6 +4103,21 @@
             "required": ["lat", "lng"],
             "additionalProperties": false
           },
+          "area": {
+            "description": "The neighbourhood drivers see before they book",
+            "type": ["string", "null"]
+          },
+          "finish": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": ["white", "black"]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "timezone": {
             "type": "string"
           },
@@ -4136,6 +4240,8 @@
           "connectorType",
           "address",
           "location",
+          "area",
+          "finish",
           "timezone",
           "acceptingBookings",
           "pricePerHourCents",
@@ -5535,6 +5641,17 @@
                     "required": ["lat", "lng"],
                     "description": "Exact position; shown to drivers only once booked"
                   },
+                  "area": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 40,
+                    "description": "A neighbourhood or town, such as \"Ranelagh\"; never the street or the address"
+                  },
+                  "finish": {
+                    "description": "The colour of the charger's case",
+                    "type": "string",
+                    "enum": ["white", "black"]
+                  },
                   "timezone": {
                     "default": "Europe/Dublin",
                     "type": "string"
@@ -5770,6 +5887,31 @@
                   "acceptingBookings": {
                     "description": "Publish or unpublish the listing",
                     "type": "boolean"
+                  },
+                  "area": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 40,
+                        "description": "A neighbourhood or town, such as \"Ranelagh\"; never the street or the address"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "finish": {
+                    "description": "The colour of the charger's case",
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": ["white", "black"]
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
                   }
                 },
                 "additionalProperties": false

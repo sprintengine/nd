@@ -1,4 +1,5 @@
 import {
+  type ChargerFinish,
   type ConnectorType,
   type Currency,
   firstNameOf,
@@ -47,6 +48,9 @@ export interface ChargerSearchResult {
   readonly instantBook: boolean;
   /** The host's first name; never their surname. */
   readonly hostFirstName: string;
+  /** The neighbourhood the host gives; never the street. */
+  readonly area: string | null;
+  readonly finish: ChargerFinish | null;
   /**
    * The host's rating from drivers' visible reviews, across all their
    * chargers; null while they are New (fewer than three).
@@ -71,6 +75,8 @@ export interface ChargerSearchRow extends Record<string, unknown> {
   kwh_cap: string | null;
   instant_book: boolean;
   host_name: string;
+  area: string | null;
+  finish: ChargerFinish | null;
   rating: string | null;
   review_count: number | string;
 }
@@ -132,6 +138,8 @@ export function searchChargersQuery(input: SearchChargersInput): SQL {
       rule.kwh_cap,
       rule.instant_book,
       u.name as host_name,
+      c.area,
+      c.finish,
       rating.rating,
       rating.review_count
     from chargers c
@@ -189,6 +197,8 @@ export function toSearchResult(row: ChargerSearchRow): ChargerSearchResult {
     kwhCap: row.kwh_cap === null ? null : Number(row.kwh_cap),
     instantBook: row.instant_book,
     hostFirstName: firstNameOf(row.host_name),
+    area: row.area,
+    finish: row.finish,
     ...summarizeRating(row.rating === null ? null : Number(row.rating), Number(row.review_count)),
   };
 }
