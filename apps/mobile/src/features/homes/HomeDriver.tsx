@@ -209,7 +209,7 @@ export function HomeDriver() {
         />
       </Group>
 
-      <SectionHeading title="Chargers nearby" note="Free tonight" />
+      <SectionHeading title="Chargers nearby" note="Free tonight" lit />
       {data.nearby.length > 0 ? <MapCard chargers={data.nearby} /> : null}
       <NearbyGroup chargers={data.nearby} />
       <SeeAll />

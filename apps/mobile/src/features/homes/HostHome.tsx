@@ -9,6 +9,7 @@ import { nightFrom } from "../../data/select.ts";
 import { money, rangeLabel, timeLabel, weekdayLong } from "../../lib/format.ts";
 import { color, font, pad } from "../../theme/tokens.ts";
 import { Avatar, Prompt, SectionHeading } from "../../ui/Bits.tsx";
+import { CountUp } from "../../ui/CountUp.tsx";
 import { Icon } from "../../ui/Icon.tsx";
 import type { IconName } from "../../ui/icons.ts";
 import { lightOf, useBreath, Wash } from "../../ui/Lamp.tsx";
@@ -237,7 +238,17 @@ export function HostHome() {
           plain
           icon="chart"
           label="Earnings"
-          sub={`${money(dash.month.earningsCents, dash.month.currency)} this month`}
+          accessibilityLabel={`Earnings, ${money(dash.month.earningsCents, dash.month.currency)} this month`}
+          sub={
+            <T style={styles.earningsSub}>
+              <CountUp
+                to={dash.month.earningsCents}
+                format={(c) => money(c, dash.month.currency)}
+                style={[styles.earningsSub, styles.earned]}
+              />
+              {" this month"}
+            </T>
+          }
           chevron
           onPress={() => {
             router.push("/host/earnings");
@@ -245,7 +256,7 @@ export function HostHome() {
         />
       </View>
 
-      <SectionHeading title="Chargers nearby" note="Free tonight" />
+      <SectionHeading title="Chargers nearby" note="Free tonight" lit />
       <MapCard chargers={nearby} />
       <NearbyGroup chargers={nearby.slice(0, 3)} />
       <SeeAll />
@@ -406,6 +417,14 @@ function Action({
 
 const styles = StyleSheet.create({
   flex: { flex: 1, minWidth: 0 },
+  earningsSub: {
+    fontFamily: font.regular,
+    fontSize: 15,
+    lineHeight: 20,
+    color: color.fg2,
+    marginTop: 2,
+  },
+  earned: { color: color.accent, marginTop: 0 },
   topbar: {
     flexDirection: "row",
     alignItems: "center",

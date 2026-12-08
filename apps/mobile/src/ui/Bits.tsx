@@ -70,20 +70,29 @@ export function Stars({ value, size = 14 }: { readonly value: number; readonly s
   );
 }
 
-/** A big section heading on a long page, with an optional note on the right. */
+/**
+ * A big section heading on a long page, with an optional note on the right.
+ * A lit note is green, for news that a charger is free.
+ */
 export function SectionHeading({
   title,
   note,
+  lit = false,
 }: {
   readonly title: string;
   readonly note?: string;
+  readonly lit?: boolean;
 }) {
   return (
     <View style={styles.hSec}>
       <T v="h" accessibilityRole="header">
         {title}
       </T>
-      {note === undefined ? null : <T v="s">{note}</T>}
+      {note === undefined ? null : (
+        <T v="s" {...(lit ? { tone: "accent" as const } : {})}>
+          {note}
+        </T>
+      )}
     </View>
   );
 }

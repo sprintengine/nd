@@ -352,7 +352,8 @@ function ListRow({
           <T style={styles.rowSub}> · {walkMinutes(charger.approximateDistanceM)} min walk</T>
         </View>
         <T style={styles.rowSub}>
-          {charger.instantBook ? "Instant book" : "Request"} · {cableLabel(charger.connectorType)}
+          {charger.instantBook ? <T style={styles.rowLit}>Instant book</T> : "Request"} ·{" "}
+          {cableLabel(charger.connectorType)}
         </T>
       </View>
       <View style={styles.price}>
@@ -428,6 +429,7 @@ const styles = StyleSheet.create({
   rowLabel: { fontFamily: font.medium, fontSize: 18, lineHeight: 23, color: color.fg },
   rowSubLine: { flexDirection: "row", alignItems: "center", marginTop: 2 },
   rowSub: { fontFamily: font.regular, fontSize: 14, lineHeight: 19, color: color.fg2 },
+  rowLit: { fontFamily: font.regular, fontSize: 14, lineHeight: 19, color: color.accent },
   price: { alignItems: "flex-end" },
   priceB: { fontFamily: font.semibold, fontSize: 19, letterSpacing: -0.2, color: color.fg },
   priceS: { fontFamily: font.regular, fontSize: 13, color: color.fg2 },

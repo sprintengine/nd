@@ -109,7 +109,7 @@ export function HomeNew() {
         </Chips>
       </View>
 
-      <SectionHeading title="Chargers nearby" note="Free tonight" />
+      <SectionHeading title="Chargers nearby" note="Free tonight" lit />
       {data === undefined ? (
         <LoadFailed error={error} onRetry={reload} />
       ) : (

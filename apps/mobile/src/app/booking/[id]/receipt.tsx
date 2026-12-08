@@ -12,6 +12,7 @@ import { color, font, pad, radius } from "../../../theme/tokens.ts";
 import { Avatar, Pill, SectionLabel } from "../../../ui/Bits.tsx";
 import { Button } from "../../../ui/Button.tsx";
 import { TextArea } from "../../../ui/Controls.tsx";
+import { CountUp } from "../../../ui/CountUp.tsx";
 import { DemoStrip } from "../../../ui/DemoStrip.tsx";
 import { Icon } from "../../../ui/Icon.tsx";
 import { Row } from "../../../ui/List.tsx";
@@ -104,9 +105,15 @@ export default function ReceiptScreen() {
         <T v="s">
           {nightLabel(start, end, tz)} · {host}'s charger
         </T>
-        <T v="big" num style={styles.big} testID="receipt-total">
-          {money(receipt.totalCents, cur)}
-        </T>
+        {/* It counts up but stays white: green is for money earned, not money paid. */}
+        <CountUp
+          v="big"
+          style={styles.big}
+          testID="receipt-total"
+          to={receipt.totalCents}
+          format={(c) => money(c, cur)}
+          delay={150}
+        />
         <T v="s" style={styles.how}>
           {released
             ? `Nothing charged. The ${money(receipt.heldCents, cur)} hold on ${card} has been released.`
@@ -155,9 +162,13 @@ export default function ReceiptScreen() {
           <View style={styles.chart}>
             <View style={styles.chartHd}>
               <T style={styles.chartLabel}>Power, kW</T>
-              <T num style={styles.chartKwh}>
-                {kwh.toFixed(1)} kWh
-              </T>
+              <CountUp
+                style={styles.chartKwh}
+                to={kwh}
+                format={(k) => `${k.toFixed(1)} kWh`}
+                delay={350}
+                step={0.1}
+              />
             </View>
             <PowerChart samples={samples} start={start} end={end} timeZone={tz} />
           </View>
