@@ -1,7 +1,7 @@
 import { validateStyleMin } from "@maplibre/maplibre-gl-style-spec";
 import { describe, expect, it } from "vitest";
 
-import { attribution, mapStyle, OPENFREEMAP, tileHost } from "./style.ts";
+import { attribution, MAP_LAND, mapStyle, OPENFREEMAP, tileHost } from "./style.ts";
 
 interface Style {
   sources: Record<string, { url?: string }>;
@@ -52,6 +52,13 @@ describe("mapStyle", () => {
     ).toEqual([]);
     const plain = (mapStyle(OPENFREEMAP) as Style).layers.find((l) => l.id === "area-name");
     expect(JSON.stringify(plain?.filter)).not.toContain("within");
+  });
+
+  it("names its land colour, which the map's own surface takes", () => {
+    const style = mapStyle(OPENFREEMAP) as { layers: { id: string; paint?: unknown }[] };
+    expect(style.layers.find((l) => l.id === "land")?.paint).toEqual({
+      "background-color": MAP_LAND,
+    });
   });
 
   it("draws no points of interest and labels only in fonts the host serves", () => {

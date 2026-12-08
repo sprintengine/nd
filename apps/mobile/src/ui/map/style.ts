@@ -17,6 +17,12 @@ export function tileHost(setting: string | undefined): string {
   return host === "" ? OPENFREEMAP : host;
 }
 
+/**
+ * The style's land colour. A map's own surface takes it, so that the map never
+ * flashes another colour while it loads or when it cannot load.
+ */
+export const MAP_LAND = "#1a2230";
+
 interface Layer {
   readonly id: string;
   filter?: unknown;
