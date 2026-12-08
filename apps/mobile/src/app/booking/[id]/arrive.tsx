@@ -14,6 +14,7 @@ import { clockLabel, money, rangeLabel, timeLabel } from "../../../lib/format.ts
 import { color, font, pad, radius } from "../../../theme/tokens.ts";
 import { Button } from "../../../ui/Button.tsx";
 import { DemoStrip } from "../../../ui/DemoStrip.tsx";
+import { useHapticWhen } from "../../../ui/haptics.ts";
 import { Icon } from "../../../ui/Icon.tsx";
 import type { IconName } from "../../../ui/icons.ts";
 import { LoadFailed } from "../../../ui/LoadFailed.tsx";
@@ -87,6 +88,10 @@ export default function Arrive() {
 
   const view: View_ | undefined =
     data === undefined ? undefined : (preview ?? viewOf(data.session.status));
+  useHapticWhen(
+    "chargeStarted",
+    data === undefined ? undefined : data.session.status === "charging",
+  );
 
   if (data === undefined || view === undefined)
     return (

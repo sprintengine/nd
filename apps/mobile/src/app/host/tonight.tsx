@@ -18,6 +18,7 @@ import {
 import { color, font, pad } from "../../theme/tokens.ts";
 import { Button } from "../../ui/Button.tsx";
 import { DemoStrip } from "../../ui/DemoStrip.tsx";
+import { haptic } from "../../ui/haptics.ts";
 import { Icon } from "../../ui/Icon.tsx";
 import type { IconName } from "../../ui/icons.ts";
 import { lightOf, useBreath, Wash } from "../../ui/Lamp.tsx";
@@ -149,6 +150,7 @@ export default function Tonight() {
     setStopping(true);
     try {
       await client.emergencyStop(charger.id);
+      haptic("emergencyStop");
       setConfirm(false);
     } catch (error) {
       toast(failureText(error, "Couldn't stop the charger. Try again in a moment."));
