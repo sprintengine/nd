@@ -75,3 +75,53 @@ export const breath = {
   /** Under reduced motion the light holds still at this strength. */
   still: 0.85,
 } as const;
+
+/** The map's pulses run at a low frame rate, on at most this many chargers at once. */
+export const mapPulse = { fps: 15, most: 8 } as const;
+
+/**
+ * The booking moment, in milliseconds from when the booked screen first shows
+ * a booking that the server has just confirmed. The tick lands large in the
+ * middle of the screen and draws itself, a ring of light bursts out once with
+ * a few sparks, the tick settles at the top of the page, and the page rises in
+ * under it one piece after another.
+ */
+export const booked = {
+  /** The tick's circle landing in the middle, growing with a small overshoot. */
+  land: 300,
+  /** The soft green glow around the tick swelling, then settling. */
+  glowAt: 40,
+  glow: 900,
+  /** The tick drawing itself. */
+  tickAt: 220,
+  tick: 280,
+  /** A green flash behind the tick, swelling and fading. */
+  flashAt: 300,
+  flash: 700,
+  /** The ring of light bursting out once. */
+  burstAt: 340,
+  burst: 560,
+  /** The sparks flying out and falling away, each a little after the one before. */
+  sparksAt: 350,
+  sparks: 640,
+  sparkStep: 18,
+  sparkCount: 14,
+  /** The tick shrinking and settling at the top of the page. */
+  settleAt: 500,
+  settle: 460,
+  /** The page rising in under the tick, a piece every `riseStep`. */
+  riseAt: 690,
+  riseStep: 75,
+} as const;
+
+/** The booking moment's own curves, as their two control points. */
+export const bookedCurve = {
+  /** The tick drawing itself: a slow start, then quickly to the end. */
+  draw: [0.6, 0, 0.3, 1],
+  /** The ring bursting out: very fast, then a long fade. */
+  burst: [0.1, 0.7, 0.3, 1],
+  /** A spark flung out, then slowing as it falls. */
+  fling: [0.2, 0.8, 0.4, 1],
+  /** The tick settling at the top of the page, with a slight overshoot. */
+  settle: [0.5, 0, 0.2, 1.15],
+} as const satisfies Record<string, Curve>;

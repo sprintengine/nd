@@ -173,6 +173,7 @@ export default function Charger() {
                   lng: listing.approximateLocation.lng,
                   label: perHour(price, listing.currency ?? "EUR"),
                   model: zappiModel(listing.model),
+                  light: listing.instantBook ? "free" : "request",
                   accessibilityLabel: `${name}, approximate location`,
                 },
               ]}

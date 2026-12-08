@@ -1,11 +1,30 @@
-import { Map as GlMap, type MapOptions } from "maplibre-gl";
-import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { type GeoJSONSource, Map as GlMap, type MapOptions } from "maplibre-gl";
+import {
+  type ReactNode,
+  type RefObject,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { type HostInstance, Pressable, StyleSheet, View, type ViewStyle } from "react-native";
 
+import type { PulsePin } from "../lib/motion-map.ts";
+import {
+  GLOW_BEFORE,
+  GLOW_LAYERS,
+  GLOW_SOURCE,
+  type GlowData,
+  glowData,
+  glowKey,
+} from "./map/glow.ts";
 import { ExactPin, MapCredit, PricePill, YouDot } from "./map/Marks.tsx";
 import {
   type Bounds,
   boundsOf,
+  EXACT_PADDING,
+  EXACT_SPOT,
   type ExactMapProps,
   framePadding,
   type LatLng,
@@ -15,7 +34,8 @@ import {
   regionFor,
   selectedLast,
 } from "./map/pins.ts";
-import { mapStyle, TILE_HOST } from "./map/style.ts";
+import { type PulseEvents, usePinPulse } from "./map/pulse.ts";
+import { MAP_LAND, mapStyle, TILE_HOST } from "./map/style.ts";
 
 /**
  * The maps in the browser build: MapLibre GL JS drawing the same style and
@@ -31,6 +51,7 @@ const STYLE = glStyle();
 /** Where to look: the pins' box with the overlays' room, or a centre and a zoom. */
 type Frame =
   | { readonly bounds: Bounds; readonly inset: { readonly top: number; readonly bottom: number } }
+  | { readonly bounds: Bounds; readonly padding: Padding }
   | { readonly center: LatLng; readonly zoom: number };
 
 interface Size {
@@ -48,9 +69,45 @@ type Camera =
 
 /** The camera for a frame in a map of this size. */
 function cameraFor(frame: Frame, size: Size): Camera {
-  return "bounds" in frame
-    ? { bounds: frame.bounds, padding: framePadding(size, frame.inset) }
-    : { center: [frame.center.lng, frame.center.lat], zoom: frame.zoom };
+  if (!("bounds" in frame))
+    return { center: [frame.center.lng, frame.center.lat], zoom: frame.zoom };
+  return {
+    bounds: frame.bounds,
+    padding: "padding" in frame ? frame.padding : framePadding(size, frame.inset),
+  };
+}
+
+/** The chargers' light on one map (map/glow.ts): its data, and the map that draws it. */
+interface Glow {
+  readonly data: GlowData;
+  readonly pulse: PulseEvents;
+  /** The map, once its style has loaded and it holds the glow's source. */
+  readonly map: RefObject<GlMap | undefined>;
+}
+
+/** The glow for these lights, with pulses that set each feature's state on the map. */
+function useGlow(
+  pins: readonly PulsePin[],
+  selectedId: string | undefined,
+  you: LatLng | undefined,
+  route?: LatLng,
+): Glow {
+  const map = useRef<GlMap>(undefined);
+  const pulse = usePinPulse(pins, selectedId, you !== undefined, (id, values) => {
+    try {
+      map.current?.setFeatureState({ source: GLOW_SOURCE, id }, values);
+    } catch {
+      // The map has gone, or has lost its style; there is nothing to light.
+    }
+  });
+  const key = glowKey(pins, selectedId, you, route);
+  const data = useMemo(
+    () => glowData(pins, selectedId, you, route),
+    // The key names everything that the data is made from.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [key],
+  );
+  return useMemo(() => ({ data, pulse, map }), [data, pulse]);
 }
 
 function GlView({
@@ -58,6 +115,7 @@ function GlView({
   frameKey,
   keepClear,
   interactive,
+  glow,
   marks,
   credit,
   creditLink,
@@ -69,6 +127,7 @@ function GlView({
   /** The searcher's dot, which the names of areas keep clear of; see mapStyle. */
   readonly keepClear?: LatLng | undefined;
   readonly interactive: boolean;
+  readonly glow: Glow;
   readonly marks: (at: Project) => ReactNode;
   /** Where the credit sits, or false when the screen shows it beside the map. */
   readonly credit: ViewStyle | boolean;
@@ -78,7 +137,7 @@ function GlView({
 }) {
   // The margin around the pins depends on the map's size, so the map waits for it.
   const [size, setSize] = useState<Size>();
-  const latest = useRef<{ frame: Frame; size?: Size }>({ frame });
+  const latest = useRef<{ frame: Frame; glow: Glow; size?: Size }>({ frame, glow });
   const framed = useRef(frameKey);
   // A map keeps the style that it starts with.
   const look = useRef(keepClear === undefined ? STYLE : glStyle(keepClear));
@@ -121,11 +180,28 @@ function GlView({
       gl.on("move", () => {
         setMoves((n) => n + 1);
       });
+      // The chargers' light goes under the map's names, once there is a style to put it in.
+      gl.on("load", () => {
+        const { data, pulse, map: lit } = latest.current.glow;
+        gl.addSource(GLOW_SOURCE, { type: "geojson", data: data as unknown as GeoJSON.GeoJSON });
+        const before = gl.getLayer(GLOW_BEFORE) === undefined ? undefined : GLOW_BEFORE;
+        for (const layer of GLOW_LAYERS) gl.addLayer({ ...layer, source: GLOW_SOURCE }, before);
+        lit.current = gl;
+        pulse.loaded();
+      });
+      gl.on("movestart", () => {
+        latest.current.glow.pulse.moveStart();
+      });
+      gl.on("moveend", () => {
+        const b = gl.getBounds();
+        latest.current.glow.pulse.moveEnd([b.getWest(), b.getSouth(), b.getEast(), b.getNorth()]);
+      });
       gl.on("idle", () => {
         setSettled(true);
       });
       setMap(gl);
       return () => {
+        latest.current.glow.map.current = undefined;
         gl.remove();
       };
     },
@@ -134,7 +210,16 @@ function GlView({
 
   useEffect(() => {
     latest.current.frame = frame;
+    latest.current.glow = glow;
   });
+
+  // New lights, a new selection or a new place to set out from.
+  const lights = glow.data;
+  const lit = glow.map;
+  useEffect(() => {
+    const source = lit.current?.getSource<GeoJSONSource>(GLOW_SOURCE);
+    source?.setData(lights);
+  }, [lights, lit]);
 
   // Frame again only when the set of pins changes, so that choosing a pin or
   // the sheet changing height never undoes the person's panning and zooming.
@@ -192,8 +277,10 @@ export function PriceMap({
     inset: { top: topInset, bottom: bottomInset },
   };
   const ordered = useMemo(() => selectedLast(pins, selectedId), [pins, selectedId]);
+  const glow = useGlow(pins, selectedId, you);
   return (
     <GlView
+      glow={glow}
       frame={frame}
       frameKey={pinSetKey(pins)}
       keepClear={you}
@@ -243,23 +330,46 @@ export function PriceMap({
   );
 }
 
-/** A booked charger's exact spot, with the pin's tip on it. */
-export function ExactMap({ location, label, height = 170 }: ExactMapProps) {
+/**
+ * A booked charger's exact spot, with the pin's tip on it and the charger's
+ * light under it. With `from`, the map holds both ends and a dotted line of
+ * light joins them.
+ */
+export function ExactMap({ location, label, height = 170, from }: ExactMapProps) {
+  const spot = useMemo(
+    () => [{ ...EXACT_SPOT, lat: location.lat, lng: location.lng }],
+    [location.lat, location.lng],
+  );
+  const glow = useGlow(spot, EXACT_SPOT.id, from, from === undefined ? undefined : location);
+  const at = (p: LatLng | undefined) =>
+    p === undefined ? "" : `${String(p.lat)},${String(p.lng)}`;
   return (
     <View style={{ height }} accessibilityLabel={`Map of ${label}`}>
       <GlView
-        frame={{ center: location, zoom: 16 }}
-        frameKey={`${String(location.lat)},${String(location.lng)}`}
+        glow={glow}
+        frame={
+          from === undefined
+            ? { center: location, zoom: 16 }
+            : { bounds: boundsOf(regionFor(spot, from)), padding: EXACT_PADDING }
+        }
+        frameKey={`${at(location)};${at(from)}`}
         interactive={false}
         credit
         creditLink
-        marks={(at) => {
-          const p = at(location);
+        marks={(project) => {
+          const p = project(location);
           // The drop is a turned square; its tip sits about 31 points below its top.
           return (
-            <View style={[styles.mark, { left: p.x - 13, top: p.y - 31 }]}>
-              <ExactPin />
-            </View>
+            <>
+              {from === undefined ? null : (
+                <View style={[styles.mark, centred(project(from), 22, 22)]}>
+                  <YouDot />
+                </View>
+              )}
+              <View style={[styles.mark, { left: p.x - 13, top: p.y - 31 }]}>
+                <ExactPin />
+              </View>
+            </>
           );
         }}
       />
@@ -276,8 +386,7 @@ function centred(p: { readonly x: number; readonly y: number }, width: number, h
 const SLOT = 120;
 
 const styles = StyleSheet.create({
-  // The style's land colour, so the map never flashes white while it loads.
-  surface: { backgroundColor: "#2b2c2f", overflow: "hidden" },
+  surface: { backgroundColor: MAP_LAND, overflow: "hidden" },
   mark: { position: "absolute" },
   slot: {
     position: "absolute",

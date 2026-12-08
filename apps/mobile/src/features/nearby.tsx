@@ -8,6 +8,7 @@ import { Rating } from "../ui/Bits.tsx";
 import { Icon } from "../ui/Icon.tsx";
 import { Group, Row } from "../ui/List.tsx";
 import { type MapPin, regionFor } from "../ui/map/pins.ts";
+import { MAP_LAND } from "../ui/map/style.ts";
 // No extension: Metro picks Maps.web.tsx for the web build.
 import { PriceMap } from "../ui/Maps";
 import { T } from "../ui/T.tsx";
@@ -33,7 +34,8 @@ export function pinsFor(chargers: readonly ChargerSearchResult[]): MapPin[] {
     lng: c.approximateLocation.lng,
     label: perHour(c.pricePerHourCents, c.currency),
     model: zappiModel(c.model),
-    accessibilityLabel: `${c.hostFirstName}'s charger, ${money(c.pricePerHourCents, c.currency)} an hour, approximate location`,
+    light: c.instantBook ? "free" : "request",
+    accessibilityLabel: `${c.hostFirstName}'s charger, ${money(c.pricePerHourCents, c.currency)} an hour, ${c.instantBook ? "books at once" : "the host approves each booking"}, approximate location`,
   }));
 }
 
@@ -138,7 +140,7 @@ const styles = StyleSheet.create({
     height: 164,
     borderRadius: radius.m,
     overflow: "hidden",
-    backgroundColor: "#2b2c2f",
+    backgroundColor: MAP_LAND,
   },
   seeAll: {
     flexDirection: "row",

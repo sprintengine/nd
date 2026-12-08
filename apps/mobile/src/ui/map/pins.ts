@@ -26,6 +26,11 @@ export interface MapPin extends LatLng {
   /** "€2.40/h" */
   readonly label: string;
   readonly model: "v2" | "glo";
+  /**
+   * The light that the charger gives off on the map: green for one that books
+   * at once, amber for one that waits for the host's approval.
+   */
+  readonly light: "free" | "request";
   readonly accessibilityLabel: string;
 }
 
@@ -51,6 +56,11 @@ export interface ExactMapProps {
   /** Whose charger it is, for the map's accessibility label. */
   readonly label: string;
   readonly height?: number;
+  /**
+   * Where the driver sets out from. With it the map holds both ends and draws
+   * a dotted line of light between them, as the crow flies.
+   */
+  readonly from?: LatLng | undefined;
 }
 
 const GLYPH = {
@@ -138,3 +148,12 @@ export function framePadding(
 
 /** The height of the credit's line at the foot of a map. */
 const CREDIT_ROOM = 10;
+
+/** The booked charger's spot as a light on the map: green, with the selected charger's ring. */
+export const EXACT_SPOT = { id: "spot", light: "free" } as const;
+
+/**
+ * The margin that the booked charger's map keeps around the two ends of the
+ * way there. The pin stands above its spot, so the top keeps more.
+ */
+export const EXACT_PADDING: Padding = { top: 48, bottom: 30, left: 44, right: 44 };
