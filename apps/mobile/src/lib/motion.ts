@@ -121,3 +121,39 @@ export function sheetRise(t: number, reduced: boolean): number {
   if (reduced) return 0;
   return 420 * (1 - ease(curve.sheet, progress(t, 0, ms.sheet)));
 }
+
+/** How long the live session ring's highlight is along the arc, in points. */
+export const RING_HIGHLIGHT = 70;
+
+/**
+ * Where the live session ring's highlight is at time `t`, as the distance of
+ * its leading edge along the arc. Once every `ms.ringEvery` it runs from just
+ * before the start of the arc to just past its end, over `ms.ringRun`, then
+ * waits out of sight past the end. Under reduced motion, and on an empty arc,
+ * it stays out of sight.
+ */
+export function ringRun(t: number, arc: number, reduced: boolean): number {
+  "worklet";
+  const away = arc + RING_HIGHLIGHT;
+  if (reduced || arc <= 0) return away + RING_HIGHLIGHT;
+  const phase = ((t % ms.ringEvery) + ms.ringEvery) % ms.ringEvery;
+  if (phase >= ms.ringRun) return away + RING_HIGHLIGHT;
+  return easeOutCubic(phase / ms.ringRun) * away;
+}
+
+/** One of the two figures in a roll: its opacity and how far it is moved down, as a share of its line. */
+export interface Rolled {
+  readonly opacity: number;
+  readonly y: number;
+}
+
+/**
+ * A new kW figure rolling in over `ms.kwRoll`, `t` after the reading changed:
+ * the old figure rolls up and fades out while the new one rolls up into its
+ * place. Under reduced motion the new figure is simply there.
+ */
+export function kwRoll(t: number, reduced: boolean): { readonly out: Rolled; readonly in: Rolled } {
+  "worklet";
+  const p = reduced ? 1 : easeOutCubic(progress(t, 0, ms.kwRoll));
+  return { out: { opacity: 1 - p, y: -0.55 * p }, in: { opacity: p, y: 0.55 * (1 - p) } };
+}

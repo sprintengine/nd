@@ -1,9 +1,18 @@
 import type { ReactNode } from "react";
-import { useId } from "react";
-import { StyleSheet, View } from "react-native";
-import Svg, { Circle, Defs, RadialGradient, Stop } from "react-native-svg";
+import { useId, useState } from "react";
+import { StyleSheet, type TextStyle, View } from "react-native";
+import Animated, {
+  useAnimatedProps,
+  useAnimatedStyle,
+  useDerivedValue,
+} from "react-native-reanimated";
+import Svg, { Circle, Defs, G, Mask, RadialGradient, Stop } from "react-native-svg";
 
+import { breathe, kwRoll, RING_HIGHLIGHT, ringRun } from "../../lib/motion.ts";
+import { breath, glow, ms } from "../../theme/motion.ts";
 import { color } from "../../theme/tokens.ts";
+import { useClock, useLoops, useReducedMotion } from "../../ui/motion/clock.ts";
+import { T } from "../../ui/T.tsx";
 
 /** How the ring reads: filling while charging, dimmed while paused, dashed while waiting or failed. */
 export type RingLook = "live" | "dim" | "wait" | "bad";
@@ -11,8 +20,21 @@ export type RingLook = "live" | "dim" | "wait" | "bad";
 const SIZE = 280;
 const R = 124;
 const C = 2 * Math.PI * R;
+const MID = SIZE / 2;
+/** The amber glow behind the ring reaches 30 points past it. */
+const GLOW = SIZE + 60;
+/** The highlight's bright head, at the front of its softer tail. */
+const HEAD = RING_HIGHLIGHT * 0.45;
 
-/** The session's signature ring: progress through the booked hours, with the kWh inside. */
+const AnimatedCircle = Animated.createAnimatedComponent(Circle);
+
+/**
+ * The session's signature ring: progress through the booked hours, with the
+ * kWh inside. It is amber, the charger's light while a car charges. While
+ * power flows its glow breathes and a highlight runs along the arc now and
+ * then; both stop while the screen is behind another, and under reduced
+ * motion the glow holds still and the highlight stays away.
+ */
 export function StatusRing({
   progress,
   look,
@@ -22,21 +44,42 @@ export function StatusRing({
   readonly look: RingLook;
   readonly children: ReactNode;
 }) {
-  // Gradient ids are global on the web, so each drawing needs its own.
-  const gradient = useId().replace(/\W/g, "");
+  // Gradient and mask ids are global on the web, so each drawing needs its own.
+  const id = useId().replace(/\W/g, "");
+  const live = look === "live";
+  const loops = useLoops();
+  const reduced = useReducedMotion();
+  const clock = useClock(loops && live);
   const f = look === "wait" || look === "bad" ? 1 : Math.max(0, Math.min(1, progress));
+  const arc = f * C;
   const dash = look === "wait" ? "4 14" : look === "bad" ? "2 13" : `${String(C)} ${String(C)}`;
-  const offset = look === "wait" || look === "bad" ? 0 : C * (1 - f);
+  const offset = look === "wait" || look === "bad" ? 0 : C - arc;
   const stroke =
-    look === "live"
-      ? color.fg
-      : look === "dim"
-        ? "#d9dbe0"
-        : look === "bad"
-          ? color.bad
-          : "#5a5c61";
+    look === "live" || look === "dim" ? color.busy : look === "bad" ? color.bad : "#5a5c61";
+  const opacity = look === "dim" ? 0.4 : look === "bad" ? 0.55 : 1;
+
+  const lit = useAnimatedStyle(() => ({
+    opacity: live ? breathe(clock.value, breath.deep, reduced) : look === "dim" ? 0.35 : 0,
+  }));
+  const head = useDerivedValue(() => ringRun(clock.value, arc, reduced || !live));
+  const tail = useAnimatedProps(() => ({ strokeDashoffset: RING_HIGHLIGHT - head.value }));
+  const front = useAnimatedProps(() => ({ strokeDashoffset: HEAD - head.value }));
+  const turn = `rotate(-90 ${String(MID)} ${String(MID)})`;
+
   return (
     <View style={styles.wrap}>
+      <Animated.View style={[styles.glow, lit]} pointerEvents="none">
+        <Svg width={GLOW} height={GLOW}>
+          <Defs>
+            <RadialGradient id={`${id}g`} cx="50%" cy="50%" r="50%">
+              <Stop offset="0" stopColor={glow("amber", 0.3)} />
+              <Stop offset="0.6" stopColor={glow("amber", 0.08)} />
+              <Stop offset="1" stopColor={glow("amber", 0)} />
+            </RadialGradient>
+          </Defs>
+          <Circle cx={GLOW / 2} cy={GLOW / 2} r={GLOW / 2} fill={`url(#${id}g)`} />
+        </Svg>
+      </Animated.View>
       <Svg
         width={SIZE}
         height={SIZE}
@@ -44,51 +87,141 @@ export function StatusRing({
         style={StyleSheet.absoluteFill}
       >
         <Defs>
-          <RadialGradient id={gradient} cx="0.5" cy="0.5" r="0.5">
-            <Stop offset="0" stopColor="#ffffff" stopOpacity={0.06} />
-            <Stop offset="1" stopColor="#ffffff" stopOpacity={0} />
-          </RadialGradient>
+          {/* The highlight shows only on the filled part of the ring. */}
+          <Mask id={`${id}m`}>
+            <Circle
+              cx={MID}
+              cy={MID}
+              r={R}
+              fill="none"
+              stroke="#ffffff"
+              strokeWidth={14}
+              strokeDasharray={`${String(C)} ${String(C)}`}
+              strokeDashoffset={offset}
+              strokeLinecap="round"
+              transform={turn}
+            />
+          </Mask>
         </Defs>
-        {look === "live" ? (
-          <Circle cx={SIZE / 2} cy={SIZE / 2} r={100} fill={`url(#${gradient})`} />
-        ) : null}
-        <Circle cx={SIZE / 2} cy={SIZE / 2} r={R} fill="none" stroke="#2a2b2f" strokeWidth={10} />
-        {look === "live" ? (
+        <Circle cx={MID} cy={MID} r={R} fill="none" stroke="#2a2620" strokeWidth={10} />
+        {live ? (
+          // A wide, faint stroke under the arc stands in for its glow.
           <Circle
-            cx={SIZE / 2}
-            cy={SIZE / 2}
+            cx={MID}
+            cy={MID}
             r={R}
             fill="none"
-            stroke="#ffffff"
-            strokeOpacity={0.1}
-            strokeWidth={18}
+            stroke={color.busy}
+            strokeOpacity={0.22}
+            strokeWidth={20}
             strokeDasharray={dash}
             strokeDashoffset={offset}
             strokeLinecap="round"
-            transform={`rotate(-90 ${String(SIZE / 2)} ${String(SIZE / 2)})`}
+            transform={turn}
           />
         ) : null}
         <Circle
-          cx={SIZE / 2}
-          cy={SIZE / 2}
+          cx={MID}
+          cy={MID}
           r={R}
           fill="none"
           stroke={stroke}
-          strokeOpacity={look === "dim" || look === "bad" ? 0.55 : 1}
+          strokeOpacity={opacity}
           strokeWidth={look === "bad" ? 6 : 10}
           strokeDasharray={dash}
           strokeDashoffset={offset}
           strokeLinecap="round"
-          transform={`rotate(-90 ${String(SIZE / 2)} ${String(SIZE / 2)})`}
+          transform={turn}
         />
+        {live && !reduced ? (
+          <G mask={`url(#${id}m)`}>
+            <AnimatedCircle
+              cx={MID}
+              cy={MID}
+              r={R}
+              fill="none"
+              stroke="#ffe4b8"
+              strokeOpacity={0.45}
+              strokeWidth={12}
+              strokeDasharray={[RING_HIGHLIGHT, 2 * C]}
+              strokeLinecap="round"
+              transform={turn}
+              animatedProps={tail}
+            />
+            <AnimatedCircle
+              cx={MID}
+              cy={MID}
+              r={R}
+              fill="none"
+              stroke="#fff4dc"
+              strokeOpacity={0.95}
+              strokeWidth={12}
+              strokeDasharray={[HEAD, 2 * C]}
+              strokeLinecap="round"
+              transform={turn}
+              animatedProps={front}
+            />
+          </G>
+        ) : null}
       </Svg>
       <View style={styles.inner}>{children}</View>
     </View>
   );
 }
 
+/**
+ * A figure that rolls when it changes: the old one rolls up and fades while
+ * the new one rolls up into its place, over `ms.kwRoll`. It moves only when
+ * `value` changes, as when a new reading arrives, and is still under reduced
+ * motion.
+ */
+export function Rolling({
+  value,
+  style,
+  line,
+}: {
+  readonly value: string;
+  readonly style: TextStyle;
+  /** The text's line height, which the figures roll by a share of. */
+  readonly line: number;
+}) {
+  const reduced = useReducedMotion();
+  const [shown, setShown] = useState<{ now: string; was?: string }>({ now: value });
+  if (shown.now !== value) {
+    // Adjusting state while rendering, as React recommends for a value that follows a prop.
+    setShown({ now: value, was: shown.now });
+  }
+  const clock = useClock(shown.was !== undefined && !reduced, ms.kwRoll, shown.now);
+  const rolling = shown.was !== undefined;
+  const incoming = useAnimatedStyle(() => {
+    const r = kwRoll(clock.value, reduced || !rolling);
+    return { opacity: r.in.opacity, transform: [{ translateY: r.in.y * line }] };
+  });
+  const outgoing = useAnimatedStyle(() => {
+    const r = kwRoll(clock.value, reduced || !rolling);
+    return { opacity: r.out.opacity, transform: [{ translateY: r.out.y * line }] };
+  });
+  return (
+    <View>
+      <Animated.View style={incoming}>
+        <T num style={style}>
+          {shown.now}
+        </T>
+      </Animated.View>
+      {shown.was === undefined ? null : (
+        <Animated.View style={[styles.was, outgoing]}>
+          <T num style={[style, styles.right]}>
+            {shown.was}
+          </T>
+        </Animated.View>
+      )}
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
   wrap: { width: SIZE, height: SIZE, alignSelf: "center", marginTop: 8 },
+  glow: { position: "absolute", left: -30, top: -30, width: GLOW, height: GLOW },
   inner: {
     position: "absolute",
     top: 0,
@@ -98,4 +231,6 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
+  was: { position: "absolute", top: 0, right: 0 },
+  right: { textAlign: "right" },
 });
