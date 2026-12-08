@@ -1,12 +1,14 @@
 import { z } from "zod";
 
 import {
+  chargerFinishSchema,
   chargerStatusSchema,
   connectorTypeSchema,
   currencySchema,
   hostCountrySchema,
   hostPayoutStatusSchema,
 } from "../status.ts";
+import { chargerAreaSchema } from "./chargers.ts";
 
 /** Models a host can choose when connecting a charger. */
 export const CHARGER_MODELS = ["zappi", "zappi_glo"] as const;
@@ -63,6 +65,8 @@ export const createChargerBodySchema = z.object({
   maxKw: z.number().positive().max(22).default(7.4),
   address: z.string().trim().min(1).max(300),
   location: latLngSchema.describe("Exact position; shown to drivers only once booked"),
+  area: chargerAreaSchema.optional(),
+  finish: chargerFinishSchema.optional().describe("The colour of the charger's case"),
   timezone: z.string().refine(isTimeZone, "must be an IANA time zone").default("Europe/Dublin"),
 });
 export type CreateChargerBody = z.input<typeof createChargerBodySchema>;
@@ -125,19 +129,30 @@ export const chargerSettingsPatchSchema = z
       .optional()
       .describe("Replaces every window"),
     maxSessionsPerDay: z.number().int().min(1).max(10).optional().describe("Applies to the host"),
+    cancellationCutoffMinutes: z
+      .number()
+      .int()
+      .min(0)
+      .max(1440)
+      .optional()
+      .describe(
+        "Free cancellation until this many minutes before the start; applies to the host's chargers. Bookings made from now on take the new value; a booking already made keeps the cutoff it was made under",
+      ),
     nightRateWindow: z
       .object({ start: timeOfDay, end: timeOfDay })
       .nullable()
       .optional()
       .describe("The host's cheap electricity window"),
     acceptingBookings: z.boolean().optional().describe("Publish or unpublish the listing"),
+    area: chargerAreaSchema.nullable().optional(),
+    finish: chargerFinishSchema.nullable().optional().describe("The colour of the charger's case"),
   })
   .strict();
 export type ChargerSettingsPatch = z.input<typeof chargerSettingsPatchSchema>;
 
 const blockerSchema = z.object({ code: z.string(), message: z.string() });
 
-/** A charger as its host manages it: `PATCH /hosts/chargers/:id`. */
+/** A charger as its host manages it: `GET` and `PATCH /hosts/chargers/:id`. */
 export const hostChargerSchema = z
   .object({
     id: z.uuid(),
@@ -150,8 +165,14 @@ export const hostChargerSchema = z
     connectorType: connectorTypeSchema,
     address: z.string(),
     location: latLngSchema,
+    area: z.string().nullable().describe("The neighbourhood drivers see before they book"),
+    finish: chargerFinishSchema.nullable(),
     timezone: z.string(),
     acceptingBookings: z.boolean(),
+    lastHeartbeatAt: z.iso
+      .datetime()
+      .nullable()
+      .describe("When the charger last reported to the gateway; null before it first did"),
     pricePerHourCents: z.number().int().nullable(),
     netPerHourCents: z
       .number()
@@ -167,6 +188,10 @@ export const hostChargerSchema = z
       z.object({ weekday: z.number().int(), start: z.string(), end: z.string() }),
     ),
     maxSessionsPerDay: z.number().int(),
+    cancellationCutoffMinutes: z
+      .number()
+      .int()
+      .describe("Free cancellation until this many minutes before the start"),
     nightRateWindow: z.object({ start: z.string(), end: z.string() }).nullable(),
     publishBlockers: z.array(blockerSchema).describe("Unmet conditions for publishing"),
   })

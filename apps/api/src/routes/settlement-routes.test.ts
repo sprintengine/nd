@@ -137,8 +137,8 @@ describe("GET /bookings/:id/receipt", () => {
       host: {
         id: "host-1",
         userId: USER_ID,
-        cancellationCutoffMinutes: 120,
         stripeAccountId: "acct_host",
+        name: "Niamh Walsh",
       },
     });
     vi.mocked(data.billedSessionOf).mockResolvedValue(
@@ -247,8 +247,8 @@ describe("GET /bookings/:id/receipt", () => {
       host: {
         id: "host-1",
         userId: USER_ID,
-        cancellationCutoffMinutes: 120,
         stripeAccountId: "acct_host",
+        name: "Niamh Walsh",
       },
     });
     vi.mocked(data.billedSessionOf).mockResolvedValue(undefined);

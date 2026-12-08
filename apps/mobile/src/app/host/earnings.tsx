@@ -1,15 +1,26 @@
+import type { Booking } from "@nd/domain";
 import { router } from "expo-router";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { StyleSheet, useWindowDimensions, View } from "react-native";
 import Svg, { G, Line, Path, Rect, Text as SvgText } from "react-native-svg";
 
-import type { BookingWithEnergy } from "../../data/client.ts";
 import { useData } from "../../data/DataProvider.tsx";
 import { cardFeeCents, toHostCents } from "../../features/journey3/host.tsx";
-import { dateLabel, dayLabel, hoursLabel, money, monthLong, wallClock } from "../../lib/format.ts";
+import {
+  dateLabel,
+  dayLabel,
+  hoursLabel,
+  money,
+  monthLong,
+  steadyFigure,
+  wallClock,
+} from "../../lib/format.ts";
+import { glow } from "../../theme/motion.ts";
 import { color, font, pad, radius } from "../../theme/tokens.ts";
 import { SectionLabel } from "../../ui/Bits.tsx";
+import { CountUp, useCountUp } from "../../ui/CountUp.tsx";
 import { Group, Row } from "../../ui/List.tsx";
+import { LoadFailed } from "../../ui/LoadFailed.tsx";
 import { Screen } from "../../ui/Screen.tsx";
 import { T } from "../../ui/T.tsx";
 import { TopBar } from "../../ui/TopBar.tsx";
@@ -25,20 +36,23 @@ const day = (iso: string) => new Date(`${iso}T12:00:00Z`);
 
 /** What the host earned: this month's totals, eight weeks, and the month's bookings. */
 export default function Earnings() {
-  const { data } = useData(async (c) => {
+  const { data, error, reload } = useData(async (c) => {
     const [dash, bookings] = await Promise.all([c.hostDashboard(), c.hostBookings()]);
     return { now: c.now(), dash, bookings };
   }, []);
 
-  if (data === undefined) return <Screen testID="screen-earnings">{null}</Screen>;
+  if (data === undefined)
+    return (
+      <Screen testID="screen-earnings">
+        <LoadFailed error={error} onRetry={reload} />
+      </Screen>
+    );
   const { now, dash, bookings } = data;
   const tz = dash.timezone;
   const m = dash.month;
   const month = monthLong(now, tz);
-  const [whole, cents] = (m.earningsCents / 100).toFixed(2).split(".");
-  const symbol = money(0, m.currency).replace(/[0-9.]/g, "");
   const here = wallClock(now, tz);
-  const inMonth = (b: BookingWithEnergy) => {
+  const inMonth = (b: Booking) => {
     const w = wallClock(new Date(b.start), tz);
     return w.year === here.year && w.month === here.month;
   };
@@ -58,15 +72,7 @@ export default function Earnings() {
       <TopBar title="Earnings" />
       <View style={styles.headline}>
         <T v="s">To you in {month}</T>
-        <View style={styles.bigRow} accessibilityLabel={money(m.earningsCents, m.currency)}>
-          <T num v="big">
-            {symbol}
-            {whole}
-          </T>
-          <T num style={styles.cents}>
-            .{cents}
-          </T>
-        </View>
+        <Headline cents={m.earningsCents} currency={m.currency} />
         <T v="s" style={styles.hSub}>
           {m.sessions} paid booking{m.sessions === 1 ? "" : "s"}
           {live === undefined ? "" : " · tonight’s added when it ends"}
@@ -76,7 +82,18 @@ export default function Earnings() {
       <View style={styles.totals}>
         <Total k="Paid by drivers" v={money(m.grossCents, m.currency)} />
         <Total k="Stripe card fees" v={money(-m.cardFeeCents, m.currency)} />
-        <Total k="To you" v={money(m.earningsCents, m.currency)} strong />
+        <Total
+          k="To you"
+          v={
+            <CountUp
+              to={m.earningsCents}
+              format={(c) => money(c, m.currency)}
+              delay={300}
+              style={[styles.v, styles.strong, styles.earned]}
+            />
+          }
+          strong
+        />
         <Total k="Paid bookings" v={String(m.sessions)} />
         <Total k="Energy delivered" v={`${m.kwh.toFixed(1)} kWh`} last />
       </View>
@@ -129,7 +146,38 @@ export default function Earnings() {
   );
 }
 
-function subFor(b: BookingWithEnergy): string {
+/**
+ * What the host earned this month, large and green, counting up once from
+ * nothing. Green is for money earned. The whole euros keep the width of the
+ * final figure while they count, so the cents beside them stay put.
+ */
+function Headline({
+  cents,
+  currency,
+}: {
+  readonly cents: number;
+  readonly currency: "EUR" | "GBP";
+}) {
+  const now = useCountUp(cents, 150);
+  const split = (c: number) => {
+    const [whole = "", part = ""] = money(c, currency).split(".");
+    return { whole, part };
+  };
+  const final = split(cents);
+  const shown = split(now);
+  return (
+    <View style={styles.bigRow} accessible accessibilityLabel={money(cents, currency)}>
+      <T num v="big" style={styles.earnedBig}>
+        {steadyFigure(shown.whole, final.whole)}
+      </T>
+      <T num style={styles.cents}>
+        .{shown.part}
+      </T>
+    </View>
+  );
+}
+
+function subFor(b: Booking): string {
   const hours = hoursLabel(Math.round((Date.parse(b.end) - Date.parse(b.start)) / 60_000));
   if (b.status === "cancelled") return "Charger didn’t start · hold released";
   if (b.status === "no_show") return `${hours} · no-show, charged in full`;
@@ -143,16 +191,20 @@ function Total({
   last = false,
 }: {
   readonly k: string;
-  readonly v: string;
+  readonly v: ReactNode;
   readonly strong?: boolean;
   readonly last?: boolean;
 }) {
   return (
     <View style={[styles.kv, last && styles.kvLast]}>
       <T style={[styles.k, strong && styles.strong]}>{k}</T>
-      <T num style={[styles.v, strong && styles.strong]}>
-        {v}
-      </T>
+      {typeof v === "string" ? (
+        <T num style={[styles.v, strong && styles.strong]}>
+          {v}
+        </T>
+      ) : (
+        v
+      )}
     </View>
   );
 }
@@ -236,8 +288,9 @@ function WeekChart({
           const h = Math.max(2, BASE - y(w.earningsCents));
           const r = Math.min(4, h);
           const d = `M${String(x)} ${String(BASE)}V${String(BASE - h + r)}a${String(r)} ${String(r)} 0 0 1 ${String(r)} -${String(r)}h${String(bw - 2 * r)}a${String(r)} ${String(r)} 0 0 1 ${String(r)} ${String(r)}V${String(BASE)}z`;
-          const opacity = sel === undefined ? (i === last ? 0.5 : 1) : i === sel ? 1 : 0.28;
-          return <Path key={w.start} d={d} fill={color.fg} fillOpacity={opacity} />;
+          // Green, as money earned: this week full, the weeks before it softer.
+          const opacity = sel === undefined ? (i === last ? 1 : 0.42) : i === sel ? 1 : 0.2;
+          return <Path key={w.start} d={d} fill={color.accent} fillOpacity={opacity} />;
         })}
         {weeks.map((w, i) =>
           i % 2 === 1 || i === last ? (
@@ -278,11 +331,18 @@ function WeekChart({
 const styles = StyleSheet.create({
   headline: { paddingTop: 12, paddingBottom: 4, paddingHorizontal: pad },
   bigRow: { flexDirection: "row", alignItems: "baseline", marginTop: 6 },
+  earnedBig: {
+    color: color.accent,
+    textShadowColor: glow("green", 0.35),
+    textShadowOffset: { width: 0, height: 0 },
+    textShadowRadius: 14,
+  },
   cents: {
     fontFamily: font.semibold,
     fontSize: 28,
     letterSpacing: -0.3,
-    color: color.fg2,
+    color: color.accent,
+    opacity: 0.7,
     marginLeft: 2,
   },
   hSub: { marginTop: 8 },
@@ -305,6 +365,7 @@ const styles = StyleSheet.create({
   k: { fontFamily: font.regular, fontSize: 16, color: color.fg2 },
   v: { fontFamily: font.regular, fontSize: 16, color: color.fg },
   strong: { fontFamily: font.semibold, color: color.fg },
+  earned: { color: color.accent },
   chart: {
     marginTop: 12,
     marginHorizontal: 16,

@@ -34,6 +34,9 @@ const row: ChargerSearchRow = {
   currency: "EUR",
   kwh_cap: "40.00",
   instant_book: true,
+  host_name: "Aoife Murphy",
+  area: "Ranelagh",
+  finish: "white",
   rating: "4.6666666666666667",
   review_count: "3",
 };
@@ -73,6 +76,12 @@ describe("searchChargersQuery", () => {
     expect(sql).not.toMatch(/address/);
   });
 
+  it("sends the host's first name only", () => {
+    expect(toSearchResult({ ...row, host_name: "  Aoife   Ní Bhriain " }).hostFirstName).toBe(
+      "Aoife",
+    );
+  });
+
   it.each([
     ["a zero radius", { radiusM: 0 }],
     ["a negative radius", { radiusM: -5 }],
@@ -104,6 +113,9 @@ describe("toSearchResult", () => {
       currency: "EUR",
       kwhCap: 40,
       instantBook: true,
+      hostFirstName: "Aoife",
+      area: "Ranelagh",
+      finish: "white",
       rating: 4.7,
       reviewCount: 3,
       isNew: false,

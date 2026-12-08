@@ -15,11 +15,13 @@ import {
 } from "../test/unit-app.ts";
 import { loggerOptions, REDACTED_LOG_PATHS } from "./app.ts";
 import * as listingData from "./data/listing.ts";
+import * as reviewData from "./data/reviews.ts";
 import * as usersData from "./data/users.ts";
 import type { ApiConfig } from "./env.ts";
 
 vi.mock("./data/users.ts");
 vi.mock("./data/listing.ts");
+vi.mock("./data/reviews.ts");
 vi.mock("@nd/db", async (importOriginal) => ({
   ...(await importOriginal<typeof DbModule>()),
   searchChargers: vi.fn(() => Promise.resolve([])),
@@ -243,9 +245,22 @@ describe("GET /me", () => {
     image: null,
     phone: "+353861234567",
     phoneVerified: true,
+    createdAt: new Date("2026-03-01T10:00:00Z"),
   };
 
-  it("returns the user with phone and host flags", async () => {
+  beforeEach(() => {
+    vi.mocked(reviewData.visibleRatings).mockImplementation((_db, ids, as) =>
+      Promise.resolve(
+        new Map(
+          as === "driver"
+            ? [[ids[0] ?? "", { average: 4.86, count: 7 }]]
+            : [[ids[0] ?? "", { average: 5, count: 2 }]],
+        ),
+      ),
+    );
+  });
+
+  it("returns the user with phone and host flags, their ratings and join date", async () => {
     signedIn();
     vi.mocked(usersData.findUserWithHost).mockResolvedValue({
       user,
@@ -262,14 +277,25 @@ describe("GET /me", () => {
       phoneVerified: true,
       isHost: true,
       host: { id: "host-1", payoutStatus: "enabled", payoutsEnabled: true },
+      memberSince: "2026-03-01T10:00:00.000Z",
+      driverRating: { rating: 4.9, reviewCount: 7, isNew: false },
+      // Two reviews as a host: New, without an average.
+      hostRating: { rating: null, reviewCount: 2, isNew: true },
     });
+    expect(reviewData.visibleRatings).toHaveBeenCalledWith(
+      expect.anything(),
+      [USER_ID],
+      "host",
+      NOW,
+    );
   });
 
   it("reports a user who is not a host", async () => {
     signedIn();
     vi.mocked(usersData.findUserWithHost).mockResolvedValue({ user, host: null });
     const response = await app.inject({ method: "GET", url: "/me", headers: cookie });
-    expect(response.json()).toMatchObject({ isHost: false, host: null });
+    expect(response.json()).toMatchObject({ isHost: false, host: null, hostRating: null });
+    expect(reviewData.visibleRatings).toHaveBeenCalledTimes(1);
   });
 
   it("is 401 when the user has gone", async () => {
@@ -344,6 +370,9 @@ describe("GET /chargers/:id", () => {
     hostUserId: "user-sam",
     hostName: "Sam Byrne",
     hostSince: new Date("2026-01-01T00:00:00Z"),
+    cancellationCutoffMinutes: 120,
+    area: "Rathmines",
+    finish: null,
   };
 
   beforeEach(() => {
@@ -380,6 +409,7 @@ describe("GET /chargers/:id", () => {
       reviewCount: 3,
       isNew: false,
     });
+    vi.mocked(listingData.hostRatingCounts).mockResolvedValue([2, 1, 0, 0, 0]);
   });
 
   it("shows the listing with approximate position and no address", async () => {
@@ -398,7 +428,9 @@ describe("GET /chargers/:id", () => {
         rating: 4.7,
         reviewCount: 3,
         isNew: false,
+        ratingCounts: [2, 1, 0, 0, 0],
       },
+      cancellationCutoffMinutes: 120,
       addressVisible: false,
       address: null,
       location: null,

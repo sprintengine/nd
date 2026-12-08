@@ -14,13 +14,17 @@ import {
   ARRIVAL_LEAD_MINUTES,
   type Booking,
   type BookingStatus,
+  type ChargerListing,
+  type ChargerSearchResult,
   type ChargerSettingsPatch,
   chargeSplit,
   createBookingBodySchema,
   DEFAULT_CARD_FEE_BPS,
   DEFAULT_CARD_FEE_FIXED_CENTS,
+  type HostCharger,
   type HostDashboard,
   type LiveSessionStatus,
+  type Me,
   type PaymentStatus,
   quote,
   type Receipt,
@@ -35,18 +39,15 @@ import {
 } from "@nd/domain";
 
 import { addDays, DEFAULT_TIME_ZONE, wallClock, zonedTime } from "../../lib/format.ts";
+import { ApiError } from "../api/errors.ts";
 import type {
-  BookingWithEnergy,
-  ChargerDetail,
   DemoControls,
   DemoSessionState,
-  HostChargerDetail,
   NdClient,
-  NearbyCharger,
-  Profile,
   Scenario,
   StartOutcome,
 } from "../client.ts";
+import { nightFrom } from "../select.ts";
 import {
   AOIFE_REVIEWS,
   CHARGERS,
@@ -100,6 +101,8 @@ interface Rec {
   kwh: number | null;
   arrivedAt: Date | null;
   plate: string;
+  /** The host's free-cancellation cutoff when the booking was made. */
+  cutoffMinutes: number;
   /** The charger never charged the car: the hold was released. */
   failed: boolean;
   reviewed: boolean;
@@ -120,6 +123,19 @@ export interface MockOptions {
   readonly clock?: () => Date;
   /** How long a remote start takes to answer, in milliseconds. */
   readonly startDelayMs?: number;
+}
+
+/** A refusal in the API's own form, so screens handle the mock's failures as they will the API's. */
+function refuse(status: number, code: string, title: string, detail?: string): ApiError {
+  return ApiError.fromProblem({
+    type: `urn:nd:problem:${code}`,
+    code,
+    title,
+    status,
+    ...(detail === undefined ? {} : { detail }),
+    instance: "",
+    requestId: "mock",
+  });
 }
 
 function charger(id: string): DemoCharger {
@@ -185,6 +201,7 @@ export function createMockClient(
     from: HOST_CHARGER.from as string,
     to: HOST_CHARGER.to as string,
     acceptingBookings: true,
+    cancellationCutoffMinutes: HOST_CHARGER.cancellationCutoffMinutes as number,
   };
   let nextId = 1;
 
@@ -218,6 +235,7 @@ export function createMockClient(
       kwh: null,
       arrivedAt: null,
       plate: ME.plate,
+      cutoffMinutes: isHost ? hostSettings.cancellationCutoffMinutes : 120,
       failed: false,
       reviewed: true,
       ...partial,
@@ -365,7 +383,7 @@ export function createMockClient(
     return { address: c.address, location: c.location };
   }
 
-  function toBooking(r: Rec): BookingWithEnergy {
+  function toBooking(r: Rec): Booking {
     const place = chargerPlace(r);
     const visible = addressVisible(r);
     const standing = r.driverFirstName === null ? undefined : DRIVERS[r.driverFirstName];
@@ -387,6 +405,7 @@ export function createMockClient(
       cancelledAt: r.cancelledAt === null ? null : iso(r.cancelledAt),
       cancelledBy: r.cancelledBy,
       cancellationReason: null,
+      cancellationCutoffMinutes: r.cutoffMinutes,
       payment: r.payment === null ? null : { status: r.payment, amountCents: amount },
       addressVisible: visible,
       address: visible ? place.address : null,
@@ -424,7 +443,7 @@ export function createMockClient(
     return out;
   }
 
-  function nearby(c: DemoCharger): NearbyCharger {
+  function nearby(c: DemoCharger): ChargerSearchResult {
     return {
       id: c.id,
       brand: "myenergi",
@@ -574,7 +593,7 @@ export function createMockClient(
     };
   }
 
-  function hostChargerDetail(): HostChargerDetail {
+  function hostChargerDetail(): HostCharger {
     const price = hostSettings.pricePerHourCents;
     const eightHours = price * 8;
     const live = bookings.some((b) => b.chargerId === HOST_CHARGER.id && b.status === "active");
@@ -604,11 +623,10 @@ export function createMockClient(
       maxSessionsPerDay: 1,
       nightRateWindow: { start: hostSettings.from, end: hostSettings.to },
       publishBlockers: [],
-      name: HOST_CHARGER.name,
       area: HOST_CHARGER.area,
       finish: HOST_CHARGER.finish,
       lastHeartbeatAt: iso(new Date(now().getTime() - (live ? 1 : 3) * MINUTE)),
-      cancellationCutoffMinutes: HOST_CHARGER.cancellationCutoffMinutes,
+      cancellationCutoffMinutes: hostSettings.cancellationCutoffMinutes,
     };
   }
 
@@ -722,8 +740,21 @@ export function createMockClient(
     },
     setSession(bookingId, state: DemoSessionState) {
       const r = find(bookingId);
+      // A running session started two minutes into the slot. Shown for
+      // tonight's booking before its slot begins, the demo clock first jumps
+      // into the charge, so the start, the time elapsed and the time left agree
+      // with the booking. It jumps 2 h 35 m in, or halfway through a shorter
+      // slot. Inside the slot the clock stays put, and it never jumps for
+      // another night, so the home and its bookings keep to tonight.
+      const began = new Date(r.start.getTime() + 2 * MINUTE);
+      const running = state !== "scheduled" && state !== "starting" && state !== "failed";
+      const tonight = nightFrom(now());
+      if (running && now() < began && r.start < tonight.end) {
+        const into = Math.min(2 * HOUR + 35 * MINUTE, (r.end.getTime() - began.getTime()) / 2);
+        base = new Date(base.getTime() + (began.getTime() + into - now().getTime()));
+      }
       const t = now();
-      const startedAt = new Date(t.getTime() - (2 * HOUR + 35 * MINUTE));
+      const startedAt = began;
       const sim: Sim = {
         status: "charging",
         startedAt,
@@ -788,7 +819,7 @@ export function createMockClient(
     demo,
     now,
 
-    me(): Promise<Profile> {
+    me(): Promise<Me> {
       const host = scenario === "host";
       return Promise.resolve({
         id: ME.id,
@@ -800,7 +831,6 @@ export function createMockClient(
         phoneVerified: true,
         isHost: host,
         host: host ? { id: demoId(5, 1), payoutStatus: "enabled", payoutsEnabled: true } : null,
-        area: ME.area,
         memberSince: iso(new Date(now().getTime() - ME.memberSinceDaysAgo * DAY)),
         driverRating: summarizeRating(scenario === "new" ? null : 4.9, scenario === "new" ? 0 : 6),
         hostRating: host ? summarizeRating(4.8, 31) : null,
@@ -840,7 +870,7 @@ export function createMockClient(
       return Promise.resolve(results);
     },
 
-    charger(id): Promise<ChargerDetail> {
+    charger(id): Promise<ChargerListing> {
       const c = charger(id);
       const mine = bookings.find(
         (b) => b.chargerId === c.id && b.role === "driver" && addressVisible(b) && b.end > now(),
@@ -869,6 +899,7 @@ export function createMockClient(
           firstName: c.hostFirstName,
           memberSince: iso(new Date(now().getTime() - c.hostSinceDaysAgo * DAY)),
           ...summarizeRating(c.rating, c.reviewCount),
+          ratingCounts: c.ratingCounts,
         },
         slots,
         addressVisible: mine !== undefined,
@@ -877,7 +908,6 @@ export function createMockClient(
         area: c.area,
         finish: c.finish,
         cancellationCutoffMinutes: 120,
-        ratingCounts: c.ratingCounts,
       });
     },
 
@@ -906,7 +936,14 @@ export function createMockClient(
       const c = charger(parsed.chargerId);
       const slot = { start: new Date(parsed.from), end: new Date(parsed.to) };
       if (takenSlots(c.id).some((b) => overlaps(b, slot))) {
-        return Promise.reject(new Error("That slot has just been booked"));
+        return Promise.reject(
+          refuse(
+            409,
+            "slot-taken",
+            "This slot is already booked",
+            "Another booking holds part of this time. Pick another slot.",
+          ),
+        );
       }
       const instant = instantOverride ?? c.instantBook;
       const r = rec({
@@ -937,7 +974,7 @@ export function createMockClient(
 
     cancelBooking(id): Promise<Booking> {
       const r = find(id);
-      const cutoff = new Date(r.start.getTime() - 120 * MINUTE);
+      const cutoff = new Date(r.start.getTime() - r.cutoffMinutes * MINUTE);
       r.status = "cancelled";
       r.cancelledAt = now();
       r.cancelledBy = r.role;
@@ -949,7 +986,16 @@ export function createMockClient(
     arrive(id): Promise<Arrival> {
       const r = find(id);
       const opens = new Date(r.start.getTime() - ARRIVAL_LEAD_MINUTES * MINUTE);
-      if (now() < opens) return Promise.reject(new Error("Too early to check in"));
+      if (now() < opens) {
+        return Promise.reject(
+          refuse(
+            409,
+            "too-early",
+            "It is too early to arrive",
+            `You can check in from ${String(ARRIVAL_LEAD_MINUTES)} minutes before your slot starts.`,
+          ),
+        );
+      }
       if (r.status === "confirmed") {
         r.status = "arrived";
         r.arrivedAt = now();
@@ -1090,6 +1136,8 @@ export function createMockClient(
       if (patch.instantBook !== undefined) hostSettings.instantBook = patch.instantBook;
       if (patch.acceptingBookings !== undefined)
         hostSettings.acceptingBookings = patch.acceptingBookings;
+      if (patch.cancellationCutoffMinutes !== undefined)
+        hostSettings.cancellationCutoffMinutes = patch.cancellationCutoffMinutes;
       if (patch.availability !== undefined) {
         hostSettings.nights = [...new Set(patch.availability.map((w) => w.weekday))].sort();
         const first = patch.availability[0];
@@ -1102,7 +1150,11 @@ export function createMockClient(
 
     emergencyStop(chargerId) {
       const r = bookings.find((b) => b.chargerId === chargerId && b.status === "active");
-      if (r === undefined) return Promise.reject(new Error("Nothing is charging"));
+      if (r === undefined) {
+        return Promise.reject(
+          refuse(409, "nothing-charging", "No booking is charging on this charger"),
+        );
+      }
       const sim = sims.get(r.id);
       if (sim !== undefined) sims.set(r.id, { ...sim, status: "stopped", stoppedAt: now() });
       r.status = "cancelled";

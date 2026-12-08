@@ -1,0 +1,9 @@
+{
+  // The walk's page callbacks run in the browser, so this folder gets the DOM
+  // types. The app's own tsconfig leaves them out, so app code cannot use them.
+  "extends": "../../tsconfig.json",
+  "compilerOptions": { "lib": ["es2025", "dom"] },
+  "include": [".", "../device/journeys.ts"],
+  // The app's tsconfig excludes this folder; that must not carry over to here.
+  "exclude": []
+}

@@ -247,7 +247,10 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     registerRealtimeRoute(scope, {
       hub,
       auth,
-      allowedOrigins: config.corsOrigins,
+      // React Native sends the API's own origin on a WebSocket upgrade (and
+      // the app sets it to be sure). No page is served from that origin, so
+      // trusting it lets the app in without trusting any website.
+      allowedOrigins: [...config.corsOrigins, new URL(config.publicApiUrl).origin],
       maxConnectionsPerUser: hubOptions.maxConnectionsPerUser,
       heartbeatSeconds: Math.round(hubOptions.heartbeatMs / 1000),
     });

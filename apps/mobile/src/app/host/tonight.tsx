@@ -1,9 +1,12 @@
+import type { Booking, SessionState } from "@nd/domain";
 import { router } from "expo-router";
 import { useEffect, useState } from "react";
-import { Pressable, StyleSheet, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 
+import { failureText } from "../../data/api/errors.ts";
 import { useClient, useData, useNow } from "../../data/DataProvider.tsx";
-import { DriverLine, ScaledZappi, toHostCents } from "../../features/journey3/host.tsx";
+import { ScaledZappi } from "../../features/journey2/ScaledZappi.tsx";
+import { DriverLine, toHostCents } from "../../features/journey3/host.tsx";
 import {
   agoLabel,
   durationLabel,
@@ -15,23 +18,41 @@ import {
 import { color, font, pad } from "../../theme/tokens.ts";
 import { Button } from "../../ui/Button.tsx";
 import { DemoStrip } from "../../ui/DemoStrip.tsx";
+import { haptic } from "../../ui/haptics.ts";
 import { Icon } from "../../ui/Icon.tsx";
 import type { IconName } from "../../ui/icons.ts";
+import { lightOf, useBreath, Wash } from "../../ui/Lamp.tsx";
 import { Group, Row } from "../../ui/List.tsx";
+import { LoadFailed } from "../../ui/LoadFailed.tsx";
 import { Screen } from "../../ui/Screen.tsx";
 import { Sheet } from "../../ui/Sheet.tsx";
 import { T } from "../../ui/T.tsx";
+import { Tap } from "../../ui/Tap.tsx";
+import { useToast } from "../../ui/Toast.tsx";
 import { TopBar } from "../../ui/TopBar.tsx";
+import type { ZappiState } from "../../ui/zappi-art.ts";
 
 const STALE_MINUTES = 10;
+
+/** The charger's light tonight: off once stopped or not heard from, amber while charging. */
+function heroState(b: Booking, s: SessionState, now: Date): ZappiState {
+  const stopped = b.status === "cancelled" && b.cancelledBy === "host";
+  const lastSeen = s.lastSeenAt === null ? undefined : Date.parse(s.lastSeenAt);
+  const stale =
+    !stopped && lastSeen !== undefined && now.getTime() - lastSeen > STALE_MINUTES * 60_000;
+  const charging =
+    s.status === "charging" || s.status === "suspended_ev" || s.status === "suspended_evse";
+  return stopped || stale ? "offline" : charging ? "busy" : "available";
+}
 
 /** Who is charging on the host's charger tonight, and the emergency stop. */
 export default function Tonight() {
   const client = useClient();
+  const toast = useToast();
   const now = useNow(1000);
   const [confirm, setConfirm] = useState(false);
   const [stopping, setStopping] = useState(false);
-  const { data, reload } = useData(async (c) => {
+  const { data, error, reload } = useData(async (c) => {
     const dash = await c.hostDashboard();
     const order = [
       "active",
@@ -60,10 +81,18 @@ export default function Tonight() {
     };
   }, [reload]);
 
+  const lit =
+    data === undefined
+      ? undefined
+      : lightOf(
+          data.booking === undefined ? "available" : heroState(data.booking, data.session, now),
+        );
+  const glow = useBreath(lit);
+
   if (data === undefined)
     return (
       <Screen black testID="screen-tonight">
-        {null}
+        <LoadFailed error={error} onRetry={reload} />
       </Screen>
     );
   const { tz, charger, booking: b, session: s } = data;
@@ -71,6 +100,7 @@ export default function Tonight() {
   if (b === undefined) {
     return (
       <Screen black testID="screen-tonight">
+        <Wash light="green" strength={glow} />
         <TopBar title="Tonight" />
         <View style={styles.render}>
           <ScaledZappi
@@ -78,6 +108,7 @@ export default function Tonight() {
             model="v2"
             finish={charger?.finish ?? "white"}
             state="available"
+            lamp={glow}
           />
         </View>
         <View style={styles.head}>
@@ -119,7 +150,10 @@ export default function Tonight() {
     setStopping(true);
     try {
       await client.emergencyStop(charger.id);
+      haptic("emergencyStop");
       setConfirm(false);
+    } catch (error) {
+      toast(failureText(error, "Couldn't stop the charger. Try again in a moment."));
     } finally {
       setStopping(false);
     }
@@ -127,13 +161,15 @@ export default function Tonight() {
 
   return (
     <Screen black testID="screen-tonight">
+      {lit === undefined ? null : <Wash light={lit} strength={glow} />}
       <TopBar title="Tonight" />
       <View style={styles.render}>
         <ScaledZappi
           width={206}
           model="v2"
           finish={charger?.finish ?? "white"}
-          state={stopped || stale ? "offline" : charging ? "busy" : "available"}
+          state={heroState(b, s, now)}
+          lamp={glow}
         />
       </View>
       <View style={styles.head}>
@@ -328,7 +364,8 @@ function DangerRow({
   readonly onPress: () => void;
 }) {
   return (
-    <Pressable
+    <Tap
+      spring={false}
       accessibilityRole="button"
       accessibilityLabel={label}
       testID={label}
@@ -340,14 +377,15 @@ function DangerRow({
         <T style={styles.dLabel}>{label}</T>
         <T style={styles.sub}>{sub}</T>
       </View>
-      <Icon name="chevron" size={20} color={color.fg3} />
-    </Pressable>
+      <Icon name="chevron" size={20} color={color.bad} />
+    </Tap>
   );
 }
 
 const styles = StyleSheet.create({
   flex: { flex: 1, minWidth: 0 },
-  render: { alignItems: "center" },
+  // Below the top bar, so that the charger's light falls behind it.
+  render: { alignItems: "center", zIndex: -1 },
   head: { paddingHorizontal: pad },
   line: { marginTop: 8, fontFamily: font.regular, fontSize: 15, lineHeight: 21, color: color.fg2 },
   stats: { flexDirection: "row", gap: 8, paddingTop: 28, paddingBottom: 8, paddingHorizontal: pad },

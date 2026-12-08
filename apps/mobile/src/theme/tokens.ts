@@ -1,3 +1,7 @@
+import { Platform } from "react-native";
+
+import { light } from "./motion.ts";
+
 /**
  * Design tokens, from the approved mock-ups: near-black, quiet, big plain white
  * type and one green accent (the charger's status light).
@@ -16,11 +20,11 @@ export const color = {
   fg: "#f4f5f6",
   fg2: "#a4a7ad",
   fg3: "#6c7077",
-  accent: "#3ddc97",
+  accent: light.green.hex,
   accentInk: "#04170e",
   accentSoft: "rgba(61,220,151,0.14)",
   warn: "#f2b84b",
-  busy: "#f2a33a",
+  busy: light.amber.hex,
   bad: "#ff6b5e",
   starOff: "#4a4c51",
   toast: "#f4f5f6",
@@ -39,4 +43,10 @@ export const font = {
   bold: "Inter-Bold",
   /** Headings only: Young Serif has one weight and no italic. */
   serif: "YoungSerif-Regular",
+  /** Values to copy character by character (the charger's OCPP settings): each system's own monospace face. */
+  mono: Platform.select({
+    ios: "Menlo",
+    android: "monospace",
+    default: "ui-monospace, Menlo, monospace",
+  }),
 } as const;

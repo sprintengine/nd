@@ -284,6 +284,9 @@ describe("GET /chargers/:id/reviews", () => {
     hostUserId: HOST_USER_ID,
     hostName: "Niamh Byrne",
     hostSince: new Date("2026-01-01T00:00:00Z"),
+    cancellationCutoffMinutes: 120,
+    area: "Rathmines",
+    finish: null,
   };
   const visible = (id: string, visibleAt: Date, reviewerDeleted = false) => ({
     id,

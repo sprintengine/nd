@@ -106,6 +106,20 @@
       "when": 1795909633157,
       "tag": "0014_two_way_reviews",
       "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "7",
+      "when": 1796643936515,
+      "tag": "0015_charger_area_finish",
+      "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1796670641171,
+      "tag": "0016_booking_cancellation_cutoff",
+      "breakpoints": true
     }
   ]
 }

@@ -1,11 +1,11 @@
 import type { ReactNode } from "react";
-import { Pressable, StyleSheet, View, type ViewStyle } from "react-native";
-import MapView, { Marker } from "react-native-maps";
+import { StyleSheet, View, type ViewStyle } from "react-native";
 
 import { color, font, radius } from "../../theme/tokens.ts";
 import { Icon } from "../../ui/Icon.tsx";
 import type { IconName } from "../../ui/icons.ts";
 import { T } from "../../ui/T.tsx";
+import { Tap } from "../../ui/Tap.tsx";
 
 /** An icon, a bold line and a grey line: cancellation terms, what happens if it doesn't charge. */
 export function PolicyItem({
@@ -70,7 +70,7 @@ export function FloatButton({
   readonly style?: ViewStyle;
 }) {
   return (
-    <Pressable
+    <Tap
       accessibilityRole="button"
       accessibilityLabel={label}
       testID={label}
@@ -78,50 +78,7 @@ export function FloatButton({
       style={({ pressed }) => [styles.float, pressed && styles.pressed, style]}
     >
       <Icon name={icon} />
-    </Pressable>
-  );
-}
-
-/** The exact spot of a booked charger: allowed once the booking is confirmed. */
-export function ExactMap({
-  location,
-  label,
-  height = 170,
-}: {
-  readonly location: { readonly lat: number; readonly lng: number };
-  readonly label: string;
-  readonly height?: number;
-}) {
-  return (
-    <View style={{ height }} accessibilityLabel={`Map of ${label}`}>
-      <MapView
-        style={StyleSheet.absoluteFill}
-        initialRegion={{
-          latitude: location.lat,
-          longitude: location.lng,
-          latitudeDelta: 0.004,
-          longitudeDelta: 0.004,
-        }}
-        userInterfaceStyle="dark"
-        mapType="mutedStandard"
-        showsPointsOfInterests={false}
-        scrollEnabled={false}
-        zoomEnabled={false}
-        pitchEnabled={false}
-        rotateEnabled={false}
-        pointerEvents="none"
-      >
-        <Marker
-          coordinate={{ latitude: location.lat, longitude: location.lng }}
-          anchor={{ x: 0.5, y: 1 }}
-          tracksViewChanges={false}
-        >
-          <View style={styles.pin}>
-            <View style={styles.pinDot} />
-          </View>
-        </Marker>
-      </MapView>
-    </View>
+    </Tap>
   );
 }
 
@@ -151,21 +108,7 @@ const styles = StyleSheet.create({
     backgroundColor: "#000000",
     alignItems: "center",
     justifyContent: "center",
-    shadowColor: "#000000",
-    shadowOpacity: 0.35,
-    shadowRadius: 10,
-    shadowOffset: { width: 0, height: 6 },
+    boxShadow: "0 6px 20px rgba(0,0,0,0.35)",
   },
   pressed: { opacity: 0.8 },
-  pin: {
-    width: 26,
-    height: 26,
-    borderRadius: 13,
-    borderBottomRightRadius: 2,
-    transform: [{ rotate: "45deg" }],
-    backgroundColor: color.fg,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  pinDot: { width: 9, height: 9, borderRadius: 5, backgroundColor: color.accent },
 });

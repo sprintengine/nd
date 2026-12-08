@@ -1,11 +1,12 @@
 import { router } from "expo-router";
 import type { ReactNode } from "react";
-import { Pressable, StyleSheet, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 
 import { color, radius } from "../theme/tokens.ts";
 import { Icon } from "./Icon.tsx";
 import type { IconName } from "./icons.ts";
 import { T } from "./T.tsx";
+import { Tap } from "./Tap.tsx";
 
 export interface TopBarProps {
   /** Centred title; screens with a big heading below leave it empty. */
@@ -56,7 +57,7 @@ export interface IconButtonProps {
 /** A 44 pt square icon button. */
 export function IconButton({ icon, label, onPress, color: tint, testID }: IconButtonProps) {
   return (
-    <Pressable
+    <Tap
       accessibilityRole="button"
       accessibilityLabel={label}
       onPress={onPress}
@@ -65,7 +66,7 @@ export function IconButton({ icon, label, onPress, color: tint, testID }: IconBu
       style={({ pressed }) => [styles.iconBtn, pressed && styles.pressed]}
     >
       <Icon name={icon} color={tint ?? color.fg} />
-    </Pressable>
+    </Tap>
   );
 }
 
@@ -77,7 +78,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
     paddingVertical: 6,
   },
-  side: { width: 88, flexDirection: "row" },
+  // Each side holds one 44 pt button, so the title gets the rest of the width.
+  side: { width: 52, flexDirection: "row" },
   right: { justifyContent: "flex-end" },
   title: { flex: 1, textAlign: "center", fontFamily: "YoungSerif-Regular", fontSize: 20 },
   iconBtn: {

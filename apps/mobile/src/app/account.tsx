@@ -3,7 +3,9 @@ import { router } from "expo-router";
 import { useState } from "react";
 import { StyleSheet, View } from "react-native";
 
+import { failureText } from "../data/api/errors.ts";
 import { useClient, useData } from "../data/DataProvider.tsx";
+import { streetOf } from "../features/journey2/booking-view.ts";
 import { Sub } from "../features/journey4/parts.tsx";
 import { monthYear, perHour } from "../lib/format.ts";
 import { color, font, pad, radius } from "../theme/tokens.ts";
@@ -11,6 +13,7 @@ import { Avatar, SectionLabel } from "../ui/Bits.tsx";
 import { Button } from "../ui/Button.tsx";
 import { Icon } from "../ui/Icon.tsx";
 import { Group, Row } from "../ui/List.tsx";
+import { LoadFailed } from "../ui/LoadFailed.tsx";
 import { Screen } from "../ui/Screen.tsx";
 import { Sheet } from "../ui/Sheet.tsx";
 import { T } from "../ui/T.tsx";
@@ -32,7 +35,7 @@ export default function Account() {
   const client = useClient();
   const toast = useToast();
   const [confirmDelete, setConfirmDelete] = useState(false);
-  const { data } = useData(async (c) => {
+  const { data, error, reload } = useData(async (c) => {
     const [me, cards] = await Promise.all([c.me(), c.savedCards()]);
     if (!me.isHost) return { me, cards, charger: null };
     const dash = await c.hostDashboard();
@@ -45,6 +48,7 @@ export default function Account() {
     return (
       <Screen testID="screen-account">
         <TopBar title="Account" />
+        <LoadFailed error={error} onRetry={reload} />
       </Screen>
     );
   }
@@ -61,9 +65,7 @@ export default function Account() {
           <T v="l" accessibilityRole="header">
             {me.name}
           </T>
-          <T v="s">
-            {me.area} · since {monthYear(new Date(me.memberSince))}
-          </T>
+          <T v="s">Joined {monthYear(new Date(me.memberSince))}</T>
         </View>
       </View>
 
@@ -90,7 +92,7 @@ export default function Account() {
           <SectionLabel title="Your chargers" />
           <Group>
             <Row
-              label={charger.detail.name}
+              label={streetOf(charger.detail.address) ?? "Your charger"}
               labelSize={17}
               testID="Your charger"
               lead={
@@ -197,13 +199,7 @@ export default function Account() {
           label={me.phoneNumber ?? "Add a phone number"}
           labelSize={17}
           testID="Phone"
-          sub={
-            me.phoneVerified ? (
-              <Sub tone="accent">Verified · needed to book</Sub>
-            ) : (
-              <Sub>Needed to book</Sub>
-            )
-          }
+          sub={me.phoneVerified ? <Sub>Verified · needed to book</Sub> : <Sub>Needed to book</Sub>}
           chevron
           onPress={() => {
             toast("Changing your phone number comes in the next version");
@@ -236,12 +232,13 @@ export default function Account() {
           labelSize={17}
           onPress={() => {
             void client.signOut().then(() => {
-              toast("Signed out (demo: you stay signed in)");
+              // On the API the app shows the signed-out page; the mock stays signed in.
+              if (client.kind === "mock") toast("Signed out (demo: you stay signed in)");
             });
           }}
         />
         <Row
-          lead={<Icon name="trash" color={color.fg2} />}
+          lead={<Icon name="trash" color={color.bad} />}
           testID="Delete account"
           accessibilityLabel="Delete account"
           onPress={() => {
@@ -273,9 +270,14 @@ export default function Account() {
             testID="Confirm delete account"
             onPress={() => {
               setConfirmDelete(false);
-              void client.deleteAccount().then(() => {
-                toast("Account deleted. You can undo it for 7 days.");
-              });
+              client.deleteAccount().then(
+                () => {
+                  toast("Account deleted. You can undo it for 7 days.");
+                },
+                (error: unknown) => {
+                  toast(failureText(error, "Couldn't delete your account. Try again in a moment."));
+                },
+              );
             }}
           />
           <Button

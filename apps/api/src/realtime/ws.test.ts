@@ -63,6 +63,13 @@ describe("GET /ws", () => {
     expect((await client.until(2))[1]).toEqual({ type: "resync" });
   });
 
+  it("accepts the API's own origin, which the phone app sends, and no origin at all", async () => {
+    const own = await open({ ...headers, origin: "http://localhost:3000" });
+    expect(await own.until(1)).toEqual([{ type: "ready", heartbeatSeconds: 30 }]);
+    const none = await open({ cookie: headers.cookie });
+    expect(await none.until(1)).toEqual([{ type: "ready", heartbeatSeconds: 30 }]);
+  });
+
   it("refuses an untrusted origin, no session, and too many connections", async () => {
     await expect(open({ ...headers, origin: "https://evil.example" })).rejects.toThrow(/403/);
     for (let count = 0; count < 5; count += 1) await open();

@@ -44,6 +44,14 @@ describe("apiEnvSchema", () => {
     ).toThrow(/not an origin/);
   });
 
+  it("takes the app's URL scheme, nightdock by default", () => {
+    expect(configFromEnv(apiEnvSchema.parse(required)).appScheme).toBe("nightdock");
+    expect(apiEnvSchema.parse({ ...required, APP_SCHEME: "nd-dev" }).APP_SCHEME).toBe("nd-dev");
+    expect(() => parseEnv(apiEnvSchema, { ...required, APP_SCHEME: "nightdock://" })).toThrow(
+      /URL scheme/,
+    );
+  });
+
   it("insists on the OCPP URL's trailing slash", () => {
     expect(() =>
       parseEnv(apiEnvSchema, { ...required, OCPP_WSS_URL: "wss://ocpp.example.com/v16" }),

@@ -13,7 +13,8 @@ import {
 
 export interface ZappiProps {
   readonly model: ZappiModel;
-  readonly finish?: ZappiFinish;
+  /** The colour of the case; a charger whose host has not said is drawn black. */
+  readonly finish?: ZappiFinish | null;
   readonly state?: ZappiState;
   readonly size?: ZappiSize;
   readonly tethered?: boolean;
@@ -22,11 +23,12 @@ export interface ZappiProps {
 /** The host's charger, drawn: the product hero on homes and a small glyph in lists. */
 export const Zappi = memo(function Zappi({
   model,
-  finish = "black",
+  finish: given,
   state = "available",
   size = "md",
   tethered = true,
 }: ZappiProps) {
+  const finish = given ?? "black";
   const raw = useId();
   const id = `z${raw.replaceAll(/[^a-zA-Z0-9]/g, "")}_`;
   const xml = useMemo(

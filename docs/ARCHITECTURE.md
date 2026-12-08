@@ -259,7 +259,7 @@ stateDiagram-v2
   no_show --> [*]
 ```
 
-Cancellation ([ADR 0006](adr/0006-hold-then-charge.md)): a driver cancelling before the host's cutoff (default 2 hours before the start) has the hold released; after the cutoff, or on a no-show, the hold is captured in full. A host cancelling or declining always releases it. An active booking cannot be cancelled, only stopped. Requests the host has not answered expire after 24 hours, or at the slot start if sooner, and their hold is released. A booking that completes is captured once its session is closed, unless the charger let the driver down (released). A slot must end within 6 days of when it is booked, so the hold outlives it.
+Cancellation ([ADR 0006](adr/0006-hold-then-charge.md)): a driver cancelling before the cutoff has the hold released. The cutoff is the host's setting when the booking was made (default 2 hours before the start), and the booking keeps it if the host changes the setting later; after the cutoff, or on a no-show, the hold is captured in full. A host cancelling or declining always releases it. An active booking cannot be cancelled, only stopped. Requests the host has not answered expire after 24 hours, or at the slot start if sooner, and their hold is released. A booking that completes is captured once its session is closed, unless the charger let the driver down (released). A slot must end within 6 days of when it is booked, so the hold outlives it.
 
 ### 5.2 Charger
 
@@ -354,7 +354,7 @@ Stripe Connect Express **destination charges, held at booking and captured after
 
 | Case                                                                                                                                                       | Hold                                  |
 | ---------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------- |
-| Driver cancels before the host's cutoff                                                                                                                    | Released                              |
+| Driver cancels before the booking's cutoff                                                                                                                 | Released                              |
 | Driver cancels after the cutoff, or no-show                                                                                                                | Captured in full                      |
 | Host cancels, or declines a request; a request expires; the platform cancels                                                                               | Released                              |
 | Host makes an emergency stop during the booking's session (counts as the host cancelling)                                                                  | Released, never captured              |
@@ -445,7 +445,8 @@ POST   /hosts                                    become a host; returns a Stripe
 GET    /hosts/me/tax-details | PUT               tax identity for platform reporting; TIN masked on read
 POST   /hosts/chargers                           start onboarding: wss URL, ChargeboxID, secret
 GET    /hosts/chargers/:id/onboarding?wait=N     long-polls for the first BootNotification
-PATCH  /hosts/chargers/:id                       pricing, availability, instant book, night-rate window
+GET    /hosts/chargers/:id                       the host's view of their charger, with its last heartbeat
+PATCH  /hosts/chargers/:id                       pricing, availability, instant book, night-rate window, cutoff, area, case colour
 POST   /hosts/chargers/:id/stop                  host's emergency stop of the session charging now
 
 POST   /bookings                                 request or instant-confirm; price held on the card; rate limited
@@ -467,13 +468,15 @@ POST   /admin/bookings/:id/refund                support: refund in full or in p
 POST   /webhooks/stripe
 ```
 
+The phone app signs in through Better Auth's Expo plugin. Its requests name the app's scheme (`APP_SCHEME`, `nightdock` by default) in an `expo-origin` header, which Better Auth trusts as an origin, and after a magic link or Apple and Google the API redirects into the app with the session cookie in the URL. The app keeps that cookie in the keychain and sends it as a Cookie header on every request and on the socket. The app will accept such a link only for a sign-in that the same device started, by a nonce that the link carries back, so that nobody can sign another person's phone into their own account ([apps/mobile/README.md](../apps/mobile/README.md#the-api-client)).
+
 Booking a slot that ends more than 6 days ahead is 422 `beyond-booking-horizon`. Errors are `application/problem+json` (RFC 9457) with a stable `code` and the request id. Booking and hosting need a verified phone number (403 otherwise). Hosts see and change only their own chargers; any other charger id is 404. Search and listings are rate limited per client IP, and Better Auth limits its own routes.
 
 Internal admin views (chargers, sessions, OCPP message log) come later, behind their own role.
 
 ### 9.1 Realtime
 
-`GET /ws` upgrades to a WebSocket authenticated by the same Better Auth session cookie. The upgrade is refused with a problem response before any socket exists: 401 without a session, 403 when an `Origin` header is sent and is not one of `CORS_ORIGINS` (browsers always send one; native apps may not), and 429 when the user already holds 5 connections. The server pings every 30 s and drops a connection that missed the previous pong, re-checks each connection's session every 5 minutes (closing with code 4001 once it has ended), and drops a client whose unsent data passes 1 MiB rather than buffering without bound; the client reconnects and refetches.
+`GET /ws` upgrades to a WebSocket authenticated by the same Better Auth session cookie. The upgrade is refused with a problem response before any socket exists: 401 without a session, 403 when an `Origin` header is sent and is neither one of `CORS_ORIGINS` nor the API's own origin, and 429 when the user already holds 5 connections. The server pings every 30 s and drops a connection that missed the previous pong, re-checks each connection's session every 5 minutes (closing with code 4001 once it has ended), and drops a client whose unsent data passes 1 MiB rather than buffering without bound; the client reconnects and refetches. Browsers always send `Origin`. React Native sends the socket URL's own origin, which is the API's, and the app sets it to that explicitly; no page is served from the API's origin, so accepting it trusts no website.
 
 Messages are JSON text frames with a `type`. Their Zod schemas (`serverMessageSchema`, `clientMessageSchema`, `sessionStateSchema`) live in `@nd/domain` (`realtime.ts`), so the app parses exactly what the API sends.
 

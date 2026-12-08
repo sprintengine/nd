@@ -1,8 +1,9 @@
 import type { REVIEW_REPORT_REASONS } from "@nd/domain";
 import { useLocalSearchParams } from "expo-router";
 import { useState } from "react";
-import { Pressable, StyleSheet, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 
+import { failureText } from "../../../data/api/errors.ts";
 import { useClient, useData } from "../../../data/DataProvider.tsx";
 import { zappiModel } from "../../../features/nearby.tsx";
 import { dateLabel, monthLong } from "../../../lib/format.ts";
@@ -10,9 +11,11 @@ import { color, font, pad, radius } from "../../../theme/tokens.ts";
 import { Avatar, SectionLabel, Stars } from "../../../ui/Bits.tsx";
 import { Button } from "../../../ui/Button.tsx";
 import { Icon } from "../../../ui/Icon.tsx";
+import { LoadFailed } from "../../../ui/LoadFailed.tsx";
 import { Screen } from "../../../ui/Screen.tsx";
 import { Sheet } from "../../../ui/Sheet.tsx";
 import { T } from "../../../ui/T.tsx";
+import { Tap } from "../../../ui/Tap.tsx";
 import { useToast } from "../../../ui/Toast.tsx";
 import { TopBar } from "../../../ui/TopBar.tsx";
 import { Zappi } from "../../../ui/Zappi.tsx";
@@ -36,7 +39,7 @@ export default function Reviews() {
     { readonly id: string; readonly name: string } | undefined
   >();
   const [reason, setReason] = useState<ReviewReportReason | undefined>();
-  const { data } = useData(
+  const { data, error, reload } = useData(
     async (c) => {
       const [listing, page] = await Promise.all([c.charger(id), c.chargerReviews(id)]);
       return { listing, page };
@@ -53,13 +56,16 @@ export default function Reviews() {
     return (
       <Screen testID="screen-reviews">
         <TopBar title="Reviews" fallback={`/charger/${id}`} />
+        <LoadFailed error={error} onRetry={reload} />
       </Screen>
     );
   }
   const { listing, page } = data;
-  const counts = listing.ratingCounts;
+  // The bar chart, the average and the list are all the host's reviews from drivers.
+  const { rating, reviewCount, ratingCounts: counts } = listing.host;
   const total = counts.reduce((a, b) => a + b, 0);
   const tz = listing.timezone;
+  const since = monthLong(new Date(listing.host.memberSince), tz);
 
   return (
     <Screen testID="screen-reviews">
@@ -76,7 +82,9 @@ export default function Reviews() {
         <View style={styles.flex}>
           <T style={styles.whoB}>{listing.host.firstName}'s charger</T>
           <T style={styles.whoS}>
-            Near {listing.area} · hosting since {monthLong(new Date(listing.host.memberSince), tz)}
+            {listing.area === null
+              ? `Hosting since ${since}`
+              : `Near ${listing.area} · hosting since ${since}`}
           </T>
         </View>
       </View>
@@ -84,11 +92,11 @@ export default function Reviews() {
       <View style={styles.sum}>
         <View>
           <T v="big" num>
-            {listing.rating === null ? "New" : listing.rating.toFixed(1)}
+            {rating === null ? "New" : rating.toFixed(1)}
           </T>
-          <Stars value={listing.rating ?? 0} size={16} />
+          <Stars value={rating ?? 0} size={16} />
           <T v="s" style={styles.n}>
-            {listing.reviewCount} reviews
+            {reviewCount} reviews
           </T>
         </View>
         <View
@@ -133,7 +141,7 @@ export default function Reviews() {
                   <T style={styles.rvName}>{name}</T>
                   <T style={styles.rvDate}>{dateLabel(new Date(r.createdAt), tz)}</T>
                 </View>
-                <Pressable
+                <Tap
                   accessibilityRole="button"
                   accessibilityLabel={`Report ${name}'s review`}
                   testID={`Report ${name}`}
@@ -144,7 +152,7 @@ export default function Reviews() {
                 >
                   <Icon name="flag" size={16} color={color.fg2} />
                   <T style={styles.moreText}>Report</T>
-                </Pressable>
+                </Tap>
               </View>
               <View style={styles.rvStars}>
                 <Stars value={r.rating} />
@@ -170,8 +178,9 @@ export default function Reviews() {
           {REASONS.map((o) => {
             const on = o.reason === reason;
             return (
-              <Pressable
+              <Tap
                 key={o.reason}
+                spring={false}
                 accessibilityRole="radio"
                 accessibilityState={{ checked: on }}
                 testID={o.label}
@@ -184,7 +193,7 @@ export default function Reviews() {
                 <View style={on ? null : styles.hidden}>
                   <Icon name="check" color={color.fg} />
                 </View>
-              </Pressable>
+              </Tap>
             );
           })}
         </View>
@@ -194,10 +203,15 @@ export default function Reviews() {
             disabled={reason === undefined}
             onPress={() => {
               if (reporting === undefined || reason === undefined) return;
-              void client.reportReview(reporting.id, { reason }).then(() => {
-                close();
-                toast("Thanks. We'll look at it and let you know.");
-              });
+              client.reportReview(reporting.id, { reason }).then(
+                () => {
+                  close();
+                  toast("Thanks. We'll look at it and let you know.");
+                },
+                (error: unknown) => {
+                  toast(failureText(error, "That didn't send. Try again in a moment."));
+                },
+              );
             }}
           />
           <Button label="Cancel" kind="outline" onPress={close} />

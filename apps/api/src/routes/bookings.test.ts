@@ -35,6 +35,7 @@ const charger = {
   maxSessionsPerDay: 2,
   stripeAccountId: "acct_host",
   payoutStatus: "enabled",
+  cancellationCutoffMinutes: 90,
 } satisfies data.BookableCharger;
 
 const rule = (
@@ -149,6 +150,7 @@ describe("POST /bookings", () => {
       quotedAmountCents: 1000,
       pricePerHourCents: 250,
       vehiclePlate: "251 D 1234",
+      cancellationCutoffMinutes: 90,
     });
     expect(inserted?.idTag).toMatch(/^[A-Z2-9]{20}$/);
     expect(payment).toEqual({
@@ -480,7 +482,28 @@ describe("reading bookings", () => {
       addressVisible: true,
       address: "7 Test Row, Dublin 6",
       driverFirstName: null,
+      hostFirstName: "Niamh",
       payment: { status: "authorised", amountCents: 1000 },
+    });
+  });
+
+  it("shows when the driver checked in and what the session delivered", async () => {
+    given(
+      bookingDetail(USER_ID, {
+        booking: { status: "completed", arrivedAt: new Date("2027-01-12T21:40:00Z") },
+        energy: { kwh: "18.4004" },
+      }),
+    );
+    expect((await send("GET", `/bookings/${BOOKING_ID}`)).json()).toMatchObject({
+      arrivedAt: "2027-01-12T21:40:00.000Z",
+      kwh: 18.4,
+    });
+  });
+
+  it("sends no energy and no check-in before either happened", async () => {
+    expect((await send("GET", `/bookings/${BOOKING_ID}`)).json()).toMatchObject({
+      arrivedAt: null,
+      kwh: null,
     });
   });
 
@@ -508,8 +531,8 @@ describe("reading bookings", () => {
       host: {
         id: "host-1",
         userId: USER_ID,
-        cancellationCutoffMinutes: 120,
         stripeAccountId: "acct_host",
+        name: "Niamh Walsh",
       },
     });
     vi.mocked(reviewData.visibleRatings).mockResolvedValue(
@@ -592,8 +615,8 @@ describe("host answers", () => {
       host: {
         id: "host-1",
         userId: USER_ID,
-        cancellationCutoffMinutes: 120,
         stripeAccountId: "acct_host",
+        name: "Niamh Walsh",
       },
     });
   };
@@ -714,7 +737,7 @@ describe("POST /bookings/:id/cancel", () => {
     expect(payments.callsTo("refund")).toEqual([]);
   });
 
-  it("captures the hold in full when the driver cancels after the host's cutoff", async () => {
+  it("captures the hold in full when the driver cancels after the booking's cutoff", async () => {
     given(bookingDetail(USER_ID, { booking: { slot: { start: soon, end: soonEnd } } }));
     const response = await send("POST", `/bookings/${BOOKING_ID}/cancel`, { reason: "Plans" });
     expect(response.statusCode).toBe(200);
@@ -729,14 +752,28 @@ describe("POST /bookings/:id/cancel", () => {
     expect(payments.callsTo("cancelAuthorisation")).toEqual([]);
   });
 
+  it("keeps the cutoff the booking was made under, whatever the host's setting is now", async () => {
+    // An hour before the start: free under the booking's 30 minutes.
+    given(
+      bookingDetail(USER_ID, {
+        booking: { slot: { start: soon, end: soonEnd }, cancellationCutoffMinutes: 30 },
+      }),
+    );
+    expect((await send("POST", `/bookings/${BOOKING_ID}/cancel`)).statusCode).toBe(200);
+    expect(vi.mocked(paymentData.updateBookingWithHold).mock.calls[0]?.[4]).toEqual({
+      paymentId: PAYMENT_ID,
+      action: "release",
+    });
+  });
+
   it("releases the hold when the host cancels, even late", async () => {
     given({
       ...bookingDetail("user-cian", { booking: { slot: { start: soon, end: soonEnd } } }),
       host: {
         id: "host-1",
         userId: USER_ID,
-        cancellationCutoffMinutes: 120,
         stripeAccountId: "acct_host",
+        name: "Niamh Walsh",
       },
     });
     await send("POST", `/bookings/${BOOKING_ID}/cancel`);
@@ -796,8 +833,8 @@ describe("POST /bookings/:id/cancel", () => {
         host: {
           id: "host-1",
           userId: USER_ID,
-          cancellationCutoffMinutes: 120,
           stripeAccountId: "acct_host",
+          name: "Niamh Walsh",
         },
       });
       await send("POST", `/bookings/${BOOKING_ID}/cancel`);

@@ -253,7 +253,7 @@ describe("two-way reviews", () => {
       rating: 4.4,
       reviewCount: 5,
       isNew: false,
-      host: { rating: 4.4, reviewCount: 5, isNew: false },
+      host: { rating: 4.4, reviewCount: 5, isNew: false, ratingCounts: [2, 3, 0, 0, 0] },
     });
 
     // The host sees the driver's standing on their bookings: two reviews of Cian are visible

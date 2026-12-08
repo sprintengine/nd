@@ -45,12 +45,16 @@ const view = {
   connectorType: "tethered",
   address: "3 Test Terrace",
   location: { lat: 53.3, lng: -6.2 },
+  area: "Ranelagh",
+  finish: "white",
   timezone: "Europe/Dublin",
   acceptingBookings: true,
   payoutStatus: "enabled",
   taxDetailsComplete: true,
   currency: "EUR",
+  lastHeartbeatAt: new Date("2027-01-11T11:58:00Z"),
   maxSessionsPerDay: 2,
+  cancellationCutoffMinutes: 120,
   nightRateStart: "23:00:00",
   nightRateEnd: "08:00:00",
 } satisfies data.HostChargerRow;
@@ -181,11 +185,23 @@ describe("POST /hosts/chargers", () => {
       model: "zappi_v2_1",
       maxKw: 7.4,
       timezone: "Europe/Dublin",
+      area: null,
+      finish: null,
     });
     expect(JSON.stringify(inserted)).not.toContain(created.secret);
     await expect(verifyChargerSecret(created.secret, inserted?.ocppAuthHash ?? "")).resolves.toBe(
       true,
     );
+  });
+
+  it("stores the area and the colour the host gives", async () => {
+    await send("POST", "/hosts/chargers", { ...body, area: " Ranelagh ", finish: "black" });
+    expect(vi.mocked(data.insertCharger).mock.calls[0]?.[1]).toMatchObject({
+      area: "Ranelagh",
+      finish: "black",
+    });
+    const long = await send("POST", "/hosts/chargers", { ...body, area: "x".repeat(41) });
+    expect(long.statusCode).toBe(400);
   });
 
   it("rejects an ineligible serial with 422 and a bad one with 400", async () => {
@@ -276,6 +292,28 @@ describe("GET /hosts/chargers/:id/onboarding", () => {
     vi.mocked(data.findOwnedCharger).mockResolvedValue(undefined);
     const response = await send("GET", `/hosts/chargers/${CHARGER_ID}/onboarding`);
     expect(response.statusCode).toBe(404);
+  });
+});
+
+describe("GET /hosts/chargers/:id", () => {
+  const url = `/hosts/chargers/${CHARGER_ID}`;
+
+  it("shows the host their charger with its last heartbeat", async () => {
+    const response = await send("GET", url);
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toMatchObject({
+      id: CHARGER_ID,
+      address: "3 Test Terrace",
+      lastHeartbeatAt: "2027-01-11T11:58:00.000Z",
+      cancellationCutoffMinutes: 120,
+    });
+  });
+
+  it("is 404 for a charger the user does not own", async () => {
+    vi.mocked(data.findOwnedCharger).mockResolvedValueOnce(undefined);
+    const response = await send("GET", url);
+    expect(response.statusCode).toBe(404);
+    expect(data.findHostChargerView).not.toHaveBeenCalled();
   });
 });
 
@@ -378,6 +416,33 @@ describe("PATCH /hosts/chargers/:id", () => {
     vi.mocked(data.findOwnedCharger).mockResolvedValue({ ...owned, acceptingBookings: true });
     const response = await send("PATCH", url, { availability: [] });
     expect(response.statusCode).toBe(409);
+  });
+
+  it("changes the area and the colour, and clears the area", async () => {
+    const response = await send("PATCH", url, { area: "Rathgar", finish: "black" });
+    expect(data.updateChargerLooks).toHaveBeenCalledWith(expect.anything(), CHARGER_ID, {
+      area: "Rathgar",
+      finish: "black",
+    });
+    expect(response.json()).toMatchObject({ area: "Ranelagh", finish: "white" });
+    await send("PATCH", url, { area: null });
+    expect(data.updateChargerLooks).toHaveBeenLastCalledWith(expect.anything(), CHARGER_ID, {
+      area: null,
+    });
+  });
+
+  it("leaves the area and the colour alone when neither is sent", async () => {
+    await send("PATCH", url, { instantBook: true });
+    expect(data.updateChargerLooks).not.toHaveBeenCalled();
+  });
+
+  it("updates the host's free-cancellation cutoff and shows it", async () => {
+    const response = await send("PATCH", url, { cancellationCutoffMinutes: 180 });
+    expect(data.updateHostSettings).toHaveBeenCalledWith(expect.anything(), host.id, {
+      cancellationCutoffMinutes: 180,
+    });
+    expect(response.json()).toMatchObject({ cancellationCutoffMinutes: 120 });
+    expect((await send("PATCH", url, { cancellationCutoffMinutes: 1441 })).statusCode).toBe(400);
   });
 
   it("updates the host's session cap and night-rate window", async () => {

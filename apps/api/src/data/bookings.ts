@@ -5,11 +5,13 @@ import {
   formatTimeRange,
   hosts,
   payments,
+  sessions,
   stripeWebhookEvents,
   users,
 } from "@nd/db";
 import type { BookingStatus, CancelledBy, Currency, PaymentStatus } from "@nd/domain";
 import { and, desc, eq, inArray, type SQL, sql } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 
 import { isSlotTaken } from "../bookings/rules.ts";
 
@@ -29,6 +31,7 @@ export async function findBookableCharger(db: Executor, chargerId: string) {
       maxSessionsPerDay: hosts.maxSessionsPerDay,
       stripeAccountId: hosts.stripeAccountId,
       payoutStatus: hosts.payoutStatus,
+      cancellationCutoffMinutes: hosts.cancellationCutoffMinutes,
     })
     .from(chargers)
     .innerJoin(hosts, eq(hosts.id, chargers.hostId))
@@ -144,6 +147,8 @@ export interface NewBooking {
   readonly currency: Currency;
   readonly kwhCap: number | null;
   readonly vehiclePlate: string;
+  /** The host's free-cancellation cutoff now, which the booking keeps from here on. */
+  readonly cancellationCutoffMinutes: number;
 }
 
 /** The payment row a new booking starts with: its price and fees, not yet charged. */
@@ -239,6 +244,9 @@ export function insertBookingWithPayment(
     });
 }
 
+/** The host's user row, joined beside the driver's. */
+const hostUsers = alias(users, "host_users");
+
 /** Bookings with their charger, host, driver and payment, matching `where`. */
 function bookingDetailQuery(db: Executor, where: SQL | undefined) {
   return db
@@ -254,18 +262,29 @@ function bookingDetailQuery(db: Executor, where: SQL | undefined) {
       host: {
         id: hosts.id,
         userId: hosts.userId,
-        cancellationCutoffMinutes: hosts.cancellationCutoffMinutes,
         stripeAccountId: hosts.stripeAccountId,
+        name: hostUsers.name,
       },
       driver: {
         name: users.name,
         stripeCustomerId: users.stripeCustomerId,
       },
       payment: payments,
+      energy: {
+        // What the booking's ended sessions delivered: the reconciled figure, or
+        // the meter's difference before reconciliation. Null while none has ended.
+        kwh: sql<string | null>`(
+          select sum(coalesce(${sessions.kwh}, (${sessions.meterStopWh} - ${sessions.meterStartWh}) / 1000.0))
+          from ${sessions}
+          where ${sessions.bookingId} = ${bookings.id}
+            and ${sessions.status} in ('stopped', 'needs_review', 'reconciled')
+        )`,
+      },
     })
     .from(bookings)
     .innerJoin(chargers, eq(chargers.id, bookings.chargerId))
     .innerJoin(hosts, eq(hosts.id, chargers.hostId))
+    .innerJoin(hostUsers, eq(hostUsers.id, hosts.userId))
     .innerJoin(users, eq(users.id, bookings.driverId))
     .leftJoin(payments, eq(payments.bookingId, bookings.id))
     .where(where);

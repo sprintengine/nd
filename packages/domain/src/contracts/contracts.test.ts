@@ -33,11 +33,18 @@ const listing = {
   maxKw: 7.4,
   timezone: "Europe/Dublin",
   approximateLocation: { lat: 53.3265, lng: -6.2555 },
+  area: "Ranelagh",
+  finish: "black",
   pricePerHourCents: 250,
   currency: "EUR",
   instantBook: true,
   ...rating,
-  host: { firstName: "Aoife", memberSince: "2026-03-01T10:00:00.000Z", ...rating },
+  host: {
+    firstName: "Aoife",
+    memberSince: "2026-03-01T10:00:00.000Z",
+    ...rating,
+    ratingCounts: [9, 2, 1, 0, 0],
+  },
   slots: [
     {
       start: "2027-01-12T20:00:00.000Z",
@@ -48,6 +55,7 @@ const listing = {
       instantBook: true,
     },
   ],
+  cancellationCutoffMinutes: 120,
   addressVisible: false,
   address: null,
   location: null,
@@ -66,16 +74,20 @@ const booking = {
   kwhCap: 20,
   vehiclePlate: "251 D 1234",
   driverFirstName: "Seán",
+  hostFirstName: "Aoife",
   createdAt: "2027-01-10T09:00:00.000Z",
   cancelledAt: null,
   cancelledBy: null,
   cancellationReason: null,
+  cancellationCutoffMinutes: 120,
   payment: { status: "authorised", amountCents: 750 },
   addressVisible: true,
   address: "1 Example Road, Dublin",
   location: { lat: 53.32651, lng: -6.25549 },
   timezone: "Europe/Dublin",
   driver: { rating: null, reviewCount: 1, isNew: true, completedBookings: 2 },
+  arrivedAt: null,
+  kwh: null,
 };
 
 const receipt = {

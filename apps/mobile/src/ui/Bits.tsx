@@ -1,10 +1,11 @@
 import type { ReactNode } from "react";
-import { Pressable, StyleSheet, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 
 import { color, font, pad, radius } from "../theme/tokens.ts";
 import { Icon } from "./Icon.tsx";
 import type { IconName } from "./icons.ts";
 import { T } from "./T.tsx";
+import { Tap } from "./Tap.tsx";
 
 /** A person: their initial in a grey circle, never a coloured status. */
 export function Avatar({
@@ -69,20 +70,29 @@ export function Stars({ value, size = 14 }: { readonly value: number; readonly s
   );
 }
 
-/** A big section heading on a long page, with an optional note on the right. */
+/**
+ * A big section heading on a long page, with an optional note on the right.
+ * A lit note is green, for news that a charger is free.
+ */
 export function SectionHeading({
   title,
   note,
+  lit = false,
 }: {
   readonly title: string;
   readonly note?: string;
+  readonly lit?: boolean;
 }) {
   return (
     <View style={styles.hSec}>
       <T v="h" accessibilityRole="header">
         {title}
       </T>
-      {note === undefined ? null : <T v="s">{note}</T>}
+      {note === undefined ? null : (
+        <T v="s" {...(lit ? { tone: "accent" as const } : {})}>
+          {note}
+        </T>
+      )}
     </View>
   );
 }
@@ -115,14 +125,8 @@ export function Dot({ tone = "ok" }: { readonly tone?: DotTone }) {
       style={[
         styles.dot,
         { backgroundColor: c },
-        tone === "off"
-          ? null
-          : {
-              shadowColor: c,
-              shadowOpacity: 0.9,
-              shadowRadius: 5,
-              shadowOffset: { width: 0, height: 0 },
-            },
+        // boxShadow draws the glow on iOS, Android and the web alike.
+        tone === "off" ? null : { boxShadow: `0 0 5px ${c}` },
       ]}
     />
   );
@@ -151,14 +155,14 @@ export function Prompt({
           {sub}
         </T>
       </View>
-      <Pressable
+      <Tap
         accessibilityRole="button"
         onPress={onPress}
         testID={action}
         style={({ pressed }) => [styles.promptGo, pressed && { opacity: 0.8 }]}
       >
         <T style={styles.promptGoText}>{action}</T>
-      </Pressable>
+      </Tap>
     </View>
   );
 }

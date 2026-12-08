@@ -12,6 +12,7 @@ export function testConfig(overrides: Partial<ApiConfig> = {}): ApiConfig {
     publicAppUrl: "http://localhost:5173",
     authSecret: "test-secret-that-is-at-least-32-characters-long",
     corsOrigins: ["http://localhost:5173"],
+    appScheme: "nightdock",
     cookieDomain: undefined,
     secureCookies: false,
     trustProxyHops: 0,

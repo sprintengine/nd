@@ -1,14 +1,18 @@
+import type { ChargerSearchResult } from "@nd/domain";
 import { router } from "expo-router";
-import { Pressable, StyleSheet, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 
-import type { NearbyCharger } from "../data/client.ts";
 import { money, perHour, walkMinutes } from "../lib/format.ts";
 import { color, font, radius } from "../theme/tokens.ts";
 import { Rating } from "../ui/Bits.tsx";
 import { Icon } from "../ui/Icon.tsx";
 import { Group, Row } from "../ui/List.tsx";
-import { type MapPin, PriceMap } from "../ui/PriceMap.tsx";
+import { type MapPin, regionFor } from "../ui/map/pins.ts";
+import { MAP_LAND } from "../ui/map/style.ts";
+// No extension: Metro picks Maps.web.tsx for the web build.
+import { PriceMap } from "../ui/Maps";
 import { T } from "../ui/T.tsx";
+import { Tap } from "../ui/Tap.tsx";
 import { Zappi } from "../ui/Zappi.tsx";
 import { SEARCH_CENTRE } from "./location.ts";
 
@@ -22,19 +26,21 @@ export function zappiModel(model: string): "glo" | "v2" {
   return model.toLowerCase().includes("glo") ? "glo" : "v2";
 }
 
-export function pinsFor(chargers: readonly NearbyCharger[]): MapPin[] {
+export function pinsFor(chargers: readonly ChargerSearchResult[]): MapPin[] {
   return chargers.map((c) => ({
     id: c.id,
+    name: c.hostFirstName,
     lat: c.approximateLocation.lat,
     lng: c.approximateLocation.lng,
     label: perHour(c.pricePerHourCents, c.currency),
     model: zappiModel(c.model),
-    accessibilityLabel: `${c.hostFirstName}'s charger, ${money(c.pricePerHourCents, c.currency)} an hour, approximate location`,
+    light: c.instantBook ? "free" : "request",
+    accessibilityLabel: `${c.hostFirstName}'s charger, ${money(c.pricePerHourCents, c.currency)} an hour, ${c.instantBook ? "books at once" : "the host approves each booking"}, approximate location`,
   }));
 }
 
 /** One charger in a list: the drawing, the host, rating and walk, the price per hour. */
-export function NearbyRow({ charger }: { readonly charger: NearbyCharger }) {
+export function NearbyRow({ charger }: { readonly charger: ChargerSearchResult }) {
   return (
     <Row
       testID={`charger-${charger.hostFirstName}`}
@@ -71,7 +77,7 @@ export function NearbyRow({ charger }: { readonly charger: NearbyCharger }) {
   );
 }
 
-export function NearbyGroup({ chargers }: { readonly chargers: readonly NearbyCharger[] }) {
+export function NearbyGroup({ chargers }: { readonly chargers: readonly ChargerSearchResult[] }) {
   return (
     <Group style={styles.group}>
       {chargers.map((c) => (
@@ -81,10 +87,16 @@ export function NearbyGroup({ chargers }: { readonly chargers: readonly NearbyCh
   );
 }
 
-/** A still map of the chargers nearby; tapping it opens the full map. */
-export function MapCard({ chargers }: { readonly chargers: readonly NearbyCharger[] }) {
+/**
+ * A still map of the nearest three chargers, the ones listed under it; tapping
+ * it opens the full map with all of them. Three labels fit the small card
+ * without covering each other.
+ */
+export function MapCard({ chargers }: { readonly chargers: readonly ChargerSearchResult[] }) {
+  const pins = pinsFor(chargers.slice(0, 3));
+  const region = regionFor(pins, SEARCH_CENTRE);
   return (
-    <Pressable
+    <Tap
       accessibilityRole="button"
       accessibilityLabel="Map of chargers nearby"
       testID="Map of chargers nearby"
@@ -93,14 +105,14 @@ export function MapCard({ chargers }: { readonly chargers: readonly NearbyCharge
       }}
       style={styles.mapcard}
     >
-      <PriceMap pins={pinsFor(chargers)} still you={SEARCH_CENTRE} />
-    </Pressable>
+      <PriceMap pins={pins} still you={SEARCH_CENTRE} region={region} />
+    </Tap>
   );
 }
 
 export function SeeAll() {
   return (
-    <Pressable
+    <Tap
       accessibilityRole="button"
       testID="See all on the map"
       onPress={() => {
@@ -110,7 +122,7 @@ export function SeeAll() {
     >
       <Icon name="map" size={20} />
       <T style={styles.seeAllText}>See all on the map</T>
-    </Pressable>
+    </Tap>
   );
 }
 
@@ -128,7 +140,7 @@ const styles = StyleSheet.create({
     height: 164,
     borderRadius: radius.m,
     overflow: "hidden",
-    backgroundColor: "#2b2c2f",
+    backgroundColor: MAP_LAND,
   },
   seeAll: {
     flexDirection: "row",

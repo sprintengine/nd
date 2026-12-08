@@ -3,6 +3,7 @@ import { router, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import { StyleSheet, View } from "react-native";
 
+import { failureText } from "../../../data/api/errors.ts";
 import { useClient, useData } from "../../../data/DataProvider.tsx";
 import { loadBookingView, streetOf } from "../../../features/journey2/booking-view.ts";
 import { PowerChart } from "../../../features/journey2/PowerChart.tsx";
@@ -11,9 +12,11 @@ import { color, font, pad, radius } from "../../../theme/tokens.ts";
 import { Avatar, Pill, SectionLabel } from "../../../ui/Bits.tsx";
 import { Button } from "../../../ui/Button.tsx";
 import { TextArea } from "../../../ui/Controls.tsx";
+import { CountUp } from "../../../ui/CountUp.tsx";
 import { DemoStrip } from "../../../ui/DemoStrip.tsx";
 import { Icon } from "../../../ui/Icon.tsx";
 import { Row } from "../../../ui/List.tsx";
+import { LoadFailed } from "../../../ui/LoadFailed.tsx";
 import { Screen } from "../../../ui/Screen.tsx";
 import { Sheet } from "../../../ui/Sheet.tsx";
 import { T } from "../../../ui/T.tsx";
@@ -30,7 +33,7 @@ export default function ReceiptScreen() {
   const [disputeOpen, setDisputeOpen] = useState(false);
   const [reason, setReason] = useState("");
   const [sending, setSending] = useState(false);
-  const { data } = useData(
+  const { data, error, reload } = useData(
     async (c) => {
       const view = await loadBookingView(c, id);
       return { ...view, receipt: await c.receipt(id) };
@@ -38,7 +41,12 @@ export default function ReceiptScreen() {
     [id],
   );
 
-  if (data === undefined) return <Screen testID="screen-receipt">{null}</Screen>;
+  if (data === undefined)
+    return (
+      <Screen testID="screen-receipt">
+        <LoadFailed error={error} onRetry={reload} />
+      </Screen>
+    );
   const { booking, listing, receipt } = data;
   const tz = booking.timezone;
   const cur = receipt.currency;
@@ -70,8 +78,8 @@ export default function ReceiptScreen() {
         setReason("");
         toast("Sent. We'll look at the session record and get back to you by email.");
       })
-      .catch(() => {
-        toast("That didn't send. Try again in a moment.");
+      .catch((error: unknown) => {
+        toast(failureText(error, "That didn't send. Try again in a moment."));
       })
       .finally(() => {
         setSending(false);
@@ -97,9 +105,15 @@ export default function ReceiptScreen() {
         <T v="s">
           {nightLabel(start, end, tz)} · {host}'s charger
         </T>
-        <T v="big" num style={styles.big} testID="receipt-total">
-          {money(receipt.totalCents, cur)}
-        </T>
+        {/* It counts up but stays white: green is for money earned, not money paid. */}
+        <CountUp
+          v="big"
+          style={styles.big}
+          testID="receipt-total"
+          to={receipt.totalCents}
+          format={(c) => money(c, cur)}
+          delay={150}
+        />
         <T v="s" style={styles.how}>
           {released
             ? `Nothing charged. The ${money(receipt.heldCents, cur)} hold on ${card} has been released.`
@@ -148,9 +162,13 @@ export default function ReceiptScreen() {
           <View style={styles.chart}>
             <View style={styles.chartHd}>
               <T style={styles.chartLabel}>Power, kW</T>
-              <T num style={styles.chartKwh}>
-                {kwh.toFixed(1)} kWh
-              </T>
+              <CountUp
+                style={styles.chartKwh}
+                to={kwh}
+                format={(k) => `${k.toFixed(1)} kWh`}
+                delay={350}
+                step={0.1}
+              />
             </View>
             <PowerChart samples={samples} start={start} end={end} timeZone={tz} />
           </View>

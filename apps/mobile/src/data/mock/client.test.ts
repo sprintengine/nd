@@ -111,7 +111,7 @@ describe("mock client: the driver's first booking", () => {
         to: night.end.toISOString(),
         vehiclePlate: "26D1",
       }),
-    ).rejects.toThrow("just been booked");
+    ).rejects.toMatchObject({ code: "slot-taken" });
   });
 
   it("sends a request when the host approves each booking, and withdraws it", async () => {
@@ -139,9 +139,12 @@ describe("mock client: on the night", () => {
     const now = client.now();
     const tonight = nextDriverBooking(await client.myBookings(), now);
     if (tonight === undefined) throw new Error("expected tonight's booking");
-    expect(freeCancellationUntil(new Date(tonight.start)).toISOString()).toBe(
-      "2026-11-29T21:00:00.000Z",
-    );
+    expect(
+      freeCancellationUntil(
+        new Date(tonight.start),
+        tonight.cancellationCutoffMinutes,
+      ).toISOString(),
+    ).toBe("2026-11-29T21:00:00.000Z");
 
     const arrival = await client.arrive(tonight.id);
     expect(arrival.booking.status).toBe("arrived");
@@ -208,6 +211,62 @@ describe("mock client: on the night", () => {
     expect(s.kwh).toBe(18.6);
     expect(s.elapsed).toBe(9300);
   });
+
+  it("starts a session shown mid-charge inside the booked slot", async () => {
+    const client = createMockClient({ scenario: "booked", clock });
+    const tonight = nextDriverBooking(await client.myBookings(), client.now());
+    if (tonight === undefined) throw new Error("expected tonight's booking");
+    expect(client.now().getTime()).toBeLessThan(new Date(tonight.start).getTime());
+    client.demo.setSession(tonight.id, "charging");
+    const s = await client.session(tonight.id);
+    expect(new Date(s.startAt ?? 0).getTime() - new Date(tonight.start).getTime()).toBe(120_000);
+    expect(client.now().getTime() - new Date(s.startAt ?? 0).getTime()).toBe(9_300_000);
+  });
+
+  it("shows a one-hour booking mid-charge, with time still left in its slot", async () => {
+    const client = createMockClient({ scenario: "new", clock });
+    const { start } = nightFrom(client.now());
+    const end = new Date(start.getTime() + 3_600_000);
+    const created = await client.createBooking({
+      chargerId: aoife,
+      from: start.toISOString(),
+      to: end.toISOString(),
+      vehiclePlate: "26D1",
+    });
+    client.demo.setSession(created.id, "charging");
+    const s = await client.session(created.id);
+    expect(new Date(s.startAt ?? 0).getTime() - start.getTime()).toBe(120_000);
+    // Halfway through the 58 minutes between the start and the end of the slot.
+    expect(client.now().getTime() - new Date(s.startAt ?? 0).getTime()).toBe(1_740_000);
+    expect(client.now().getTime()).toBeLessThan(end.getTime());
+  });
+
+  it("leaves the clock alone for a booking on another night", async () => {
+    const client = createMockClient({ scenario: "new", clock });
+    const before = client.now().getTime();
+    const night = nightFrom(client.now(), 2);
+    const created = await client.createBooking({
+      chargerId: aoife,
+      from: night.start.toISOString(),
+      to: night.end.toISOString(),
+      vehiclePlate: "26D1",
+    });
+    client.demo.setSession(created.id, "charging");
+    expect(client.now().getTime() - before).toBeLessThan(1000);
+  });
+
+  it("keeps the clock and tonight's booking when a session changes inside the slot", async () => {
+    const client = createMockClient({ scenario: "host", clock });
+    const before = client.now().getTime();
+    const conor = (await client.hostDashboard()).tonight[0];
+    if (conor === undefined) throw new Error("expected Conor's booking");
+    client.demo.setSession(conor.id, "stale");
+    // The demo clock ticks in real time, so allow the moment the test takes.
+    expect(client.now().getTime() - before).toBeLessThan(1000);
+    expect((await client.hostDashboard()).tonight.map((b) => b.driverFirstName)).toEqual(["Conor"]);
+    const s = await client.session(conor.id);
+    expect(new Date(s.startAt ?? 0).getTime() - new Date(conor.start).getTime()).toBe(120_000);
+  });
 });
 
 describe("mock client: hosting", () => {
@@ -237,7 +296,9 @@ describe("mock client: hosting", () => {
     const stopped = await client.booking(conor.id);
     expect(stopped.status).toBe("cancelled");
     expect(stopped.payment?.status).toBe("cancelled");
-    await expect(client.emergencyStop(HOST_CHARGER.id)).rejects.toThrow("Nothing is charging");
+    await expect(client.emergencyStop(HOST_CHARGER.id)).rejects.toMatchObject({
+      code: "nothing-charging",
+    });
   });
 
   it("changes the charger's settings, and declines a request", async () => {

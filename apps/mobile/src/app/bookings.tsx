@@ -1,9 +1,15 @@
-import { holdsSlot, requestExpiresAt } from "@nd/domain";
+import {
+  type Booking,
+  type ChargerListing,
+  holdsSlot,
+  type HostCharger,
+  requestExpiresAt,
+} from "@nd/domain";
 import { router } from "expo-router";
 import { type ReactNode, useState } from "react";
-import { Pressable, StyleSheet, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 
-import type { BookingWithEnergy, ChargerDetail, HostChargerDetail } from "../data/client.ts";
+import { failureText } from "../data/api/errors.ts";
 import { useClient, useData } from "../data/DataProvider.tsx";
 import { freeCancellationUntil } from "../data/select.ts";
 import { DriverLine, toHostCents } from "../features/journey3/host.tsx";
@@ -23,18 +29,19 @@ import { Avatar, SectionLabel } from "../ui/Bits.tsx";
 import { Button } from "../ui/Button.tsx";
 import { Tabs } from "../ui/Controls.tsx";
 import { Group, KV, Row } from "../ui/List.tsx";
+import { LoadFailed } from "../ui/LoadFailed.tsx";
 import { Screen } from "../ui/Screen.tsx";
 import { Sheet } from "../ui/Sheet.tsx";
 import { T } from "../ui/T.tsx";
+import { Tap } from "../ui/Tap.tsx";
 import { useToast } from "../ui/Toast.tsx";
 import { TopBar } from "../ui/TopBar.tsx";
 import { Zappi } from "../ui/Zappi.tsx";
 
 type Tab = "mine" | "booked";
 
-const minutesOf = (b: BookingWithEnergy) =>
-  Math.round((Date.parse(b.end) - Date.parse(b.start)) / 60_000);
-const past = (b: BookingWithEnergy, now: Date) =>
+const minutesOf = (b: Booking) => Math.round((Date.parse(b.end) - Date.parse(b.start)) / 60_000);
+const past = (b: Booking, now: Date) =>
   b.status === "completed" ||
   b.status === "no_show" ||
   b.status === "cancelled" ||
@@ -43,7 +50,7 @@ const past = (b: BookingWithEnergy, now: Date) =>
 /** Bookings on the host's charger, and the person's own bookings on other chargers. */
 export default function Bookings() {
   const [tab, setTab] = useState<Tab>("mine");
-  const { data } = useData(async (c) => {
+  const { data, error, reload } = useData(async (c) => {
     const now = c.now();
     const me = await c.me();
     const [mine, hostList, { pending }] = await Promise.all([
@@ -60,7 +67,12 @@ export default function Bookings() {
     return { now, me, mine, hostList, pending, session, hostCharger, listings };
   }, []);
 
-  if (data === undefined) return <Screen testID="screen-bookings">{null}</Screen>;
+  if (data === undefined)
+    return (
+      <Screen testID="screen-bookings">
+        <LoadFailed error={error} onRetry={reload} />
+      </Screen>
+    );
   const isHost = data.me.isHost;
   const show: Tab = isHost ? tab : "booked";
 
@@ -130,14 +142,14 @@ function HostList({
   charger,
 }: {
   readonly now: Date;
-  readonly bookings: readonly BookingWithEnergy[];
+  readonly bookings: readonly Booking[];
   readonly pending: ReadonlySet<string>;
   readonly liveKwh: number | null;
-  readonly charger: HostChargerDetail | undefined;
+  readonly charger: HostCharger | undefined;
 }) {
   const client = useClient();
   const toast = useToast();
-  const [open, setOpen] = useState<BookingWithEnergy | undefined>();
+  const [open, setOpen] = useState<Booking | undefined>();
   const live = bookings.filter((b) => b.status === "active" || b.status === "arrived");
   const requests = bookings.filter(
     (b) => b.status === "requested" && Date.parse(b.end) > now.getTime(),
@@ -260,7 +272,7 @@ function HostList({
               } else if (toRate) {
                 sub = `${day} · ${hoursLabel(minutesOf(b))} · ${money(net, b.currency)}`;
                 end = (
-                  <Pressable
+                  <Tap
                     accessibilityRole="button"
                     accessibilityLabel={`Rate ${b.driverFirstName ?? ""}`}
                     testID={`Rate ${b.driverFirstName ?? ""}`}
@@ -270,7 +282,7 @@ function HostList({
                     style={styles.tag}
                   >
                     <T style={styles.tagT}>Rate</T>
-                  </Pressable>
+                  </Tap>
                 );
               } else {
                 sub = `${day} · ${hoursLabel(minutesOf(b))}`;
@@ -360,9 +372,16 @@ function HostList({
                 onPress={() => {
                   const id = open.id;
                   setOpen(undefined);
-                  void client.cancelBooking(id).then(() => {
-                    toast("Booking cancelled. The driver's hold is released and we've told them.");
-                  });
+                  client.cancelBooking(id).then(
+                    () => {
+                      toast(
+                        "Booking cancelled. The driver's hold is released and we've told them.",
+                      );
+                    },
+                    (error: unknown) => {
+                      toast(failureText(error, "Couldn't cancel. Try again in a moment."));
+                    },
+                  );
                 }}
               />
             </View>
@@ -380,11 +399,11 @@ function DriverList({
   hostView,
 }: {
   readonly now: Date;
-  readonly bookings: readonly BookingWithEnergy[];
-  readonly listings: readonly ChargerDetail[];
+  readonly bookings: readonly Booking[];
+  readonly listings: readonly ChargerListing[];
   readonly hostView: boolean;
 }) {
-  const glyph = (b: BookingWithEnergy) => {
+  const glyph = (b: Booking) => {
     const l = listings.find((x) => x.id === b.chargerId);
     return (
       <View style={styles.glyph}>
@@ -401,7 +420,7 @@ function DriverList({
     (b) => !past(b, now) && (holdsSlot(b.status) || b.status === "requested"),
   );
   const tomorrow = new Date(now.getTime() + 86_400_000);
-  const isTonight = (b: BookingWithEnergy) =>
+  const isTonight = (b: Booking) =>
     Date.parse(b.start) <= now.getTime() ||
     sameDay(new Date(b.start), now, b.timezone) ||
     (sameDay(new Date(b.start), tomorrow, b.timezone) && wallHour(b) < 7);
@@ -443,7 +462,7 @@ function DriverList({
           <SectionLabel title="Upcoming" />
           <Group>
             {upcoming.map((b) => {
-              const until = freeCancellationUntil(new Date(b.start));
+              const until = freeCancellationUntil(new Date(b.start), b.cancellationCutoffMinutes);
               return (
                 <Row
                   key={b.id}
@@ -529,7 +548,7 @@ function DriverList({
   );
 }
 
-function wallHour(b: BookingWithEnergy): number {
+function wallHour(b: Booking): number {
   return Number(timeLabel(new Date(b.start), b.timezone).slice(0, 2));
 }
 

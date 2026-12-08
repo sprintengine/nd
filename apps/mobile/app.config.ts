@@ -14,7 +14,8 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   slug: "nightdock",
   scheme: "nightdock",
   version: "0.1.0",
-  platforms: ["ios", "android"],
+  // The web build is a development and verification tool, not a product (README.md).
+  platforms: ["ios", "android", "web"],
   orientation: "portrait",
   // No over-the-air updates: every change ships as a build.
   updates: { enabled: false },
@@ -33,9 +34,19 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
       foregroundImage: "./assets/images/splash-mark.png",
       backgroundColor: "#0b0c0e",
     },
+    // MapLibre's library asks for both location permissions in its manifest,
+    // but the app never shows the device's position on a map. Blocking them
+    // keeps them out of the built app until the app asks for location itself.
+    blockedPermissions: [
+      "android.permission.ACCESS_FINE_LOCATION",
+      "android.permission.ACCESS_COARSE_LOCATION",
+    ],
   },
+  web: { bundler: "metro", output: "single", backgroundColor: "#141517" },
   plugins: [
     "expo-router",
+    // MapLibre's native map: wires its pod into the Podfile on iOS.
+    "@maplibre/maplibre-react-native",
     [
       "expo-splash-screen",
       { image: "./assets/images/splash-mark.png", imageWidth: 96, backgroundColor: "#0b0c0e" },

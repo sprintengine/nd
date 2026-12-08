@@ -124,6 +124,14 @@ export const apiEnvSchema = z
     AUTH_SECRET: z.string().min(32),
     /** Browser origins allowed to call the API with cookies (CORS and Better Auth's origin check). */
     CORS_ORIGINS: originList,
+    /**
+     * The phone app's URL scheme. Better Auth trusts `<scheme>://` as an origin, so
+     * the app can sign in and be sent back to it after a magic link or Apple and Google.
+     */
+    APP_SCHEME: z
+      .string()
+      .regex(/^[a-z][a-z0-9+.-]*$/, "must be a URL scheme, such as nightdock")
+      .default("nightdock"),
     /** Parent domain for the session cookie (e.g. `example.com`), to share it with app.<domain>. */
     COOKIE_DOMAIN: optional(z.string().min(1)),
     /** Number of reverse proxies in front of the API whose X-Forwarded-For is trusted. */
@@ -397,6 +405,8 @@ export interface ApiConfig {
   readonly publicAppUrl: string;
   readonly authSecret: string;
   readonly corsOrigins: readonly string[];
+  /** The phone app's URL scheme, trusted by Better Auth as `<scheme>://`. */
+  readonly appScheme: string;
   readonly cookieDomain: string | undefined;
   readonly secureCookies: boolean;
   readonly trustProxyHops: number;
@@ -442,6 +452,7 @@ export function configFromEnv(env: ApiEnv): ApiConfig {
     publicAppUrl: env.PUBLIC_APP_URL.replace(/\/$/, ""),
     authSecret: env.AUTH_SECRET,
     corsOrigins: env.CORS_ORIGINS,
+    appScheme: env.APP_SCHEME,
     cookieDomain: env.COOKIE_DOMAIN,
     secureCookies: env.PUBLIC_API_URL.startsWith("https://"),
     trustProxyHops: env.TRUST_PROXY_HOPS,

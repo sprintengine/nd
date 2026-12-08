@@ -1,9 +1,11 @@
-import type { BookingWithEnergy, ChargerDetail, NdClient } from "../../data/client.ts";
+import type { Booking, ChargerListing } from "@nd/domain";
+
+import type { NdClient } from "../../data/client.ts";
 
 /** A driver's booking with the charger's listing: what the night's screens show. */
 export interface BookingView {
-  readonly booking: BookingWithEnergy;
-  readonly listing: ChargerDetail;
+  readonly booking: Booking;
+  readonly listing: ChargerListing;
 }
 
 export async function loadBookingView(client: NdClient, id: string): Promise<BookingView> {

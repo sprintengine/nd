@@ -1,5 +1,5 @@
 import { router } from "expo-router";
-import { Pressable, StyleSheet, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 
 import { useData } from "../../data/DataProvider.tsx";
 import { nightFrom } from "../../data/select.ts";
@@ -10,9 +10,11 @@ import { Chip, Chips } from "../../ui/Controls.tsx";
 import { Icon } from "../../ui/Icon.tsx";
 import type { IconName } from "../../ui/icons.ts";
 import { Row } from "../../ui/List.tsx";
+import { LoadFailed } from "../../ui/LoadFailed.tsx";
 import { Logo } from "../../ui/Logo.tsx";
 import { Screen } from "../../ui/Screen.tsx";
 import { T } from "../../ui/T.tsx";
+import { Tap } from "../../ui/Tap.tsx";
 import { IconButton } from "../../ui/TopBar.tsx";
 import { SEARCH_CENTRE } from "../location.ts";
 import { MapCard, NearbyGroup, SeeAll } from "../nearby.tsx";
@@ -38,7 +40,7 @@ const HOW: readonly { readonly icon: IconName; readonly title: string; readonly 
 
 /** Home for someone with no charger and nothing booked: find a charger for tonight. */
 export function HomeNew() {
-  const { data } = useData(async (client) => {
+  const { data, error, reload } = useData(async (client) => {
     const now = client.now();
     const tonight = nightFrom(now);
     const chargers = await client.searchChargers({
@@ -72,7 +74,7 @@ export function HomeNew() {
         </T>
       </View>
 
-      <Pressable
+      <Tap
         accessibilityRole="search"
         accessibilityLabel="Where are you parking tonight?"
         testID="Where are you parking tonight?"
@@ -85,7 +87,7 @@ export function HomeNew() {
         <T style={styles.searchText} numberOfLines={1}>
           Where are you parking tonight?
         </T>
-      </Pressable>
+      </Tap>
       <View style={styles.when}>
         <Chips style={styles.chips}>
           <Chip
@@ -107,32 +109,16 @@ export function HomeNew() {
         </Chips>
       </View>
 
-      <SectionHeading title="Chargers nearby" note="Free tonight" />
-      {data === undefined ? null : (
+      <SectionHeading title="Chargers nearby" note="Free tonight" lit />
+      {data === undefined ? (
+        <LoadFailed error={error} onRetry={reload} />
+      ) : (
         <>
           <MapCard chargers={data.chargers} />
           <NearbyGroup chargers={data.chargers.slice(0, 3)} />
         </>
       )}
       <SeeAll />
-
-      <Pressable
-        accessibilityRole="button"
-        testID="Share your charger"
-        onPress={() => {
-          router.push("/host/connect");
-        }}
-        style={({ pressed }) => [styles.share, pressed && styles.searchPressed]}
-      >
-        <Icon name="plug" />
-        <View style={styles.flex}>
-          <T style={styles.shareT}>Share your charger</T>
-          <T v="s" style={styles.shareS}>
-            Have a Zappi? Earn from it while it sits idle
-          </T>
-        </View>
-        <Icon name="chevron" size={20} color={color.fg3} />
-      </Pressable>
 
       <SectionHeading title="How it works" />
       <View style={styles.how}>
@@ -150,6 +136,17 @@ export function HomeNew() {
       </View>
 
       <View style={styles.plain}>
+        <Row
+          plain
+          quiet
+          icon="plug"
+          label="Share your charger"
+          sub="Have a Zappi? Earn from it while it sits idle"
+          chevron
+          onPress={() => {
+            router.push("/host/connect");
+          }}
+        />
         <Row
           plain
           quiet
@@ -194,19 +191,6 @@ const styles = StyleSheet.create({
   searchText: { flex: 1, fontFamily: font.regular, fontSize: 18, color: color.fg2 },
   when: { paddingTop: 14 },
   chips: { paddingBottom: 0 },
-  share: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 16,
-    marginTop: 12,
-    marginHorizontal: 16,
-    paddingVertical: 18,
-    paddingHorizontal: 20,
-    borderRadius: radius.m,
-    backgroundColor: color.card,
-  },
-  shareT: { fontFamily: font.medium, fontSize: 18, lineHeight: 23, color: color.fg },
-  shareS: { marginTop: 2 },
   how: { paddingTop: 4, paddingHorizontal: pad },
   howItem: { flexDirection: "row", gap: 16, paddingVertical: 12 },
   howB: { fontFamily: font.medium, fontSize: 17, lineHeight: 23, color: color.fg },

@@ -14,6 +14,34 @@ afterAll(async () => {
 });
 
 describe("magic link", () => {
+  it("signs the phone app in from its scheme and returns the session to it", async () => {
+    const email = "orla@example.com";
+    // The Expo client sends no Origin; it names the app's scheme in expo-origin.
+    const sent = await h.app.inject({
+      method: "POST",
+      url: "/auth/sign-in/magic-link",
+      headers: { "expo-origin": "nightdock://" },
+      payload: { email, callbackURL: "nightdock://signed-in" },
+    });
+    expect(sent.statusCode).toBe(200);
+    const refused = await h.app.inject({
+      method: "POST",
+      url: "/auth/sign-in/magic-link",
+      headers: { "expo-origin": "otherapp://" },
+      payload: { email, callbackURL: "otherapp://signed-in" },
+    });
+    expect(refused.statusCode).toBe(403);
+
+    const verified = await h.app.inject({
+      method: "GET",
+      url: magicLinkPath(h.mail.emails, email),
+    });
+    expect(verified.statusCode).toBe(302);
+    const location = new URL(String(verified.headers.location));
+    expect(`${location.protocol}//${location.host}`).toBe("nightdock://signed-in");
+    expect(location.searchParams.get("cookie")).toContain("better-auth.session_token=");
+  });
+
   it("signs in once; the same link fails the second time", async () => {
     const email = "aoife@example.com";
     const sent = await h.app.inject({
@@ -46,6 +74,8 @@ describe("magic link", () => {
       emailVerified: true,
       phoneVerified: false,
       isHost: false,
+      driverRating: { rating: null, reviewCount: 0, isNew: true },
+      hostRating: null,
     });
   });
 });

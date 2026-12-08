@@ -14,7 +14,7 @@ FROM node:26.13.1-trixie-slim@sha256:abe7e5a82b61a8ef67b315b85497c9e65173387ccf2
 ENV CI=true
 WORKDIR /repo
 
-COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml .pnpmfile.cjs ./
 # The pnpm version comes from packageManager in package.json (pinned there,
 # which hadolint cannot see).
 # hadolint ignore=DL3016
@@ -37,7 +37,7 @@ RUN --mount=type=cache,id=nd-pnpm-store,target=/pnpm/store \
 FROM build AS web
 RUN mkdir -p /web
 
-FROM gcr.io/distroless/nodejs26-debian13:nonroot@sha256:a84242e747fbb5aaaa0180c273b6f7130ca34b3300082192ef58eea96089eb3c AS runtime
+FROM gcr.io/distroless/nodejs26-debian13:nonroot@sha256:856db4bb580bcae43603aeba041fb63ed778add6d65a48a09dcdf6005a271b2c AS runtime
 
 ARG VERSION=dev
 ARG REVISION=unknown

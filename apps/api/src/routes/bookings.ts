@@ -7,6 +7,7 @@ import {
   createBookingBodySchema,
   createdBookingSchema,
   type DriverStanding,
+  firstNameOf,
   hostBookingListQuerySchema,
 } from "@nd/domain";
 import type { FastifyInstance } from "fastify";
@@ -41,7 +42,7 @@ export function bookingView(
   viewerId: string,
   standings?: ReadonlyMap<string, DriverStanding>,
 ): Booking {
-  const { booking, charger, host, driver, payment } = detail;
+  const { booking, charger, host, driver, payment, energy } = detail;
   const role = host.userId === viewerId ? "host" : "driver";
   const addressVisible = role === "host" || driverSeesAddress(booking.status);
   return {
@@ -56,17 +57,21 @@ export function bookingView(
     currency: booking.currency,
     kwhCap: booking.kwhCap,
     vehiclePlate: booking.vehiclePlate,
-    driverFirstName: role === "host" ? (driver.name.trim().split(/\s+/)[0] ?? "") : null,
+    driverFirstName: role === "host" ? firstNameOf(driver.name) : null,
+    hostFirstName: firstNameOf(host.name),
     createdAt: booking.createdAt.toISOString(),
     cancelledAt: booking.cancelledAt?.toISOString() ?? null,
     cancelledBy: booking.cancelledBy,
     cancellationReason: booking.cancellationReason,
+    cancellationCutoffMinutes: booking.cancellationCutoffMinutes,
     payment: payment === null ? null : { status: payment.status, amountCents: payment.amountCents },
     addressVisible,
     address: addressVisible ? charger.address : null,
     location: addressVisible ? charger.location : null,
     timezone: charger.timezone,
     driver: role === "host" ? (standings?.get(booking.driverId) ?? null) : null,
+    arrivedAt: booking.arrivedAt?.toISOString() ?? null,
+    kwh: energy.kwh === null ? null : Math.round(Number(energy.kwh) * 1000) / 1000,
   };
 }
 
@@ -253,7 +258,7 @@ export function registerBookingRoutes(
       schema: {
         summary: "Cancel a booking",
         description:
-          "The driver or the host cancels a requested or confirmed booking. A request's hold is released. A confirmed booking's hold is released when the host cancels or the driver cancels before the host's cutoff (default 2 hours before the start), and charged in full when the driver cancels after it. Once the driver has arrived a booking can only be stopped (409).",
+          "The driver or the host cancels a requested or confirmed booking. A request's hold is released. A confirmed booking's hold is released when the host cancels or the driver cancels before the cutoff that the booking was made under (the host's setting at the time, 2 hours before the start by default), and charged in full when the driver cancels after it. Once the driver has arrived a booking can only be stopped (409).",
         tags: ["bookings"],
         params: bookingParams,
         body: bookingReasonBodySchema,

@@ -12,10 +12,12 @@ import {
   money,
   monthLong,
   monthYear,
+  nearLabel,
   nightLabel,
   perHour,
   rangeLabel,
   sameDay,
+  steadyFigure,
   timeLabel,
   walkMinutes,
   wallClock,
@@ -114,5 +116,24 @@ describe("zonedTime", () => {
       day: 29,
     });
     expect(addDays(new Date("2026-11-30T12:00:00Z"), 2)).toEqual({ year: 2026, month: 12, day: 2 });
+  });
+});
+
+describe("nearLabel", () => {
+  it("names the area the host gave, or says the position is approximate", () => {
+    expect(nearLabel("Ranelagh")).toBe("Near Ranelagh");
+    expect(nearLabel(null)).toBe("Approximate location");
+  });
+});
+
+describe("steadyFigure", () => {
+  it("pads a figure in flight to the width of the final one, after its symbol", () => {
+    expect(steadyFigure("€9.41", "€160.27")).toBe("€\u2007\u20079.41");
+    expect(steadyFigure("3.2 kWh", "31.4 kWh")).toBe("\u20073.2 kWh");
+  });
+
+  it("leaves a figure that is already as wide alone", () => {
+    expect(steadyFigure("€160.27", "€160.27")).toBe("€160.27");
+    expect(steadyFigure("€99.00", "€9.00")).toBe("€99.00");
   });
 });

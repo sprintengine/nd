@@ -1,10 +1,11 @@
 import { quote, requestExpiresAt } from "@nd/domain";
 import { router, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
-import { Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { ScrollView, StyleSheet, View } from "react-native";
 
+import { ApiError, failureText } from "../../data/api/errors.ts";
 import { useClient, useData } from "../../data/DataProvider.tsx";
-import { freeCancellationUntil } from "../../data/select.ts";
+import { freeCancellationUntil, justConfirmed } from "../../data/select.ts";
 import { EnergyNote, PolicyItem } from "../../features/journey1/parts.tsx";
 import { zappiModel } from "../../features/nearby.tsx";
 import { dayLabel, dayShort, hoursLabel, money, sameDay, timeLabel } from "../../lib/format.ts";
@@ -12,19 +13,24 @@ import { color, font, pad, radius } from "../../theme/tokens.ts";
 import { SectionLabel } from "../../ui/Bits.tsx";
 import { Button } from "../../ui/Button.tsx";
 import { DemoStrip } from "../../ui/DemoStrip.tsx";
+import { haptic } from "../../ui/haptics.ts";
 import { Icon } from "../../ui/Icon.tsx";
 import { Group, Hr, KV, Row } from "../../ui/List.tsx";
+import { LoadFailed } from "../../ui/LoadFailed.tsx";
 import { Screen } from "../../ui/Screen.tsx";
 import { T } from "../../ui/T.tsx";
+import { Tap } from "../../ui/Tap.tsx";
 import { useToast } from "../../ui/Toast.tsx";
 import { TopBar } from "../../ui/TopBar.tsx";
 import { Zappi } from "../../ui/Zappi.tsx";
 
 /**
- * The number plate the host sees on the booking. Phase 1 sends a fixed demo
- * plate; phase 2 asks the driver for it once and remembers it.
+ * The number plate the host sees on the booking. The demo sends a fixed
+ * plate. A later stage asks the driver for theirs once and remembers it;
+ * until then the app does not book on the API, so no host is shown a plate
+ * that is not the driver's.
  */
-const VEHICLE_PLATE = "26-D-10421";
+const DEMO_PLATE = "26-D-10421";
 
 const STEP = 30;
 const MIN_MINUTES = 60;
@@ -42,7 +48,7 @@ export default function Book() {
   const [pickedStart, setPickedStart] = useState<string | undefined>(startParam);
   const [trim, setTrim] = useState({ s: 0, e: 0 });
   const [busy, setBusy] = useState(false);
-  const { data } = useData(
+  const { data, error, reload } = useData(
     async (c) => {
       const [listing, cards] = await Promise.all([c.charger(chargerId), c.savedCards()]);
       return { listing, cards, now: c.now() };
@@ -54,6 +60,7 @@ export default function Book() {
     return (
       <Screen testID="screen-book">
         <TopBar title="Confirm booking" fallback={`/charger/${chargerId}`} />
+        <LoadFailed error={error} onRetry={reload} />
       </Screen>
     );
   }
@@ -79,21 +86,32 @@ export default function Book() {
   const book = () => {
     if (dock === undefined) return;
     setBusy(true);
-    client
-      .createBooking({
-        chargerId: listing.id,
-        from: dock.start.toISOString(),
-        to: dock.end.toISOString(),
-        vehiclePlate: VEHICLE_PLATE,
-        ...(card === undefined ? {} : { paymentMethodId: card.id }),
-      })
+    const plate =
+      client.kind === "mock"
+        ? Promise.resolve(DEMO_PLATE)
+        : Promise.reject(ApiError.notAvailableYet("vehicle-plate"));
+    plate
+      .then((vehiclePlate) =>
+        client.createBooking({
+          chargerId: listing.id,
+          from: dock.start.toISOString(),
+          to: dock.end.toISOString(),
+          vehiclePlate,
+          ...(card === undefined ? {} : { paymentMethodId: card.id }),
+        }),
+      )
       .then(
         (booking) => {
-          router.replace(`/booking/${booking.id}/confirmed`);
+          // The booking moment plays only for a booking that is the driver's for certain.
+          const confirmed = justConfirmed(booking);
+          if (confirmed) haptic("booked");
+          router.replace(`/booking/${booking.id}/confirmed${confirmed ? "?just=booked" : ""}`);
         },
         (error: unknown) => {
           setBusy(false);
-          toast(error instanceof Error ? error.message : "That didn't work. Try again.");
+          // Only when the server refused it, as when the bank declined the card.
+          if (error instanceof ApiError && error.kind === "problem") haptic("bookingFailed");
+          toast(failureText(error, "That didn't work. Try again."));
         },
       );
   };
@@ -153,7 +171,14 @@ export default function Book() {
         <View style={styles.flex}>
           <T v="m">{host}'s charger</T>
           <T v="s" style={styles.sumS}>
-            Near {listing.area} · {instant ? "Instant book" : `${host} approves each booking`}
+            {listing.area === null ? "" : `Near ${listing.area} · `}
+            {instant ? (
+              <T v="s" tone="accent">
+                Instant book
+              </T>
+            ) : (
+              `${host} approves each booking`
+            )}
           </T>
         </View>
       </View>
@@ -170,7 +195,7 @@ export default function Book() {
           const d = new Date(s.start);
           const first = i === 0 && (sameDay(d, now, tz) || d <= now);
           return (
-            <Pressable
+            <Tap
               key={s.start}
               accessibilityRole="button"
               accessibilityState={{ selected: on }}
@@ -187,7 +212,7 @@ export default function Book() {
               <T style={[styles.nightS, on && styles.nightSOn]}>
                 {first ? dayShort(d, tz) : dayLabel(d, tz).split(" ").slice(1).join(" ")}
               </T>
-            </Pressable>
+            </Tap>
           );
         })}
       </ScrollView>
@@ -229,10 +254,11 @@ export default function Book() {
       <SectionLabel title="Price" />
       <View style={styles.price}>
         <KV
+          large
           k={`${hoursLabel(minutes)} × ${money(slot.pricePerHourCents, slot.currency)}`}
           v={amount}
         />
-        <KV k="Service fee" v="None" />
+        <KV large k="Service fee" v="None" />
         <Hr m={12} />
         <View style={styles.total}>
           <T style={styles.totalK}>Held on your card</T>
@@ -369,7 +395,7 @@ function StepButton({
   readonly onPress: () => void;
 }) {
   return (
-    <Pressable
+    <Tap
       accessibilityRole="button"
       accessibilityLabel={label}
       accessibilityState={{ disabled: !enabled }}
@@ -379,7 +405,7 @@ function StepButton({
       style={[styles.stepBtn, !enabled && styles.stepOff]}
     >
       <Icon name={icon} size={20} />
-    </Pressable>
+    </Tap>
   );
 }
 
@@ -398,7 +424,7 @@ const styles = StyleSheet.create({
   night: {
     height: 58,
     minWidth: 64,
-    paddingHorizontal: 12,
+    paddingHorizontal: 16,
     borderRadius: radius.s,
     borderWidth: 2,
     borderColor: color.outline,

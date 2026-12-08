@@ -551,6 +551,10 @@
             "description": "Shown to the host only",
             "type": ["string", "null"]
           },
+          "hostFirstName": {
+            "type": "string",
+            "description": "The host's first name only, never their surname"
+          },
           "createdAt": {
             "type": "string",
             "format": "date-time",
@@ -581,6 +585,12 @@
           },
           "cancellationReason": {
             "type": ["string", "null"]
+          },
+          "cancellationCutoffMinutes": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "Free cancellation for the driver until this many minutes before the start: the host's setting when the booking was made, kept if the host changes it later"
           },
           "payment": {
             "anyOf": [
@@ -645,6 +655,31 @@
               }
             ],
             "description": "The driver's rating and completed bookings; shown to the host only"
+          },
+          "arrivedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When the driver checked in (\"I'm here\"); null before"
+          },
+          "kwh": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Energy the booking's sessions delivered, in kWh, once they have ended; null while none has. For information only: the price is the booked hours"
           }
         },
         "required": [
@@ -660,16 +695,20 @@
           "kwhCap",
           "vehiclePlate",
           "driverFirstName",
+          "hostFirstName",
           "createdAt",
           "cancelledAt",
           "cancelledBy",
           "cancellationReason",
+          "cancellationCutoffMinutes",
           "payment",
           "addressVisible",
           "address",
           "location",
           "timezone",
-          "driver"
+          "driver",
+          "arrivedAt",
+          "kwh"
         ]
       },
       "CreatedBookingInput": {
@@ -737,6 +776,10 @@
             "description": "Shown to the host only",
             "type": ["string", "null"]
           },
+          "hostFirstName": {
+            "type": "string",
+            "description": "The host's first name only, never their surname"
+          },
           "createdAt": {
             "type": "string",
             "format": "date-time",
@@ -767,6 +810,12 @@
           },
           "cancellationReason": {
             "type": ["string", "null"]
+          },
+          "cancellationCutoffMinutes": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "Free cancellation for the driver until this many minutes before the start: the host's setting when the booking was made, kept if the host changes it later"
           },
           "payment": {
             "anyOf": [
@@ -832,6 +881,31 @@
             ],
             "description": "The driver's rating and completed bookings; shown to the host only"
           },
+          "arrivedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When the driver checked in (\"I'm here\"); null before"
+          },
+          "kwh": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Energy the booking's sessions delivered, in kWh, once they have ended; null while none has. For information only: the price is the booked hours"
+          },
           "paymentAction": {
             "anyOf": [
               {
@@ -864,16 +938,20 @@
           "kwhCap",
           "vehiclePlate",
           "driverFirstName",
+          "hostFirstName",
           "createdAt",
           "cancelledAt",
           "cancelledBy",
           "cancellationReason",
+          "cancellationCutoffMinutes",
           "payment",
           "addressVisible",
           "address",
           "location",
           "timezone",
           "driver",
+          "arrivedAt",
+          "kwh",
           "paymentAction"
         ]
       },
@@ -933,6 +1011,26 @@
           "instantBook": {
             "type": "boolean"
           },
+          "hostFirstName": {
+            "type": "string",
+            "description": "The host's first name only, never their surname"
+          },
+          "area": {
+            "description": "The neighbourhood the host gives, shown with the approximate position",
+            "type": ["string", "null"]
+          },
+          "finish": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": ["white", "black"]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The colour of the charger's case"
+          },
           "rating": {
             "description": "Average of visible reviews, to one decimal place; null while fewer than 3 (show \"New\")",
             "type": ["number", "null"]
@@ -960,6 +1058,9 @@
           "currency",
           "kwhCap",
           "instantBook",
+          "hostFirstName",
+          "area",
+          "finish",
           "rating",
           "reviewCount",
           "isNew"
@@ -1024,6 +1125,22 @@
           "approximateLocation": {
             "description": "Snapped to a grid of about 150 m",
             "$ref": "#/components/schemas/LatLngInput"
+          },
+          "area": {
+            "description": "The neighbourhood the host gives, shown with the approximate position",
+            "type": ["string", "null"]
+          },
+          "finish": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": ["white", "black"]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The colour of the charger's case"
           },
           "pricePerHourCents": {
             "anyOf": [
@@ -1091,9 +1208,50 @@
               "isNew": {
                 "type": "boolean",
                 "description": "Fewer than 3 visible reviews: show \"New\""
+              },
+              "ratingCounts": {
+                "type": "array",
+                "prefixItems": [
+                  {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  },
+                  {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  },
+                  {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  },
+                  {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  },
+                  {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  }
+                ],
+                "items": false,
+                "minItems": 5,
+                "maxItems": 5,
+                "description": "The host's visible reviews from drivers by star, the same reviews as `GET /chargers/:id/reviews`"
               }
             },
-            "required": ["firstName", "memberSince", "rating", "reviewCount", "isNew"],
+            "required": [
+              "firstName",
+              "memberSince",
+              "rating",
+              "reviewCount",
+              "isNew",
+              "ratingCounts"
+            ],
             "description": "The host's rating from drivers' reviews of all their chargers"
           },
           "slots": {
@@ -1102,6 +1260,12 @@
               "$ref": "#/components/schemas/SlotInput"
             },
             "description": "Free slots over the next 7 days"
+          },
+          "cancellationCutoffMinutes": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "A driver who cancels this many minutes or more before the start has the hold released; later, it is charged in full"
           },
           "addressVisible": {
             "type": "boolean",
@@ -1130,6 +1294,8 @@
           "maxKw",
           "timezone",
           "approximateLocation",
+          "area",
+          "finish",
           "pricePerHourCents",
           "currency",
           "instantBook",
@@ -1138,6 +1304,7 @@
           "isNew",
           "host",
           "slots",
+          "cancellationCutoffMinutes",
           "addressVisible",
           "address",
           "location"
@@ -1354,11 +1521,39 @@
             },
             "required": ["lat", "lng"]
           },
+          "area": {
+            "description": "The neighbourhood drivers see before they book",
+            "type": ["string", "null"]
+          },
+          "finish": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": ["white", "black"]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "timezone": {
             "type": "string"
           },
           "acceptingBookings": {
             "type": "boolean"
+          },
+          "lastHeartbeatAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When the charger last reported to the gateway; null before it first did"
           },
           "pricePerHourCents": {
             "anyOf": [
@@ -1420,6 +1615,12 @@
             "minimum": -9007199254740991,
             "maximum": 9007199254740991
           },
+          "cancellationCutoffMinutes": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "Free cancellation until this many minutes before the start"
+          },
           "nightRateWindow": {
             "anyOf": [
               {
@@ -1467,8 +1668,11 @@
           "connectorType",
           "address",
           "location",
+          "area",
+          "finish",
           "timezone",
           "acceptingBookings",
+          "lastHeartbeatAt",
           "pricePerHourCents",
           "netPerHourCents",
           "currency",
@@ -1476,6 +1680,7 @@
           "instantBook",
           "availability",
           "maxSessionsPerDay",
+          "cancellationCutoffMinutes",
           "nightRateWindow",
           "publishBlockers"
         ]
@@ -1856,6 +2061,61 @@
                 "type": "null"
               }
             ]
+          },
+          "memberSince": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+            "description": "When the account was created"
+          },
+          "driverRating": {
+            "type": "object",
+            "properties": {
+              "rating": {
+                "description": "Average of visible reviews, to one decimal place; null while fewer than 3 (show \"New\")",
+                "type": ["number", "null"]
+              },
+              "reviewCount": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991,
+                "description": "Visible reviews"
+              },
+              "isNew": {
+                "type": "boolean",
+                "description": "Fewer than 3 visible reviews: show \"New\""
+              }
+            },
+            "required": ["rating", "reviewCount", "isNew"],
+            "description": "What hosts said about the user as a driver"
+          },
+          "hostRating": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "rating": {
+                    "description": "Average of visible reviews, to one decimal place; null while fewer than 3 (show \"New\")",
+                    "type": ["number", "null"]
+                  },
+                  "reviewCount": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991,
+                    "description": "Visible reviews"
+                  },
+                  "isNew": {
+                    "type": "boolean",
+                    "description": "Fewer than 3 visible reviews: show \"New\""
+                  }
+                },
+                "required": ["rating", "reviewCount", "isNew"]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What drivers said about the user as a host; null when not a host"
           }
         },
         "required": [
@@ -1867,7 +2127,10 @@
           "phoneNumber",
           "phoneVerified",
           "isHost",
-          "host"
+          "host",
+          "memberSince",
+          "driverRating",
+          "hostRating"
         ]
       },
       "CardSetupInput": {
@@ -2893,6 +3156,10 @@
             "description": "Shown to the host only",
             "type": ["string", "null"]
           },
+          "hostFirstName": {
+            "type": "string",
+            "description": "The host's first name only, never their surname"
+          },
           "createdAt": {
             "type": "string",
             "format": "date-time",
@@ -2923,6 +3190,12 @@
           },
           "cancellationReason": {
             "type": ["string", "null"]
+          },
+          "cancellationCutoffMinutes": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "Free cancellation for the driver until this many minutes before the start: the host's setting when the booking was made, kept if the host changes it later"
           },
           "payment": {
             "anyOf": [
@@ -2989,6 +3262,31 @@
               }
             ],
             "description": "The driver's rating and completed bookings; shown to the host only"
+          },
+          "arrivedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When the driver checked in (\"I'm here\"); null before"
+          },
+          "kwh": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Energy the booking's sessions delivered, in kWh, once they have ended; null while none has. For information only: the price is the booked hours"
           }
         },
         "required": [
@@ -3004,16 +3302,20 @@
           "kwhCap",
           "vehiclePlate",
           "driverFirstName",
+          "hostFirstName",
           "createdAt",
           "cancelledAt",
           "cancelledBy",
           "cancellationReason",
+          "cancellationCutoffMinutes",
           "payment",
           "addressVisible",
           "address",
           "location",
           "timezone",
-          "driver"
+          "driver",
+          "arrivedAt",
+          "kwh"
         ],
         "additionalProperties": false
       },
@@ -3082,6 +3384,10 @@
             "description": "Shown to the host only",
             "type": ["string", "null"]
           },
+          "hostFirstName": {
+            "type": "string",
+            "description": "The host's first name only, never their surname"
+          },
           "createdAt": {
             "type": "string",
             "format": "date-time",
@@ -3112,6 +3418,12 @@
           },
           "cancellationReason": {
             "type": ["string", "null"]
+          },
+          "cancellationCutoffMinutes": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "Free cancellation for the driver until this many minutes before the start: the host's setting when the booking was made, kept if the host changes it later"
           },
           "payment": {
             "anyOf": [
@@ -3179,6 +3491,31 @@
             ],
             "description": "The driver's rating and completed bookings; shown to the host only"
           },
+          "arrivedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When the driver checked in (\"I'm here\"); null before"
+          },
+          "kwh": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Energy the booking's sessions delivered, in kWh, once they have ended; null while none has. For information only: the price is the booked hours"
+          },
           "paymentAction": {
             "anyOf": [
               {
@@ -3212,16 +3549,20 @@
           "kwhCap",
           "vehiclePlate",
           "driverFirstName",
+          "hostFirstName",
           "createdAt",
           "cancelledAt",
           "cancelledBy",
           "cancellationReason",
+          "cancellationCutoffMinutes",
           "payment",
           "addressVisible",
           "address",
           "location",
           "timezone",
           "driver",
+          "arrivedAt",
+          "kwh",
           "paymentAction"
         ],
         "additionalProperties": false
@@ -3283,6 +3624,26 @@
           "instantBook": {
             "type": "boolean"
           },
+          "hostFirstName": {
+            "type": "string",
+            "description": "The host's first name only, never their surname"
+          },
+          "area": {
+            "description": "The neighbourhood the host gives, shown with the approximate position",
+            "type": ["string", "null"]
+          },
+          "finish": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": ["white", "black"]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The colour of the charger's case"
+          },
           "rating": {
             "description": "Average of visible reviews, to one decimal place; null while fewer than 3 (show \"New\")",
             "type": ["number", "null"]
@@ -3310,6 +3671,9 @@
           "currency",
           "kwhCap",
           "instantBook",
+          "hostFirstName",
+          "area",
+          "finish",
           "rating",
           "reviewCount",
           "isNew"
@@ -3377,6 +3741,22 @@
             "description": "Snapped to a grid of about 150 m",
             "$ref": "#/components/schemas/LatLng"
           },
+          "area": {
+            "description": "The neighbourhood the host gives, shown with the approximate position",
+            "type": ["string", "null"]
+          },
+          "finish": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": ["white", "black"]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The colour of the charger's case"
+          },
           "pricePerHourCents": {
             "anyOf": [
               {
@@ -3443,9 +3823,50 @@
               "isNew": {
                 "type": "boolean",
                 "description": "Fewer than 3 visible reviews: show \"New\""
+              },
+              "ratingCounts": {
+                "type": "array",
+                "prefixItems": [
+                  {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  },
+                  {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  },
+                  {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  },
+                  {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  },
+                  {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  }
+                ],
+                "items": false,
+                "minItems": 5,
+                "maxItems": 5,
+                "description": "The host's visible reviews from drivers by star, the same reviews as `GET /chargers/:id/reviews`"
               }
             },
-            "required": ["firstName", "memberSince", "rating", "reviewCount", "isNew"],
+            "required": [
+              "firstName",
+              "memberSince",
+              "rating",
+              "reviewCount",
+              "isNew",
+              "ratingCounts"
+            ],
             "additionalProperties": false,
             "description": "The host's rating from drivers' reviews of all their chargers"
           },
@@ -3455,6 +3876,12 @@
               "$ref": "#/components/schemas/Slot"
             },
             "description": "Free slots over the next 7 days"
+          },
+          "cancellationCutoffMinutes": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "A driver who cancels this many minutes or more before the start has the hold released; later, it is charged in full"
           },
           "addressVisible": {
             "type": "boolean",
@@ -3483,6 +3910,8 @@
           "maxKw",
           "timezone",
           "approximateLocation",
+          "area",
+          "finish",
           "pricePerHourCents",
           "currency",
           "instantBook",
@@ -3491,6 +3920,7 @@
           "isNew",
           "host",
           "slots",
+          "cancellationCutoffMinutes",
           "addressVisible",
           "address",
           "location"
@@ -3715,11 +4145,39 @@
             "required": ["lat", "lng"],
             "additionalProperties": false
           },
+          "area": {
+            "description": "The neighbourhood drivers see before they book",
+            "type": ["string", "null"]
+          },
+          "finish": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": ["white", "black"]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "timezone": {
             "type": "string"
           },
           "acceptingBookings": {
             "type": "boolean"
+          },
+          "lastHeartbeatAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When the charger last reported to the gateway; null before it first did"
           },
           "pricePerHourCents": {
             "anyOf": [
@@ -3782,6 +4240,12 @@
             "minimum": -9007199254740991,
             "maximum": 9007199254740991
           },
+          "cancellationCutoffMinutes": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "Free cancellation until this many minutes before the start"
+          },
           "nightRateWindow": {
             "anyOf": [
               {
@@ -3831,8 +4295,11 @@
           "connectorType",
           "address",
           "location",
+          "area",
+          "finish",
           "timezone",
           "acceptingBookings",
+          "lastHeartbeatAt",
           "pricePerHourCents",
           "netPerHourCents",
           "currency",
@@ -3840,6 +4307,7 @@
           "instantBook",
           "availability",
           "maxSessionsPerDay",
+          "cancellationCutoffMinutes",
           "nightRateWindow",
           "publishBlockers"
         ],
@@ -4230,6 +4698,63 @@
                 "type": "null"
               }
             ]
+          },
+          "memberSince": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+            "description": "When the account was created"
+          },
+          "driverRating": {
+            "type": "object",
+            "properties": {
+              "rating": {
+                "description": "Average of visible reviews, to one decimal place; null while fewer than 3 (show \"New\")",
+                "type": ["number", "null"]
+              },
+              "reviewCount": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991,
+                "description": "Visible reviews"
+              },
+              "isNew": {
+                "type": "boolean",
+                "description": "Fewer than 3 visible reviews: show \"New\""
+              }
+            },
+            "required": ["rating", "reviewCount", "isNew"],
+            "additionalProperties": false,
+            "description": "What hosts said about the user as a driver"
+          },
+          "hostRating": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "rating": {
+                    "description": "Average of visible reviews, to one decimal place; null while fewer than 3 (show \"New\")",
+                    "type": ["number", "null"]
+                  },
+                  "reviewCount": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991,
+                    "description": "Visible reviews"
+                  },
+                  "isNew": {
+                    "type": "boolean",
+                    "description": "Fewer than 3 visible reviews: show \"New\""
+                  }
+                },
+                "required": ["rating", "reviewCount", "isNew"],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What drivers said about the user as a host; null when not a host"
           }
         },
         "required": [
@@ -4241,7 +4766,10 @@
           "phoneNumber",
           "phoneVerified",
           "isHost",
-          "host"
+          "host",
+          "memberSince",
+          "driverRating",
+          "hostRating"
         ],
         "additionalProperties": false
       },
@@ -5169,6 +5697,17 @@
                     "required": ["lat", "lng"],
                     "description": "Exact position; shown to drivers only once booked"
                   },
+                  "area": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 40,
+                    "description": "A neighbourhood or town, such as \"Ranelagh\"; never the street or the address"
+                  },
+                  "finish": {
+                    "description": "The colour of the charger's case",
+                    "type": "string",
+                    "enum": ["white", "black"]
+                  },
                   "timezone": {
                     "default": "Europe/Dublin",
                     "type": "string"
@@ -5326,6 +5865,75 @@
       }
     },
     "/hosts/chargers/{id}": {
+      "get": {
+        "summary": "One of the host's chargers",
+        "tags": ["hosts"],
+        "description": "The charger as its host manages it: its terms, availability, connection state and what still stops it being listed. Any charger the host does not own is 404.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HostCharger"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
       "patch": {
         "summary": "Set a charger's price, availability and listing",
         "tags": ["hosts"],
@@ -5371,6 +5979,12 @@
                     "minimum": 1,
                     "maximum": 10
                   },
+                  "cancellationCutoffMinutes": {
+                    "description": "Free cancellation until this many minutes before the start; applies to the host's chargers. Bookings made from now on take the new value; a booking already made keeps the cutoff it was made under",
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 1440
+                  },
                   "nightRateWindow": {
                     "description": "The host's cheap electricity window",
                     "anyOf": [
@@ -5398,6 +6012,31 @@
                   "acceptingBookings": {
                     "description": "Publish or unpublish the listing",
                     "type": "boolean"
+                  },
+                  "area": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 40,
+                        "description": "A neighbourhood or town, such as \"Ranelagh\"; never the street or the address"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "finish": {
+                    "description": "The colour of the charger's case",
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": ["white", "black"]
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
                   }
                 },
                 "additionalProperties": false
@@ -6453,7 +7092,7 @@
       "post": {
         "summary": "Cancel a booking",
         "tags": ["bookings"],
-        "description": "The driver or the host cancels a requested or confirmed booking. A request's hold is released. A confirmed booking's hold is released when the host cancels or the driver cancels before the host's cutoff (default 2 hours before the start), and charged in full when the driver cancels after it. Once the driver has arrived a booking can only be stopped (409).",
+        "description": "The driver or the host cancels a requested or confirmed booking. A request's hold is released. A confirmed booking's hold is released when the host cancels or the driver cancels before the cutoff that the booking was made under (the host's setting at the time, 2 hours before the start by default), and charged in full when the driver cancels after it. Once the driver has arrived a booking can only be stopped (409).",
         "requestBody": {
           "required": true,
           "content": {

@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import { ratingSummaryFields } from "../reviews.ts";
-import { connectorTypeSchema, currencySchema } from "../status.ts";
+import { chargerFinishSchema, connectorTypeSchema, currencySchema } from "../status.ts";
 
 const HOUR_MS = 60 * 60 * 1000;
 
@@ -13,6 +13,23 @@ export const DEFAULT_SEARCH_RADIUS_M = 5_000;
 
 /** Longest window one search may ask for. */
 export const MAX_SEARCH_WINDOW_HOURS = 24;
+
+/** The neighbourhood a host gives for their charger; shown before anyone books. */
+export const chargerAreaSchema = z
+  .string()
+  .trim()
+  .min(1)
+  .max(40)
+  .describe('A neighbourhood or town, such as "Ranelagh"; never the street or the address');
+
+/** What the app needs to name and draw a charger before anyone books. */
+const publicLooks = {
+  area: z
+    .string()
+    .nullable()
+    .describe("The neighbourhood the host gives, shown with the approximate position"),
+  finish: chargerFinishSchema.nullable().describe("The colour of the charger's case"),
+};
 
 /** A position. */
 export const latLngSchema = z.object({ lat: z.number(), lng: z.number() }).meta({ id: "LatLng" });
@@ -57,6 +74,8 @@ export const chargerSearchResultSchema = z
     currency: currencySchema,
     kwhCap: z.number().nullable(),
     instantBook: z.boolean(),
+    hostFirstName: z.string().describe("The host's first name only, never their surname"),
+    ...publicLooks,
     ...ratingSummaryFields,
   })
   .describe("The rating is the host's, from drivers' reviews of all their chargers")
@@ -80,6 +99,12 @@ export const slotSchema = z
   .meta({ id: "Slot" });
 export type Slot = z.infer<typeof slotSchema>;
 
+/** Visible reviews by star, from 5 stars down to 1. */
+export const ratingCountsSchema = z
+  .tuple([z.int(), z.int(), z.int(), z.int(), z.int()])
+  .describe("Visible reviews with 5, 4, 3, 2 and 1 stars, in that order");
+export type RatingCounts = z.infer<typeof ratingCountsSchema>;
+
 /** `GET /chargers/:id`: a charger's listing. */
 export const chargerListingSchema = z
   .object({
@@ -90,6 +115,7 @@ export const chargerListingSchema = z
     maxKw: z.number(),
     timezone: z.string(),
     approximateLocation: latLngSchema.describe("Snapped to a grid of about 150 m"),
+    ...publicLooks,
     pricePerHourCents: z.number().int().nullable().describe("Lowest price of any window"),
     currency: currencySchema.nullable(),
     instantBook: z.boolean().describe("Whether any window can be booked without approval"),
@@ -99,9 +125,17 @@ export const chargerListingSchema = z
         firstName: z.string(),
         memberSince: z.iso.datetime(),
         ...ratingSummaryFields,
+        ratingCounts: ratingCountsSchema.describe(
+          "The host's visible reviews from drivers by star, the same reviews as `GET /chargers/:id/reviews`",
+        ),
       })
       .describe("The host's rating from drivers' reviews of all their chargers"),
     slots: z.array(slotSchema).describe("Free slots over the next 7 days"),
+    cancellationCutoffMinutes: z
+      .int()
+      .describe(
+        "A driver who cancels this many minutes or more before the start has the hold released; later, it is charged in full",
+      ),
     addressVisible: z
       .boolean()
       .describe("True only for a driver with a confirmed, arrived or active booking here"),

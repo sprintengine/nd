@@ -32,6 +32,8 @@ export async function insertListedCharger(
       connectorType: "tethered",
       location,
       address: "1 Test Lane, Dublin",
+      area: "Ranelagh",
+      finish: "white",
       status: "online",
       acceptingBookings: true,
       ...overrides,

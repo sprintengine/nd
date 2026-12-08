@@ -74,6 +74,29 @@ describe("createAuth", () => {
     expect(validate?.("+0123")).toBe(false);
   });
 
+  it("trusts the app's scheme and adds the Expo plugin", () => {
+    const { auth } = setup(testConfig({ appScheme: "nd-dev" }));
+    expect(auth.options.trustedOrigins).toEqual([
+      "http://localhost:5173",
+      "http://localhost:5173",
+      "nd-dev://",
+    ]);
+    expect(auth.options.plugins.map((plugin) => plugin.id)).toContain("expo");
+  });
+
+  it("refuses a sign-in that would return to another app's scheme, under test as in production", async () => {
+    const { auth } = setup();
+    expect(auth.options.advanced.disableOriginCheck).toBe(false);
+    const response = await auth.handler(
+      new Request("http://localhost:3000/auth/sign-in/magic-link", {
+        method: "POST",
+        headers: { "content-type": "application/json", "expo-origin": "otherapp://" },
+        body: JSON.stringify({ email: "dev@example.com", callbackURL: "otherapp://signed-in" }),
+      }),
+    );
+    expect(response.status).toBe(403);
+  });
+
   it("uses our id generator", () => {
     const generateId = setup().auth.options.advanced.database.generateId as
       ((options: { model: string }) => string) | undefined;

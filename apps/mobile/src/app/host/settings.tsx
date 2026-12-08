@@ -1,9 +1,11 @@
+import type { HostCharger } from "@nd/domain";
 import { router } from "expo-router";
 import { useState } from "react";
-import { Pressable, StyleSheet, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 
-import type { HostChargerDetail } from "../../data/client.ts";
+import { failureText } from "../../data/api/errors.ts";
 import { useClient, useData, useNow } from "../../data/DataProvider.tsx";
+import { streetOf } from "../../features/journey2/booking-view.ts";
 import { toHostCents } from "../../features/journey3/host.tsx";
 import { agoLabel, money, timeLabel } from "../../lib/format.ts";
 import { color, font, pad, radius } from "../../theme/tokens.ts";
@@ -13,9 +15,12 @@ import { Stepper, Toggle } from "../../ui/Controls.tsx";
 import { DemoStrip } from "../../ui/DemoStrip.tsx";
 import { Icon } from "../../ui/Icon.tsx";
 import { Group, KV, Row } from "../../ui/List.tsx";
+import { LoadFailed } from "../../ui/LoadFailed.tsx";
 import { Screen } from "../../ui/Screen.tsx";
 import { Sheet } from "../../ui/Sheet.tsx";
 import { T } from "../../ui/T.tsx";
+import { Tap } from "../../ui/Tap.tsx";
+import { useToast } from "../../ui/Toast.tsx";
 import { TopBar } from "../../ui/TopBar.tsx";
 import { Zappi } from "../../ui/Zappi.tsx";
 
@@ -44,18 +49,38 @@ function nightsLabel(nights: readonly number[]): string {
     .join(", ");
 }
 
+/**
+ * A stepper's number while a change to it saves. The number sent shows at
+ * once, until the reloaded charger replaces it, and the stepper is disabled
+ * until the save is answered, so the next tap starts from the number sent and
+ * not from the one loaded before. A save that fails puts the loaded number back.
+ */
+function usePendingStep(loaded: number | undefined) {
+  const [sent, setSent] = useState<{ readonly value: number; readonly from: number | undefined }>();
+  const [busy, setBusy] = useState(false);
+  const value = sent !== undefined && loaded === sent.from ? sent.value : loaded;
+  const step = (next: number, save: (value: number) => Promise<boolean>) => {
+    setSent({ value: next, from: loaded });
+    setBusy(true);
+    void save(next).then((saved) => {
+      if (!saved) setSent(undefined);
+      setBusy(false);
+    });
+  };
+  return { value, busy, step };
+}
+
 const hourOf = (hhmm: string) => Number(hhmm.slice(0, 2));
 const hhmm = (h: number) => `${String(((h % 24) + 24) % 24).padStart(2, "0")}:00`;
 
 /** The host's charger: price, nights and hours, approval, and the charger itself. */
 export default function ChargerSettings() {
   const client = useClient();
+  const toast = useToast();
   const now = useNow(15_000);
   const [hoursOpen, setHoursOpen] = useState(false);
   const [detailsOpen, setDetailsOpen] = useState(false);
-  // Gap: the free-cancellation cutoff is not a charger setting in the API yet, so it lives here for now.
-  const [cutoffHours, setCutoffHours] = useState<number | undefined>();
-  const { data } = useData(async (c) => {
+  const { data, error, reload } = useData(async (c) => {
     const dash = await c.hostDashboard();
     const card = dash.chargers[0];
     if (card === undefined) return undefined;
@@ -64,24 +89,39 @@ export default function ChargerSettings() {
     const session = live === undefined ? undefined : await c.session(live.id);
     return { tz: dash.timezone, card, charger, live, session };
   }, []);
+  const priceStep = usePendingStep(data?.charger.pricePerHourCents ?? undefined);
+  const cutoffStep = usePendingStep(data?.charger.cancellationCutoffMinutes);
 
-  if (data === undefined) return <Screen testID="screen-settings">{null}</Screen>;
+  if (data === undefined)
+    return (
+      <Screen testID="screen-settings">
+        <LoadFailed error={error} onRetry={reload} />
+      </Screen>
+    );
   const { tz, card, charger: ch, live, session } = data;
   const nights = [...new Set(ch.availability.map((w) => w.weekday))].sort();
   const from = ch.availability[0]?.start ?? "23:00";
   const to = ch.availability[0]?.end ?? "07:00";
-  const price = ch.pricePerHourCents ?? 0;
-  const cutoff = cutoffHours ?? ch.cancellationCutoffMinutes / 60;
+  const price = priceStep.value ?? 0;
+  const cutoff = (cutoffStep.value ?? ch.cancellationCutoffMinutes) / 60;
   const seenAt = session?.lastSeenAt ?? ch.lastHeartbeatAt;
   const seen = seenAt === null ? undefined : new Date(seenAt);
   const stale = seen !== undefined && now.getTime() - seen.getTime() > STALE_MINUTES * 60_000;
   const charging = card.pill === "charging";
 
-  const save = (patch: Parameters<typeof client.updateCharger>[1]) => {
-    void client.updateCharger(ch.id, patch);
-  };
+  /** Saves a change; says why in a toast when it fails. Resolves to whether it saved. */
+  const save = (patch: Parameters<typeof client.updateCharger>[1]) =>
+    client.updateCharger(ch.id, patch).then(
+      () => true,
+      (error: unknown) => {
+        toast(failureText(error, "Couldn't save that. Try again in a moment."));
+        return false;
+      },
+    );
+  const savePrice = (cents: number) => save({ pricePerHourCents: cents });
+  const saveCutoff = (minutes: number) => save({ cancellationCutoffMinutes: minutes });
   const setNights = (next: readonly number[], start = from, end = to) => {
-    save({ availability: next.map((weekday) => ({ weekday, start, end })) });
+    void save({ availability: next.map((weekday) => ({ weekday, start, end })) });
   };
 
   return (
@@ -89,7 +129,7 @@ export default function ChargerSettings() {
       <TopBar title="Charger settings" />
       <View style={styles.hero}>
         <View style={styles.flex}>
-          <T v="l">{ch.name}</T>
+          <T v="l">{streetOf(ch.address) ?? "Your charger"}</T>
           <T
             style={[
               styles.light,
@@ -101,9 +141,7 @@ export default function ChargerSettings() {
               : statusLine(ch)}
           </T>
           {stale ? <T style={styles.where}>Last heard from {agoLabel(seen, now)}</T> : null}
-          <T style={styles.where}>
-            {ch.address.split(",")[0]} · {ch.model}
-          </T>
+          <T style={styles.where}>{ch.model}</T>
         </View>
         <Zappi
           model="v2"
@@ -123,13 +161,13 @@ export default function ChargerSettings() {
             <Stepper
               label="price"
               value={money(price, ch.currency)}
-              minusDisabled={price <= 50}
-              plusDisabled={price >= 1000}
+              minusDisabled={priceStep.busy || price <= 50}
+              plusDisabled={priceStep.busy || price >= 1000}
               onMinus={() => {
-                save({ pricePerHourCents: price - PRICE_STEP });
+                priceStep.step(price - PRICE_STEP, savePrice);
               }}
               onPlus={() => {
-                save({ pricePerHourCents: price + PRICE_STEP });
+                priceStep.step(price + PRICE_STEP, savePrice);
               }}
             />
           }
@@ -178,7 +216,7 @@ export default function ChargerSettings() {
             {DAYS.map((d, i) => {
               const on = nights.includes(d.weekday);
               return (
-                <Pressable
+                <Tap
                   key={d.weekday}
                   accessibilityRole="button"
                   accessibilityLabel={d.name}
@@ -192,7 +230,7 @@ export default function ChargerSettings() {
                   style={[styles.day, i > 0 && styles.dayLine, on && styles.dayOn]}
                 >
                   <T style={[styles.dayT, on && styles.dayTOn]}>{d.letter}</T>
-                </Pressable>
+                </Tap>
               );
             })}
           </View>
@@ -214,7 +252,7 @@ export default function ChargerSettings() {
               label="Approve each booking"
               value={!ch.instantBook}
               onChange={(approve) => {
-                save({ instantBook: !approve });
+                void save({ instantBook: !approve });
               }}
             />
           }
@@ -227,13 +265,13 @@ export default function ChargerSettings() {
             <Stepper
               label="cancellation time"
               value={`${String(cutoff)} h`}
-              minusDisabled={cutoff <= 1}
-              plusDisabled={cutoff >= 24}
+              minusDisabled={cutoffStep.busy || cutoff <= 1}
+              plusDisabled={cutoffStep.busy || cutoff >= 24}
               onMinus={() => {
-                setCutoffHours(cutoff - 1);
+                cutoffStep.step((cutoff - 1) * 60, saveCutoff);
               }}
               onPlus={() => {
-                setCutoffHours(cutoff + 1);
+                cutoffStep.step((cutoff + 1) * 60, saveCutoff);
               }}
             />
           }
@@ -348,7 +386,7 @@ export default function ChargerSettings() {
   );
 }
 
-function statusLine(ch: HostChargerDetail): string {
+function statusLine(ch: HostCharger): string {
   switch (ch.status) {
     case "online":
       return ch.acceptingBookings
@@ -451,7 +489,7 @@ const styles = StyleSheet.create({
   },
   day: { flex: 1, minWidth: 40, height: 44, alignItems: "center", justifyContent: "center" },
   dayLine: { borderLeftWidth: 1, borderLeftColor: color.outline },
-  dayOn: { backgroundColor: color.fg },
+  dayOn: { backgroundColor: color.fg, borderLeftColor: color.fg },
   dayT: { fontFamily: font.semibold, fontSize: 15, color: color.fg2 },
   dayTOn: { color: "#000000" },
   details: { paddingVertical: 6, paddingHorizontal: 20 },

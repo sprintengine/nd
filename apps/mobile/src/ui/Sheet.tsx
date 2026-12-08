@@ -1,8 +1,12 @@
-import { type ReactNode, useEffect, useState } from "react";
-import { Animated, Modal, Pressable, StyleSheet, View } from "react-native";
+import { type ReactNode, useState } from "react";
+import { Modal, Pressable, StyleSheet, View } from "react-native";
+import Animated, { useAnimatedStyle } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { sheetRise } from "../lib/motion.ts";
+import { ms } from "../theme/motion.ts";
 import { color, pad, radius } from "../theme/tokens.ts";
+import { useClock, useReducedMotion } from "./motion/clock.ts";
 import { T } from "./T.tsx";
 
 export interface SheetProps {
@@ -14,23 +18,35 @@ export interface SheetProps {
   readonly testID?: string;
 }
 
-/** A bottom sheet over a scrim, for quick details and confirmations. */
+/**
+ * A bottom sheet over a scrim, for quick details and confirmations. It springs
+ * up with a slight overshoot each time it opens; under reduced motion it
+ * simply fades in with the scrim.
+ */
 export function Sheet({ open, onClose, title, text, children, testID }: SheetProps) {
   const insets = useSafeAreaInsets();
-  const [y] = useState(() => new Animated.Value(400));
-  useEffect(() => {
-    if (open) {
-      y.setValue(400);
-      Animated.spring(y, { toValue: 0, useNativeDriver: true, bounciness: 0, speed: 14 }).start();
-    }
-  }, [open, y]);
+  const reduced = useReducedMotion();
+  // The sheet springs up each time it opens. Closing leaves it where it rests,
+  // so that it fades out with the scrim.
+  const [seen, setSeen] = useState({ open, opens: 0 });
+  if (seen.open !== open) {
+    // Adjusting state while rendering, as React recommends for a value that follows a prop.
+    setSeen({ open, opens: seen.opens + (open ? 1 : 0) });
+  }
+  const clock = useClock(open && !reduced, ms.sheet, seen.opens);
+  const rise = useAnimatedStyle(() => ({
+    transform: [{ translateY: sheetRise(clock.value, reduced) }],
+  }));
   return (
     <Modal
       visible={open}
       transparent
       animationType="fade"
       onRequestClose={onClose}
+      // Android draws the modal edge to edge like the app, so the sheet runs
+      // under the gesture bar and pads itself with the bottom inset.
       statusBarTranslucent
+      navigationBarTranslucent
     >
       <View style={styles.scrim}>
         <Pressable
@@ -41,11 +57,10 @@ export function Sheet({ open, onClose, title, text, children, testID }: SheetPro
         />
         <Animated.View
           testID={testID}
-          style={[
-            styles.sheet,
-            { paddingBottom: insets.bottom + 20, transform: [{ translateY: y }] },
-          ]}
+          style={[styles.sheet, { paddingBottom: insets.bottom + 20 }, rise]}
         >
+          {/* Fills the gap under the sheet while it overshoots. */}
+          <View style={styles.under} />
           <View style={styles.grabber} />
           {title === undefined ? null : (
             <T v="l" style={styles.title} accessibilityRole="header">
@@ -69,6 +84,14 @@ const styles = StyleSheet.create({
     paddingTop: 14,
     paddingHorizontal: pad,
     maxHeight: "88%",
+  },
+  under: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    top: "100%",
+    height: 80,
+    backgroundColor: color.sheet,
   },
   grabber: {
     width: 64,

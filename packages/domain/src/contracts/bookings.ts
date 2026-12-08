@@ -58,10 +58,17 @@ export const bookingSchema = z
     kwhCap: z.number().nullable(),
     vehiclePlate: z.string().nullable(),
     driverFirstName: z.string().nullable().describe("Shown to the host only"),
+    hostFirstName: z.string().describe("The host's first name only, never their surname"),
     createdAt: z.iso.datetime(),
     cancelledAt: z.iso.datetime().nullable(),
     cancelledBy: cancelledBySchema.nullable(),
     cancellationReason: z.string().nullable(),
+    cancellationCutoffMinutes: z
+      .number()
+      .int()
+      .describe(
+        "Free cancellation for the driver until this many minutes before the start: the host's setting when the booking was made, kept if the host changes it later",
+      ),
     payment: z
       .object({
         status: paymentStatusSchema.describe(
@@ -79,6 +86,17 @@ export const bookingSchema = z
     driver: driverStandingSchema
       .nullable()
       .describe("The driver's rating and completed bookings; shown to the host only"),
+    arrivedAt: z.iso
+      .datetime()
+      .nullable()
+      .describe('When the driver checked in ("I\'m here"); null before'),
+    kwh: z
+      .number()
+      .nonnegative()
+      .nullable()
+      .describe(
+        "Energy the booking's sessions delivered, in kWh, once they have ended; null while none has. For information only: the price is the booked hours",
+      ),
   })
   .meta({ id: "Booking" });
 export type Booking = z.infer<typeof bookingSchema>;

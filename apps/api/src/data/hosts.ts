@@ -8,7 +8,7 @@ import {
   hosts,
   users,
 } from "@nd/db";
-import type { Currency, HostPayoutStatus } from "@nd/domain";
+import type { ChargerFinish, Currency, HostPayoutStatus } from "@nd/domain";
 import { and, asc, eq, inArray, isNull } from "drizzle-orm";
 
 // Reads and writes behind the /hosts routes. Integration tests cover them
@@ -76,6 +76,8 @@ export interface ChargerDetails {
   readonly location: { lat: number; lng: number };
   readonly timezone: string;
   readonly ocppAuthHash: string;
+  readonly area: string | null;
+  readonly finish: ChargerFinish | null;
 }
 
 /** Creates a charger in `onboarding`. */
@@ -187,6 +189,15 @@ export async function updateRuleTerms(
   await db.update(availabilityRules).set(terms).where(eq(availabilityRules.chargerId, chargerId));
 }
 
+/** Sets what drivers see of a charger before booking: its area and the colour of its case. */
+export async function updateChargerLooks(
+  db: Executor,
+  chargerId: string,
+  looks: { area?: string | null; finish?: ChargerFinish | null },
+): Promise<void> {
+  await db.update(chargers).set(looks).where(eq(chargers.id, chargerId));
+}
+
 export async function setAcceptingBookings(
   db: Executor,
   chargerId: string,
@@ -200,6 +211,7 @@ export async function updateHostSettings(
   hostId: string,
   settings: {
     maxSessionsPerDay?: number;
+    cancellationCutoffMinutes?: number;
     nightRateStart?: string | null;
     nightRateEnd?: string | null;
   },
@@ -221,12 +233,16 @@ export async function findHostChargerView(db: Executor, chargerId: string) {
       connectorType: chargers.connectorType,
       address: chargers.address,
       location: chargers.location,
+      area: chargers.area,
+      finish: chargers.finish,
       timezone: chargers.timezone,
       acceptingBookings: chargers.acceptingBookings,
+      lastHeartbeatAt: chargers.lastHeartbeatAt,
       payoutStatus: hosts.payoutStatus,
       taxDetailsComplete: hosts.taxDetailsComplete,
       currency: hosts.currency,
       maxSessionsPerDay: hosts.maxSessionsPerDay,
+      cancellationCutoffMinutes: hosts.cancellationCutoffMinutes,
       nightRateStart: hosts.nightRateStart,
       nightRateEnd: hosts.nightRateEnd,
     })

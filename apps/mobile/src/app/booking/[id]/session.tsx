@@ -2,19 +2,24 @@ import type { LiveSessionStatus } from "@nd/domain";
 import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useState } from "react";
 import { StyleSheet, View } from "react-native";
+import { useDerivedValue } from "react-native-reanimated";
 
+import { failureText } from "../../../data/api/errors.ts";
 import { useClient, useData, useNow } from "../../../data/DataProvider.tsx";
 import {
   bookedMinutes,
   loadBookingView,
   streetOf,
 } from "../../../features/journey2/booking-view.ts";
-import { type RingLook, StatusRing } from "../../../features/journey2/StatusRing.tsx";
+import { type RingLook, Rolling, StatusRing } from "../../../features/journey2/StatusRing.tsx";
 import { zappiModel } from "../../../features/nearby.tsx";
 import { agoLabel, durationLabel, hoursLabel, money, timeLabel } from "../../../lib/format.ts";
 import { color, font, pad, radius } from "../../../theme/tokens.ts";
 import { Button } from "../../../ui/Button.tsx";
 import { DemoStrip } from "../../../ui/DemoStrip.tsx";
+import { haptic, useHapticWhen } from "../../../ui/haptics.ts";
+import { useBreath, Wash } from "../../../ui/Lamp.tsx";
+import { LoadFailed } from "../../../ui/LoadFailed.tsx";
 import { Screen } from "../../../ui/Screen.tsx";
 import { Sheet } from "../../../ui/Sheet.tsx";
 import { T } from "../../../ui/T.tsx";
@@ -25,6 +30,11 @@ import type { ZappiState } from "../../../ui/zappi-art.ts";
 
 /** A charger report older than this reads as "not heard from". */
 const STALE_MINUTES = 10;
+
+/** Whether the charger's last report is too old to trust. */
+function staleAt(lastSeenAt: string | null, now: Date): boolean {
+  return lastSeenAt !== null && now.getTime() - Date.parse(lastSeenAt) > STALE_MINUTES * 60_000;
+}
 
 type Phase = "wait" | "starting" | "charging" | "ev" | "evse" | "failed" | "ended";
 
@@ -78,7 +88,7 @@ export default function Session() {
   const now = useNow(1000);
   const [stopOpen, setStopOpen] = useState(false);
   const [busy, setBusy] = useState(false);
-  const { data, reload } = useData(
+  const { data, error, reload } = useData(
     async (c) => {
       const view = await loadBookingView(c, id);
       return { ...view, session: await c.session(id), loadedAt: c.now().getTime() };
@@ -102,10 +112,23 @@ export default function Session() {
     };
   }, [reload]);
 
+  // Power flows while the charger says it is charging and its word is recent.
+  const status = data?.session.status;
+  const flowing =
+    data !== undefined && status === "charging" && !staleAt(data.session.lastSeenAt, now);
+  const paused = status === "suspended_ev" || status === "suspended_evse";
+  const breathing = useBreath(flowing ? "amber" : undefined);
+  const wash = useDerivedValue(() => (flowing ? breathing.value : 0.4));
+  // A paused charge that resumes has not started, so a pause leaves the last word standing.
+  useHapticWhen(
+    "chargeStarted",
+    status === undefined || paused ? undefined : status === "charging",
+  );
+
   if (data === undefined)
     return (
       <Screen black testID="screen-session">
-        {null}
+        <LoadFailed error={error} onRetry={reload} />
       </Screen>
     );
   const { booking, listing, session } = data;
@@ -119,8 +142,7 @@ export default function Session() {
     session.elapsed + (ticking ? Math.max(0, (now.getTime() - data.loadedAt) / 1000) : 0);
   const left = Math.max(0, bookedSec - elapsed);
   const lastSeen = session.lastSeenAt === null ? undefined : new Date(session.lastSeenAt);
-  const stale =
-    lastSeen !== undefined && now.getTime() - lastSeen.getTime() > STALE_MINUTES * 60_000;
+  const stale = staleAt(session.lastSeenAt, now);
   const price = money(booking.quotedAmountCents, booking.currency);
   const kw = (session.kw ?? 0).toFixed(1);
   const slotStart = timeLabel(new Date(booking.start), tz);
@@ -163,11 +185,12 @@ export default function Session() {
     client
       .stopCharging(id)
       .then(() => {
+        if (ticking) haptic("chargeStopped");
         setStopOpen(false);
         router.replace(`/booking/${id}/receipt`);
       })
-      .catch(() => {
-        toast("We couldn't reach the charger just now. Try again in a moment.");
+      .catch((error: unknown) => {
+        toast(failureText(error, "We couldn't reach the charger just now. Try again in a moment."));
       })
       .finally(() => {
         setBusy(false);
@@ -177,8 +200,8 @@ export default function Session() {
     setBusy(true);
     client
       .startCharging(id)
-      .catch(() => {
-        toast("We couldn't reach the charger just now. Try again in a moment.");
+      .catch((error: unknown) => {
+        toast(failureText(error, "We couldn't reach the charger just now. Try again in a moment."));
       })
       .finally(() => {
         setBusy(false);
@@ -187,8 +210,12 @@ export default function Session() {
 
   return (
     <Screen black testID="screen-session">
+      {flowing || paused ? <Wash light="amber" strength={wash} /> : null}
       <TopBar title={streetOf(booking.address) ?? `${host}'s charger`} fallback="/" />
-      <StatusRing look={RING[phase]} progress={elapsed / bookedSec}>
+      <StatusRing
+        look={phase === "charging" && !flowing ? "dim" : RING[phase]}
+        progress={elapsed / bookedSec}
+      >
         <T num style={styles.kwh} testID="session-kwh">
           {pre ? "0.0" : (session.kwh ?? 0).toFixed(1)}
         </T>
@@ -206,12 +233,26 @@ export default function Session() {
               tethered={listing.connectorType === "tethered"}
             />
           </View>
-          <T style={styles.title} testID="session-status">
-            {title[phase]}
-          </T>
+          {phase === "charging" ? (
+            // Only the figure rolls, and only when a new reading changes it.
+            <View
+              style={styles.titleRow}
+              accessible
+              accessibilityLabel={title.charging}
+              testID="session-status"
+            >
+              <T style={styles.title}>Charging · </T>
+              <Rolling value={kw} style={styles.title} line={styles.title.lineHeight} />
+              <T style={styles.title}> kW</T>
+            </View>
+          ) : (
+            <T style={styles.title} testID="session-status">
+              {title[phase]}
+            </T>
+          )}
         </View>
         <T style={styles.sub}>{sub[phase]}</T>
-        {stale ? (
+        {stale && lastSeen !== undefined ? (
           <T style={styles.stale}>Last heard from the charger {agoLabel(lastSeen, now)}</T>
         ) : null}
       </View>
@@ -347,6 +388,7 @@ const styles = StyleSheet.create({
     letterSpacing: -0.4,
     color: color.fg,
   },
+  titleRow: { flexDirection: "row" },
   sub: {
     fontFamily: font.regular,
     fontSize: 15,

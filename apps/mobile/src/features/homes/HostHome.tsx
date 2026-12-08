@@ -1,7 +1,7 @@
 import { type ChargerPill, requestExpiresAt } from "@nd/domain";
 import { router } from "expo-router";
-import { useEffect, useState } from "react";
-import { Pressable, StyleSheet, View } from "react-native";
+import { useEffect, useId, useState } from "react";
+import { StyleSheet, View } from "react-native";
 import Svg, { Defs, Ellipse, RadialGradient, Stop } from "react-native-svg";
 
 import { useData } from "../../data/DataProvider.tsx";
@@ -9,14 +9,20 @@ import { nightFrom } from "../../data/select.ts";
 import { money, rangeLabel, timeLabel, weekdayLong } from "../../lib/format.ts";
 import { color, font, pad } from "../../theme/tokens.ts";
 import { Avatar, Prompt, SectionHeading } from "../../ui/Bits.tsx";
+import { CountUp } from "../../ui/CountUp.tsx";
 import { Icon } from "../../ui/Icon.tsx";
 import type { IconName } from "../../ui/icons.ts";
+import { lightOf, useBreath, Wash } from "../../ui/Lamp.tsx";
 import { Group, Row } from "../../ui/List.tsx";
+import { LoadFailed } from "../../ui/LoadFailed.tsx";
 import { Screen } from "../../ui/Screen.tsx";
 import { Sheet } from "../../ui/Sheet.tsx";
 import { T } from "../../ui/T.tsx";
+import { Tap } from "../../ui/Tap.tsx";
 import { IconButton } from "../../ui/TopBar.tsx";
 import { Zappi } from "../../ui/Zappi.tsx";
+import { streetOf } from "../journey2/booking-view.ts";
+import { ScaledZappi } from "../journey2/ScaledZappi.tsx";
 import { lightFor } from "../journey3/host.tsx";
 import { SEARCH_CENTRE } from "../location.ts";
 import { MapCard, NearbyGroup, SeeAll } from "../nearby.tsx";
@@ -27,7 +33,7 @@ const DAY = 86_400_000;
 /** The host's home: their charger, tonight's session, requests, earnings and chargers nearby. */
 export function HostHome() {
   const [chooser, setChooser] = useState(false);
-  const { data, reload } = useData(async (client) => {
+  const { data, error, reload } = useData(async (client) => {
     const now = client.now();
     const night = nightFrom(now);
     const [dash, { pending }, bookings, nearby] = await Promise.all([
@@ -48,6 +54,8 @@ export function HostHome() {
     return { now, dash, pending, bookings, nearby, card, charger, live, session };
   }, []);
 
+  const glow = useBreath(data === undefined ? undefined : lightOf(lightFor(data.card?.pill)));
+
   // Readings arrive every minute or so: refresh the live figures.
   useEffect(() => {
     const timer = setInterval(reload, 30_000);
@@ -59,7 +67,7 @@ export function HostHome() {
   if (data === undefined)
     return (
       <Screen black testID="screen-host-home">
-        {null}
+        <LoadFailed error={error} onRetry={reload} />
       </Screen>
     );
   const { now, dash, pending, bookings, nearby, card, charger, live, session } = data;
@@ -77,13 +85,15 @@ export function HostHome() {
     (b) => b.status === "confirmed" && Date.parse(b.start) > now.getTime(),
   ).length;
   const requests = dash.pendingRequests.length;
-  const name = charger?.name ?? "Your charger";
+  const name = streetOf(charger?.address ?? null) ?? "Your charger";
   const light = lightFor(pill);
+  const lit = lightOf(light);
 
   return (
     <Screen black testID="screen-host-home">
+      {lit === undefined ? null : <Wash light={lit} strength={glow} />}
       <View style={styles.topbar}>
-        <Pressable
+        <Tap
           accessibilityRole="button"
           accessibilityLabel={`${name}. Switch charger`}
           testID="Switch charger"
@@ -96,7 +106,7 @@ export function HostHome() {
             {name}
           </T>
           <Icon name="chevronDown" size={22} color={color.fg2} />
-        </Pressable>
+        </Tap>
         <IconButton
           icon="user"
           label="Account"
@@ -112,8 +122,14 @@ export function HostHome() {
       />
 
       <View style={styles.hero}>
-        <Pool light={light} />
-        <Zappi model="v2" finish={charger?.finish ?? "white"} state={light} size="lg" />
+        {lit === undefined ? <Pool /> : null}
+        <ScaledZappi
+          model="v2"
+          finish={charger?.finish ?? "white"}
+          state={light}
+          width={260}
+          lamp={glow}
+        />
       </View>
 
       <View style={styles.actions}>
@@ -222,7 +238,17 @@ export function HostHome() {
           plain
           icon="chart"
           label="Earnings"
-          sub={`${money(dash.month.earningsCents, dash.month.currency)} this month`}
+          accessibilityLabel={`Earnings, ${money(dash.month.earningsCents, dash.month.currency)} this month`}
+          sub={
+            <T style={styles.earningsSub}>
+              <CountUp
+                to={dash.month.earningsCents}
+                format={(c) => money(c, dash.month.currency)}
+                style={[styles.earningsSub, styles.earned]}
+              />
+              {" this month"}
+            </T>
+          }
           chevron
           onPress={() => {
             router.push("/host/earnings");
@@ -230,7 +256,7 @@ export function HostHome() {
         />
       </View>
 
-      <SectionHeading title="Chargers nearby" />
+      <SectionHeading title="Chargers nearby" note="Free tonight" lit />
       <MapCard chargers={nearby} />
       <NearbyGroup chargers={nearby.slice(0, 3)} />
       <SeeAll />
@@ -258,7 +284,8 @@ export function HostHome() {
         testID="sheet-chargers"
       >
         <View style={styles.opts}>
-          <Pressable
+          <Tap
+            spring={false}
             accessibilityRole="radio"
             accessibilityState={{ checked: true }}
             testID={`charger-option-${name}`}
@@ -275,8 +302,9 @@ export function HostHome() {
               </T>
             </View>
             <Icon name="check" color={color.fg} />
-          </Pressable>
-          <Pressable
+          </Tap>
+          <Tap
+            spring={false}
             accessibilityRole="button"
             testID="Add a charger"
             onPress={() => {
@@ -287,7 +315,7 @@ export function HostHome() {
           >
             <Icon name="plus" color={color.fg2} />
             <T style={styles.optT}>Add a charger</T>
-          </Pressable>
+          </Tap>
         </View>
       </Sheet>
     </Screen>
@@ -335,22 +363,19 @@ function StateLine({
 }
 
 /** The charger stands on a faint pool of its own light. */
-function Pool({ light }: { readonly light: "available" | "busy" | "offline" | "fault" }) {
-  const c =
-    light === "busy"
-      ? "rgba(242,163,58,0.16)"
-      : light === "available"
-        ? "rgba(61,220,151,0.12)"
-        : "rgba(255,255,255,0.07)";
+/** A faint pool of grey light under a charger whose own light is off. */
+function Pool() {
+  // Gradient ids are global on the web, so each drawing needs its own.
+  const gradient = useId().replace(/\W/g, "");
   return (
     <Svg width={220} height={36} style={styles.pool}>
       <Defs>
-        <RadialGradient id="pool" cx="50%" cy="50%" r="50%">
-          <Stop offset="0" stopColor={c} stopOpacity={1} />
-          <Stop offset="1" stopColor={c} stopOpacity={0} />
+        <RadialGradient id={gradient} cx="50%" cy="50%" r="50%">
+          <Stop offset="0" stopColor="rgba(255,255,255,0.07)" stopOpacity={1} />
+          <Stop offset="1" stopColor="rgba(255,255,255,0.07)" stopOpacity={0} />
         </RadialGradient>
       </Defs>
-      <Ellipse cx={110} cy={18} rx={110} ry={18} fill="url(#pool)" />
+      <Ellipse cx={110} cy={18} rx={110} ry={18} fill={`url(#${gradient})`} />
     </Svg>
   );
 }
@@ -369,7 +394,7 @@ function Action({
   readonly disabled?: boolean;
 }) {
   return (
-    <Pressable
+    <Tap
       accessibilityRole="button"
       accessibilityLabel={badge > 0 ? `${label}, ${String(badge)} waiting` : label}
       accessibilityState={{ disabled }}
@@ -386,12 +411,20 @@ function Action({
         ) : null}
       </View>
       <T style={[styles.actionT, disabled && { color: color.fg3 }]}>{label}</T>
-    </Pressable>
+    </Tap>
   );
 }
 
 const styles = StyleSheet.create({
   flex: { flex: 1, minWidth: 0 },
+  earningsSub: {
+    fontFamily: font.regular,
+    fontSize: 15,
+    lineHeight: 20,
+    color: color.fg2,
+    marginTop: 2,
+  },
+  earned: { color: color.accent, marginTop: 0 },
   topbar: {
     flexDirection: "row",
     alignItems: "center",
@@ -409,7 +442,8 @@ const styles = StyleSheet.create({
     lineHeight: 21,
     color: color.fg2,
   },
-  hero: { height: 350, alignItems: "center", justifyContent: "center" },
+  // Below the name and the state line, so that its light falls behind them.
+  hero: { height: 350, alignItems: "center", justifyContent: "center", zIndex: -1 },
   pool: { position: "absolute", bottom: 6 },
   actions: {
     flexDirection: "row",

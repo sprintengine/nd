@@ -70,6 +70,10 @@ describe("GET /chargers", () => {
     expect(response.body).not.toContain(String(exact.lat));
     expect(response.body).not.toContain(String(exact.lng));
     expect(response.body).not.toContain("Test Lane");
+    // The host's first name, never the surname, and the area they gave.
+    expect(result?.hostFirstName).toBe("Sam");
+    expect(result).toMatchObject({ area: "Ranelagh", finish: "white" });
+    expect(response.body).not.toContain("Byrne");
   });
 
   it("rejects a malformed query with a problem listing each field", async () => {
@@ -103,7 +107,14 @@ describe("GET /chargers/:id", () => {
       const listing = response.json<Record<string, unknown>>();
       expect(listing).toMatchObject({ addressVisible: false, address: null, location: null });
       expect(response.body).not.toContain("Test Lane");
-      expect(listing.host).toMatchObject({ firstName: "Sam", rating: null, reviewCount: 0 });
+      expect(listing.host).toMatchObject({
+        firstName: "Sam",
+        rating: null,
+        reviewCount: 0,
+        ratingCounts: [0, 0, 0, 0, 0],
+      });
+      expect(listing.cancellationCutoffMinutes).toBe(120);
+      expect(listing).toMatchObject({ area: "Ranelagh", finish: "white" });
       expect(listing.pricePerHourCents).toBe(250);
     }
   });

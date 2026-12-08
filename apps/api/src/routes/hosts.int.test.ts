@@ -323,6 +323,7 @@ describe("PATCH /hosts/chargers/:id", () => {
       instantBook: true,
       availability,
       maxSessionsPerDay: 1,
+      cancellationCutoffMinutes: 180,
       nightRateWindow: { start: "23:00", end: "08:00" },
       acceptingBookings: true,
     });
@@ -333,6 +334,7 @@ describe("PATCH /hosts/chargers/:id", () => {
       kwhCap: 40,
       instantBook: true,
       maxSessionsPerDay: 1,
+      cancellationCutoffMinutes: 180,
       nightRateWindow: { start: "23:00", end: "08:00" },
       publishBlockers: [],
     });
@@ -355,6 +357,20 @@ describe("PATCH /hosts/chargers/:id", () => {
       acceptingBookings: false,
     });
     expect(unpublished.json()).toMatchObject({ acceptingBookings: false });
+
+    const described = await call("PATCH", `/hosts/chargers/${chargerId}`, host, {
+      area: "Ranelagh",
+      finish: "black",
+    });
+    expect(described.json()).toMatchObject({ area: "Ranelagh", finish: "black" });
+    const cleared = await call("PATCH", `/hosts/chargers/${chargerId}`, host, { area: null });
+    expect(cleared.json()).toMatchObject({ area: null, finish: "black" });
+
+    const read = await call("GET", `/hosts/chargers/${chargerId}`, host);
+    expect(read.statusCode).toBe(200);
+    expect(read.json()).toEqual(cleared.json());
+    const stranger = await h.user("eimear@example.com", "+353861230009");
+    expect((await call("GET", `/hosts/chargers/${chargerId}`, stranger)).statusCode).toBe(404);
   });
 
   it("prices a UK host's windows in sterling", async () => {

@@ -1,9 +1,10 @@
-import { ActivityIndicator, Pressable, StyleSheet, View, type ViewStyle } from "react-native";
+import { ActivityIndicator, StyleSheet, View, type ViewStyle } from "react-native";
 
 import { color, font, radius } from "../theme/tokens.ts";
 import { Icon } from "./Icon.tsx";
 import type { IconName } from "./icons.ts";
 import { T } from "./T.tsx";
+import { RIPPLE_DARK, RIPPLE_LIGHT, Tap } from "./Tap.tsx";
 
 export type ButtonKind = "primary" | "accent" | "fill" | "outline" | "danger";
 
@@ -42,12 +43,13 @@ export function Button({
 }: ButtonProps) {
   const k = kinds[kind];
   return (
-    <Pressable
+    <Tap
       accessibilityRole="button"
       accessibilityLabel={trailing === undefined ? label : `${label} ${trailing}`}
       accessibilityState={{ disabled, busy }}
       disabled={disabled || busy}
       onPress={onPress}
+      android_ripple={kind === "primary" || kind === "accent" ? RIPPLE_DARK : RIPPLE_LIGHT}
       testID={testID ?? label}
       style={({ pressed }) => [
         styles.btn,
@@ -71,7 +73,7 @@ export function Button({
           </T>
         </View>
       )}
-    </Pressable>
+    </Tap>
   );
 }
 

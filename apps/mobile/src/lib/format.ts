@@ -233,3 +233,25 @@ export function addDays(
   const d = new Date(Date.UTC(w.year, w.month - 1, w.day + days));
   return { year: d.getUTCFullYear(), month: d.getUTCMonth() + 1, day: d.getUTCDate() };
 }
+
+/** "Near Ranelagh", or "Approximate location" for a charger whose host gave no area. */
+export function nearLabel(area: string | null): string {
+  return area === null ? "Approximate location" : `Near ${area}`;
+}
+
+/** A space as wide as one digit in tabular figures. */
+const FIGURE_SPACE = " ";
+
+/**
+ * A figure that is still counting up, padded to the width of the figure that
+ * it ends on, so that the text around it stays still. The padding goes after
+ * any sign or currency symbol at the front, so the digits fill in from the
+ * right. It needs tabular figures, in which every digit is as wide as the
+ * padding.
+ */
+export function steadyFigure(text: string, final: string): string {
+  const missing = final.length - text.length;
+  if (missing <= 0) return text;
+  const lead = /^[^0-9]*/.exec(text)?.[0] ?? "";
+  return lead + FIGURE_SPACE.repeat(missing) + text.slice(lead.length);
+}

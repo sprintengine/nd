@@ -22,6 +22,7 @@ import { geographyPoint, timeRange } from "./columns.ts";
 import {
   bookingStatus,
   cancelledBy,
+  chargerFinish,
   chargerStatus,
   connectorType,
   currency,
@@ -133,6 +134,13 @@ export const chargers = pgTable(
     location: geographyPoint("location").notNull(),
     /** Street address, shown to a driver only once their booking is confirmed. */
     address: text("address").notNull(),
+    /**
+     * The neighbourhood the host gives for the charger, such as "Ranelagh".
+     * Public: shown with the approximate pin before anyone books.
+     */
+    area: text("area"),
+    /** The colour of the charger's case, as the host gives it, for the app's drawing. */
+    finish: chargerFinish("finish"),
     /** IANA time zone that availability rules are written in. */
     timezone: text("timezone").notNull().default("Europe/Dublin"),
     status: chargerStatus("status").notNull().default("onboarding"),
@@ -148,6 +156,7 @@ export const chargers = pgTable(
     index("chargers_location_gist").using("gist", table.location),
     index("chargers_host_id_idx").on(table.hostId),
     check("chargers_max_kw_positive", sql`${table.maxKw} > 0`),
+    check("chargers_area_length", sql`char_length(${table.area}) between 1 and 40`),
   ],
 );
 
@@ -220,6 +229,12 @@ export const bookings = pgTable(
     cancelledAt: timestamptz("cancelled_at"),
     cancelledBy: cancelledBy("cancelled_by"),
     cancellationReason: text("cancellation_reason"),
+    /**
+     * The host's free-cancellation cutoff when the booking was made, so that a
+     * later change to the host's settings never changes the driver's terms. The
+     * API always copies it from the host; the default matches the host's default.
+     */
+    cancellationCutoffMinutes: smallint("cancellation_cutoff_minutes").notNull().default(120),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -238,6 +253,10 @@ export const bookings = pgTable(
     check("bookings_quoted_amount_non_negative", sql`${table.quotedAmountCents} >= 0`),
     check("bookings_price_per_hour_non_negative", sql`${table.pricePerHourCents} >= 0`),
     check("bookings_arrival_distance_non_negative", sql`${table.arrivalDistanceM} >= 0`),
+    check(
+      "bookings_cancellation_cutoff_range",
+      sql`${table.cancellationCutoffMinutes} between 0 and 1440`,
+    ),
     check(
       "bookings_scheduled_start_in_slot",
       sql`${table.scheduledStartAt} is null or ${table.scheduledStartAt} <@ ${table.slot}`,

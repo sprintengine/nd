@@ -3,7 +3,7 @@
  * mock-ups, placed around Ranelagh, Dublin 6 (the same centre as the API's
  * seed data). All names, addresses, plates and identifiers are invented.
  */
-import type { ChargerFinish } from "../client.ts";
+import type { ChargerFinish, RatingCounts } from "@nd/domain";
 
 /** A fixed, valid v4-shaped UUID for demo record `n`. */
 export function demoId(kind: number, n: number): string {
@@ -28,7 +28,7 @@ export interface DemoCharger {
   readonly pricePerHourCents: number;
   readonly rating: number | null;
   readonly reviewCount: number;
-  readonly ratingCounts: readonly [number, number, number, number, number];
+  readonly ratingCounts: RatingCounts;
   readonly instantBook: boolean;
   readonly area: string;
   readonly address: string;
@@ -183,7 +183,6 @@ export const ME = {
   name: "Cathal Byrne",
   email: "cathal@example.com",
   phone: "+353 87 ••• 4412",
-  area: "Ranelagh",
   memberSinceDaysAgo: 270,
   plate: "26-D-10421",
   card: { brand: "visa", last4: "4821", expMonth: 9, expYear: 2028 },
@@ -192,7 +191,6 @@ export const ME = {
 /** The demo user's own charger, as its host sees it. */
 export const HOST_CHARGER = {
   id: ID.hostCharger,
-  name: "Larch Grove",
   address: "14 Larch Grove, Ranelagh, Dublin 6",
   location: { lat: 53.3247, lng: -6.2531 },
   area: "Ranelagh",

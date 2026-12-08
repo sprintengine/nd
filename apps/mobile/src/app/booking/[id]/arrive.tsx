@@ -5,6 +5,7 @@ import { type ReactNode, useEffect, useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import Svg, { Circle } from "react-native-svg";
 
+import { ApiError, failureText } from "../../../data/api/errors.ts";
 import { useClient, useData, useNow } from "../../../data/DataProvider.tsx";
 import { loadBookingView, streetOf } from "../../../features/journey2/booking-view.ts";
 import { ScaledZappi } from "../../../features/journey2/ScaledZappi.tsx";
@@ -13,8 +14,10 @@ import { clockLabel, money, rangeLabel, timeLabel } from "../../../lib/format.ts
 import { color, font, pad, radius } from "../../../theme/tokens.ts";
 import { Button } from "../../../ui/Button.tsx";
 import { DemoStrip } from "../../../ui/DemoStrip.tsx";
+import { useHapticWhen } from "../../../ui/haptics.ts";
 import { Icon } from "../../../ui/Icon.tsx";
 import type { IconName } from "../../../ui/icons.ts";
+import { LoadFailed } from "../../../ui/LoadFailed.tsx";
 import { Screen } from "../../../ui/Screen.tsx";
 import { T } from "../../../ui/T.tsx";
 import { useToast } from "../../../ui/Toast.tsx";
@@ -62,7 +65,7 @@ export default function Arrive() {
   const [tooEarly, setTooEarly] = useState<string | undefined>(undefined);
   const [preview, setPreview] = useState<"before" | undefined>(undefined);
   const [startingSince, setStartingSince] = useState<number | undefined>(undefined);
-  const { data } = useData(
+  const { data, error, reload } = useData(
     async (c) => {
       const view = await loadBookingView(c, id);
       return { ...view, session: await c.session(id), loadedAt: c.now().getTime() };
@@ -76,18 +79,24 @@ export default function Arrive() {
     if (data === undefined || checkedIn.current) return;
     checkedIn.current = true;
     if (data.booking.status !== "confirmed") return;
-    client.arrive(id).catch(() => {
-      setTooEarly(timeLabel(arrivalOpensAt(new Date(data.booking.start)), data.booking.timezone));
+    client.arrive(id).catch((error: unknown) => {
+      if (error instanceof ApiError && error.code !== "too-early") toast(error.message);
+      else
+        setTooEarly(timeLabel(arrivalOpensAt(new Date(data.booking.start)), data.booking.timezone));
     });
-  }, [client, data, id]);
+  }, [client, data, id, toast]);
 
   const view: View_ | undefined =
     data === undefined ? undefined : (preview ?? viewOf(data.session.status));
+  useHapticWhen(
+    "chargeStarted",
+    data === undefined ? undefined : data.session.status === "charging",
+  );
 
   if (data === undefined || view === undefined)
     return (
       <Screen black testID="screen-arrive">
-        {null}
+        <LoadFailed error={error} onRetry={reload} />
       </Screen>
     );
   const { booking, listing, session } = data;
@@ -122,8 +131,8 @@ export default function Arrive() {
     setBusy(true);
     client
       .startCharging(id)
-      .catch(() => {
-        toast("We couldn't reach the charger just now. Try again in a moment.");
+      .catch((error: unknown) => {
+        toast(failureText(error, "We couldn't reach the charger just now. Try again in a moment."));
       })
       .finally(() => {
         setBusy(false);

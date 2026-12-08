@@ -3,10 +3,13 @@ import { router, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import { StyleSheet, View } from "react-native";
 
+import { failureText } from "../../../data/api/errors.ts";
 import { useClient, useData, useNow } from "../../../data/DataProvider.tsx";
+import { freeCancellationUntil } from "../../../data/select.ts";
 import { cardFeeCents, toHostCents } from "../../../features/journey3/host.tsx";
 import {
   dayLabel,
+  dayShort,
   durationLabel,
   hoursLabel,
   money,
@@ -20,9 +23,11 @@ import { Avatar, Rating } from "../../../ui/Bits.tsx";
 import { Button } from "../../../ui/Button.tsx";
 import { Icon } from "../../../ui/Icon.tsx";
 import { Group, Row } from "../../../ui/List.tsx";
+import { LoadFailed } from "../../../ui/LoadFailed.tsx";
 import { Screen } from "../../../ui/Screen.tsx";
 import { Sheet } from "../../../ui/Sheet.tsx";
 import { T } from "../../../ui/T.tsx";
+import { useToast } from "../../../ui/Toast.tsx";
 import { TopBar } from "../../../ui/TopBar.tsx";
 
 type Outcome = "approved" | "declined";
@@ -31,13 +36,19 @@ type Outcome = "approved" | "declined";
 export default function Request() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const client = useClient();
+  const toast = useToast();
   const now = useNow(1000);
   const [confirmDecline, setConfirmDecline] = useState(false);
   const [outcome, setOutcome] = useState<Outcome | undefined>();
   const [busy, setBusy] = useState(false);
-  const { data: b } = useData((c) => c.booking(id), [id]);
+  const { data: b, error, reload } = useData((c) => c.booking(id), [id]);
 
-  if (b === undefined) return <Screen testID="screen-request">{null}</Screen>;
+  if (b === undefined)
+    return (
+      <Screen testID="screen-request">
+        <LoadFailed error={error} onRetry={reload} />
+      </Screen>
+    );
   const tz = b.timezone;
   const start = new Date(b.start);
   const end = new Date(b.end);
@@ -54,6 +65,7 @@ export default function Request() {
       ? "tomorrow"
       : weekdayLong(deadline, tz);
   const open = b.status === "requested" && outcome === undefined;
+  const cutoff = freeCancellationUntil(start, b.cancellationCutoffMinutes);
 
   const answer = async (next: Outcome) => {
     setBusy(true);
@@ -61,6 +73,8 @@ export default function Request() {
       if (next === "approved") await client.approve(b.id);
       else await client.decline(b.id);
       setOutcome(next);
+    } catch (error) {
+      toast(failureText(error, "That didn't go through. Try again in a moment."));
     } finally {
       setBusy(false);
     }
@@ -179,6 +193,14 @@ export default function Request() {
           </T>
         </View>
       </View>
+
+      {open ? (
+        <T v="s" style={styles.terms}>
+          {name} is charged after the session. If {name} cancels after{" "}
+          {dayShort(cutoff, tz).split(" ")[0]} {timeLabel(cutoff, tz)} or doesn’t turn up, the full
+          price is charged. Declining releases the hold, so nothing is charged.
+        </T>
+      ) : null}
 
       <Sheet
         open={confirmDecline}
@@ -306,6 +328,7 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     borderTopColor: color.line,
   },
+  terms: { paddingTop: 24, paddingHorizontal: pad },
   totalB: { fontFamily: font.semibold, fontSize: 28, letterSpacing: -0.5, color: color.fg },
   dock: { gap: 12 },
   stack: { gap: 12 },

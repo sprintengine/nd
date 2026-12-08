@@ -40,6 +40,7 @@ export function bookingDetail(
     host?: Partial<BookingDetail["host"]>;
     charger?: Partial<BookingDetail["charger"]>;
     driver?: Partial<BookingDetail["driver"]>;
+    energy?: Partial<BookingDetail["energy"]>;
   } = {},
 ): BookingDetail {
   return {
@@ -62,6 +63,7 @@ export function bookingDetail(
       cancelledAt: null,
       cancelledBy: null,
       cancellationReason: null,
+      cancellationCutoffMinutes: 120,
       createdAt: new Date("2027-01-10T12:00:00Z"),
       updatedAt: new Date("2027-01-10T12:00:00Z"),
       ...overrides.booking,
@@ -77,12 +79,13 @@ export function bookingDetail(
     host: {
       id: "host-1",
       userId: HOST_USER_ID,
-      cancellationCutoffMinutes: 120,
       stripeAccountId: "acct_host",
+      name: "Niamh Walsh",
       ...overrides.host,
     },
     driver: { name: "Cian Byrne", stripeCustomerId: "cus_1", ...overrides.driver },
     payment: overrides.payment === null ? null : payment(overrides.payment),
+    energy: { kwh: null, ...overrides.energy },
   };
 }
 
