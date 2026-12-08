@@ -74,19 +74,26 @@ function useGlow(
   selectedId: string | undefined,
   you: LatLng | undefined,
   route?: LatLng,
+  still = false,
 ): {
   readonly source: RefObject<GeoJSONSourceRef | null>;
   readonly data: GeoJSON.FeatureCollection;
   readonly events: Pick<
     MapProps,
-    "onDidFinishLoadingMap" | "onRegionWillChange" | "onRegionDidChange"
+    "onDidFinishLoadingMap" | "onDidFinishLoadingStyle" | "onRegionWillChange" | "onRegionDidChange"
   >;
 } {
   const source = useRef<GeoJSONSourceRef>(null);
-  const pulse: PulseEvents = usePinPulse(pins, selectedId, you !== undefined, (id, values) => {
-    // The source is not there before the style loads or after the map has gone.
-    source.current?.setFeatureState({ id }, values).catch(() => undefined);
-  });
+  const pulse: PulseEvents = usePinPulse(
+    pins,
+    selectedId,
+    you !== undefined,
+    (id, values) => {
+      // The source is not there before the style loads or after the map has gone.
+      source.current?.setFeatureState({ id }, values).catch(() => undefined);
+    },
+    still,
+  );
   const key = glowKey(pins, selectedId, you, route);
   const data = useMemo(
     () => glowData(pins, selectedId, you, route) as unknown as GeoJSON.FeatureCollection,
@@ -96,6 +103,8 @@ function useGlow(
   );
   const events = useMemo(
     () => ({
+      // The style loads before the tiles do, and loads again when it changes.
+      onDidFinishLoadingStyle: pulse.loaded,
       onDidFinishLoadingMap: pulse.loaded,
       onRegionWillChange: pulse.moveStart,
       onRegionDidChange: (e: { nativeEvent: { bounds: [number, number, number, number] } }) => {
@@ -143,7 +152,7 @@ export function PriceMap({
     size === undefined ? undefined : framePadding(size, { top: topInset, bottom: bottomInset });
   const bounds = boundsOf(region ?? regionFor(pins, you));
   const ordered = useMemo(() => selectedLast(pins, selectedId), [pins, selectedId]);
-  const glow = useGlow(pins, selectedId, you);
+  const glow = useGlow(pins, selectedId, you, undefined, still);
   // A new style reloads the whole map, so it changes only when the dot moves.
   const [lat, lng] = [you?.lat, you?.lng];
   const look = useMemo(
@@ -238,10 +247,19 @@ export function ExactMap({ location, label, height = 170, from }: ExactMapProps)
     () => [{ ...EXACT_SPOT, lat: location.lat, lng: location.lng }],
     [location.lat, location.lng],
   );
-  const glow = useGlow(spot, EXACT_SPOT.id, from, from === undefined ? undefined : location);
+  const glow = useGlow(spot, EXACT_SPOT.id, from, from === undefined ? undefined : location, true);
+  // The names of areas keep clear of the dot that the driver sets out from.
+  const [lat, lng] = [from?.lat, from?.lng];
+  const look = useMemo(
+    () =>
+      lat === undefined || lng === undefined
+        ? STYLE
+        : (mapStyle(TILE_HOST, { lat, lng }) as MapProps["mapStyle"]),
+    [lat, lng],
+  );
   return (
     <View style={[styles.surface, { height }]} accessibilityLabel={`Map of ${label}`}>
-      <Map style={StyleSheet.absoluteFill} {...LOOK} {...STILL} {...glow.events}>
+      <Map style={StyleSheet.absoluteFill} {...LOOK} mapStyle={look} {...STILL} {...glow.events}>
         <Camera
           initialViewState={
             from === undefined

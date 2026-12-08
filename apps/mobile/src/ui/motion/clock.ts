@@ -1,7 +1,8 @@
 import { useIsFocused } from "expo-router";
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { AccessibilityInfo, AppState, Platform } from "react-native";
 import {
+  type FrameInfo,
   makeMutable,
   type SharedValue,
   useFrameCallback,
@@ -114,7 +115,8 @@ export function useClock(
   until = Number.POSITIVE_INFINITY,
   restart?: unknown,
 ): SharedValue<number> {
-  const clock = useSharedValue(frozenMoment() ?? 0);
+  // The effect below sets the frozen moment; reading it here would read a shared value while rendering.
+  const clock = useSharedValue(0);
   const [ended, setEnded] = useState(false);
   const [epoch, setEpoch] = useState(restart);
   if (epoch !== restart) {
@@ -125,19 +127,25 @@ export function useClock(
   useEffect(() => {
     clock.set(frozenMoment() ?? 0);
   }, [clock, epoch]);
-  const frame = useFrameCallback((info) => {
-    "worklet";
-    const at = frozenAt.get();
-    if (at >= 0) {
-      clock.set(at);
-      return;
-    }
-    // A long gap means the effect was paused or the phone was busy; skip it.
-    const step = Math.min(info.timeSincePreviousFrame ?? 0, 100);
-    const next = Math.min(until, clock.get() + step);
-    clock.set(next);
-    if (next >= until) scheduleOnRN(setEnded, true);
-  }, false);
+  // The callback keeps its identity between renders. Reanimated registers a
+  // new one again, and a fresh registration loses its first frame.
+  const tick = useCallback(
+    (info: FrameInfo) => {
+      "worklet";
+      const at = frozenAt.get();
+      if (at >= 0) {
+        clock.set(at);
+        return;
+      }
+      // A long gap means the effect was paused or the phone was busy; skip it.
+      const step = Math.min(info.timeSincePreviousFrame ?? 0, 100);
+      const next = Math.min(until, clock.get() + step);
+      clock.set(next);
+      if (next >= until) scheduleOnRN(setEnded, true);
+    },
+    [clock, until],
+  );
+  const frame = useFrameCallback(tick, false);
   const active = running && !ended;
   useEffect(() => {
     frame.setActive(active);

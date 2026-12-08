@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 import { Modal, Pressable, StyleSheet, View } from "react-native";
 import Animated, { useAnimatedStyle } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -26,7 +26,14 @@ export interface SheetProps {
 export function Sheet({ open, onClose, title, text, children, testID }: SheetProps) {
   const insets = useSafeAreaInsets();
   const reduced = useReducedMotion();
-  const clock = useClock(open && !reduced, ms.sheet, open);
+  // The sheet springs up each time it opens. Closing leaves it where it rests,
+  // so that it fades out with the scrim.
+  const [seen, setSeen] = useState({ open, opens: 0 });
+  if (seen.open !== open) {
+    // Adjusting state while rendering, as React recommends for a value that follows a prop.
+    setSeen({ open, opens: seen.opens + (open ? 1 : 0) });
+  }
+  const clock = useClock(open && !reduced, ms.sheet, seen.opens);
   const rise = useAnimatedStyle(() => ({
     transform: [{ translateY: sheetRise(clock.value, reduced) }],
   }));

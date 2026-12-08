@@ -32,13 +32,16 @@ export function usePinPulse(
   selectedId: string | undefined,
   you: boolean,
   apply: Apply,
+  /** A map that is a picture: its chargers and its dot hold still, and only a ring moves. */
+  still = false,
 ): PulseEvents {
   const loops = useLoops();
   const reduced = useReducedMotion();
   const [view, setView] = useState<View>();
   const [moving, setMoving] = useState(false);
   // A map takes no feature state until its style has loaded, so the light is drawn again then.
-  const [loaded, setLoaded] = useState(false);
+  // A style that loads again has lost the state, so each load counts.
+  const [loaded, setLoaded] = useState(0);
   const elapsed = useRef(0);
   const latest = useRef(apply);
   useEffect(() => {
@@ -48,11 +51,17 @@ export function usePinPulse(
   const key = pins.map((p) => `${p.id}:${p.light}`).join(",");
   const viewKey = view?.join(",") ?? "";
   useEffect(() => {
+    // A value goes to the map only when it differs from the last one sent:
+    // a halo rests for a quarter of its beat, and a ring for a quarter of its own.
+    const sent = new Map<number, string>();
     const set: Apply = (id, values) => {
+      const text = JSON.stringify(values);
+      if (sent.get(id) === text) return;
+      sent.set(id, text);
       latest.current(id, values);
     };
     const index = new Map(pins.map((p, i) => [p.id, i]));
-    const pulsing = choosePulsing(pins, view, selectedId);
+    const pulsing = still ? [] : choosePulsing(pins, view, selectedId);
     const delays = pulseDelays(pulsing);
     const sel = selectedId === undefined ? undefined : index.get(selectedId);
     const draw = (t: number) => {
@@ -65,13 +74,14 @@ export function usePinPulse(
         set(sel, { s: ring.scale, o: ring.opacity });
       }
       if (you) {
-        const dot = youBreath(t, reduced);
+        const dot = youBreath(t, reduced || still);
         set(YOU_ID, { s: dot.scale, o: dot.opacity });
       }
     };
     // Every charger that stops pulsing settles back to rest.
     for (const [id, fid] of index) if (!pulsing.includes(id)) set(fid, { pulse: 0 });
-    if (reduced || !loops || moving) {
+    // Nothing moves on a still map without a ring.
+    if (reduced || !loops || moving || (still && sel === undefined)) {
       draw(reduced ? 0 : elapsed.current);
       return;
     }
@@ -89,12 +99,12 @@ export function usePinPulse(
     };
     // The pins are named by their key; a new array with the same pins changes nothing.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key, viewKey, selectedId, you, loops, reduced, moving, loaded]);
+  }, [key, viewKey, selectedId, you, loops, reduced, moving, loaded, still]);
 
   return useMemo(
     () => ({
       loaded: () => {
-        setLoaded(true);
+        setLoaded((n) => n + 1);
       },
       moveStart: () => {
         setMoving(true);

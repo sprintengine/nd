@@ -91,15 +91,22 @@ function useGlow(
   selectedId: string | undefined,
   you: LatLng | undefined,
   route?: LatLng,
+  still = false,
 ): Glow {
   const map = useRef<GlMap>(undefined);
-  const pulse = usePinPulse(pins, selectedId, you !== undefined, (id, values) => {
-    try {
-      map.current?.setFeatureState({ source: GLOW_SOURCE, id }, values);
-    } catch {
-      // The map has gone, or has lost its style; there is nothing to light.
-    }
-  });
+  const pulse = usePinPulse(
+    pins,
+    selectedId,
+    you !== undefined,
+    (id, values) => {
+      try {
+        map.current?.setFeatureState({ source: GLOW_SOURCE, id }, values);
+      } catch {
+        // The map has gone, or has lost its style; there is nothing to light.
+      }
+    },
+    still,
+  );
   const key = glowKey(pins, selectedId, you, route);
   const data = useMemo(
     () => glowData(pins, selectedId, you, route),
@@ -277,7 +284,7 @@ export function PriceMap({
     inset: { top: topInset, bottom: bottomInset },
   };
   const ordered = useMemo(() => selectedLast(pins, selectedId), [pins, selectedId]);
-  const glow = useGlow(pins, selectedId, you);
+  const glow = useGlow(pins, selectedId, you, undefined, still);
   return (
     <GlView
       glow={glow}
@@ -340,7 +347,7 @@ export function ExactMap({ location, label, height = 170, from }: ExactMapProps)
     () => [{ ...EXACT_SPOT, lat: location.lat, lng: location.lng }],
     [location.lat, location.lng],
   );
-  const glow = useGlow(spot, EXACT_SPOT.id, from, from === undefined ? undefined : location);
+  const glow = useGlow(spot, EXACT_SPOT.id, from, from === undefined ? undefined : location, true);
   const at = (p: LatLng | undefined) =>
     p === undefined ? "" : `${String(p.lat)},${String(p.lng)}`;
   return (
@@ -353,6 +360,7 @@ export function ExactMap({ location, label, height = 170, from }: ExactMapProps)
             : { bounds: boundsOf(regionFor(spot, from)), padding: EXACT_PADDING }
         }
         frameKey={`${at(location)};${at(from)}`}
+        keepClear={from}
         interactive={false}
         credit
         creditLink

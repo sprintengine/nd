@@ -185,14 +185,30 @@ export function Rolling({
   /** The text's line height, which the figures roll by a share of. */
   readonly line: number;
 }) {
-  const reduced = useReducedMotion();
   const [shown, setShown] = useState<{ now: string; was?: string }>({ now: value });
   if (shown.now !== value) {
     // Adjusting state while rendering, as React recommends for a value that follows a prop.
     setShown({ now: value, was: shown.now });
   }
-  const clock = useClock(shown.was !== undefined && !reduced, ms.kwRoll, shown.now);
-  const rolling = shown.was !== undefined;
+  // Each figure gets a roll of its own, which mounts at the start of the roll.
+  // One roll that started again would show the new figure in place for a frame first.
+  return <Roll key={shown.now} now={shown.now} was={shown.was} style={style} line={line} />;
+}
+
+function Roll({
+  now,
+  was,
+  style,
+  line,
+}: {
+  readonly now: string;
+  readonly was: string | undefined;
+  readonly style: TextStyle;
+  readonly line: number;
+}) {
+  const reduced = useReducedMotion();
+  const rolling = was !== undefined;
+  const clock = useClock(rolling && !reduced, ms.kwRoll);
   const incoming = useAnimatedStyle(() => {
     const r = kwRoll(clock.value, reduced || !rolling);
     return { opacity: r.in.opacity, transform: [{ translateY: r.in.y * line }] };
@@ -205,13 +221,13 @@ export function Rolling({
     <View>
       <Animated.View style={incoming}>
         <T num style={style}>
-          {shown.now}
+          {now}
         </T>
       </Animated.View>
-      {shown.was === undefined ? null : (
+      {was === undefined ? null : (
         <Animated.View style={[styles.was, outgoing]}>
           <T num style={[style, styles.right]}>
-            {shown.was}
+            {was}
           </T>
         </Animated.View>
       )}

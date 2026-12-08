@@ -136,11 +136,12 @@ export const GLOW_LAYERS = [
     type: "circle",
     filter: ["all", kind("pin"), selected],
     paint: {
-      "circle-radius": ["*", 24, state("s", 1)],
+      // Until the pulses say otherwise the ring rests half way out and half seen.
+      "circle-radius": ["*", 24, state("s", 1.6)],
       "circle-opacity": 0,
       "circle-stroke-width": 2,
       "circle-stroke-color": "#ffffff",
-      "circle-stroke-opacity": ["*", 0.8, state("o", 0)],
+      "circle-stroke-opacity": ["*", 0.8, state("o", 0.5)],
     },
   },
 ] as unknown as readonly GlowLayer[];

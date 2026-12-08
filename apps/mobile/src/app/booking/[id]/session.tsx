@@ -119,7 +119,11 @@ export default function Session() {
   const paused = status === "suspended_ev" || status === "suspended_evse";
   const breathing = useBreath(flowing ? "amber" : undefined);
   const wash = useDerivedValue(() => (flowing ? breathing.value : 0.4));
-  useHapticWhen("chargeStarted", status === undefined ? undefined : status === "charging");
+  // A paused charge that resumes has not started, so a pause leaves the last word standing.
+  useHapticWhen(
+    "chargeStarted",
+    status === undefined || paused ? undefined : status === "charging",
+  );
 
   if (data === undefined)
     return (
