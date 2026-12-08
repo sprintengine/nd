@@ -5,7 +5,7 @@ import { ScrollView, StyleSheet, View } from "react-native";
 
 import { ApiError, failureText } from "../../data/api/errors.ts";
 import { useClient, useData } from "../../data/DataProvider.tsx";
-import { freeCancellationUntil } from "../../data/select.ts";
+import { freeCancellationUntil, justConfirmed } from "../../data/select.ts";
 import { EnergyNote, PolicyItem } from "../../features/journey1/parts.tsx";
 import { zappiModel } from "../../features/nearby.tsx";
 import { dayLabel, dayShort, hoursLabel, money, sameDay, timeLabel } from "../../lib/format.ts";
@@ -13,6 +13,7 @@ import { color, font, pad, radius } from "../../theme/tokens.ts";
 import { SectionLabel } from "../../ui/Bits.tsx";
 import { Button } from "../../ui/Button.tsx";
 import { DemoStrip } from "../../ui/DemoStrip.tsx";
+import { haptic } from "../../ui/haptics.ts";
 import { Icon } from "../../ui/Icon.tsx";
 import { Group, Hr, KV, Row } from "../../ui/List.tsx";
 import { LoadFailed } from "../../ui/LoadFailed.tsx";
@@ -101,10 +102,15 @@ export default function Book() {
       )
       .then(
         (booking) => {
-          router.replace(`/booking/${booking.id}/confirmed`);
+          // The booking moment plays only for a booking that is the driver's for certain.
+          const confirmed = justConfirmed(booking);
+          if (confirmed) haptic("booked");
+          router.replace(`/booking/${booking.id}/confirmed${confirmed ? "?just=booked" : ""}`);
         },
         (error: unknown) => {
           setBusy(false);
+          // Only when the server refused it, as when the bank declined the card.
+          if (error instanceof ApiError && error.kind === "problem") haptic("bookingFailed");
           toast(failureText(error, "That didn't work. Try again."));
         },
       );
@@ -166,7 +172,13 @@ export default function Book() {
           <T v="m">{host}'s charger</T>
           <T v="s" style={styles.sumS}>
             {listing.area === null ? "" : `Near ${listing.area} · `}
-            {instant ? "Instant book" : `${host} approves each booking`}
+            {instant ? (
+              <T v="s" tone="accent">
+                Instant book
+              </T>
+            ) : (
+              `${host} approves each booking`
+            )}
           </T>
         </View>
       </View>
