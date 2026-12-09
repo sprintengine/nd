@@ -30,33 +30,6 @@ export function PolicyItem({
   );
 }
 
-/** About how much energy the booked hours give, as an estimate: the price is for the time. */
-export function EnergyNote({
-  maxKw,
-  minutes,
-  estimate = false,
-  style,
-}: {
-  readonly maxKw: number;
-  readonly minutes: number;
-  readonly estimate?: boolean;
-  readonly style?: ViewStyle;
-}) {
-  const hours = minutes / 60;
-  const hoursText = Number.isInteger(hours) ? String(hours) : hours.toFixed(1);
-  return (
-    <View style={[styles.energy, style]}>
-      <Icon name="bolt" color={color.fg2} />
-      <T style={styles.energyText}>
-        {estimate ? "An estimate: " : ""}
-        <T style={styles.energyB}>{maxKw} kW charger</T> · about {Math.round(maxKw)} kWh each hour ·
-        up to about {Math.round(maxKw * hours)} kWh over {hoursText} h. Your car takes what it
-        needs; you pay for the time.
-      </T>
-    </View>
-  );
-}
-
 /** A black 52 pt button floating over a map or a hero. */
 export function FloatButton({
   icon,
