@@ -114,6 +114,27 @@ describe("mock client: the driver's first booking", () => {
     ).rejects.toMatchObject({ code: "slot-taken" });
   });
 
+  it("refuses a booking made under a cutoff that is not the listing's", async () => {
+    const client = createMockClient();
+    const night = nightFrom(client.now(), 2);
+    const [first] = await client.searchChargers({
+      lat: 53.3256,
+      lng: -6.2569,
+      from: night.start.toISOString(),
+      to: night.end.toISOString(),
+    });
+    const listing = await client.charger(first?.id ?? "");
+    await expect(
+      client.createBooking({
+        chargerId: listing.id,
+        from: night.start.toISOString(),
+        to: night.end.toISOString(),
+        vehiclePlate: "26D1",
+        cancellationCutoffMinutes: listing.cancellationCutoffMinutes + 60,
+      }),
+    ).rejects.toMatchObject({ code: "cutoff-changed" });
+  });
+
   it("sends a request when the host approves each booking, and withdraws it", async () => {
     const client = createMockClient({ scenario: "new", clock });
     client.demo.setInstantBook(false);

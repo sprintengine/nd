@@ -935,6 +935,20 @@ export function createMockClient(
       const parsed = createBookingBodySchema.parse(body);
       const c = charger(parsed.chargerId);
       const slot = { start: new Date(parsed.from), end: new Date(parsed.to) };
+      // Every demo listing shows a cutoff of 120 minutes.
+      if (
+        parsed.cancellationCutoffMinutes !== undefined &&
+        parsed.cancellationCutoffMinutes !== 120
+      ) {
+        return Promise.reject(
+          refuse(
+            409,
+            "cutoff-changed",
+            "The host changed their cancellation terms",
+            "Free cancellation for this charger has just changed. Check the new time, then book again.",
+          ),
+        );
+      }
       if (takenSlots(c.id).some((b) => overlaps(b, slot))) {
         return Promise.reject(
           refuse(
