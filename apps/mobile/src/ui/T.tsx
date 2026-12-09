@@ -88,7 +88,21 @@ export function T({ v = "body", tone, w, num, size, center, style, ...rest }: TP
     ...(size === undefined ? {} : { fontSize: size, lineHeight: Math.round(size * 1.3) }),
     ...(center === true ? { textAlign: "center" as const } : {}),
   };
+  // A style that sets its own size without a line height would keep the
+  // variant's, which is shorter than a big figure: iOS then cuts the top off
+  // the glyphs. Give such text a line that fits it.
+  const own = StyleSheet.flatten(style) as TextStyle | undefined;
+  const fit: TextStyle =
+    own?.fontSize !== undefined &&
+    own.lineHeight === undefined &&
+    own.fontSize * 1.2 > variants[v].lineHeight
+      ? { lineHeight: Math.round(own.fontSize * 1.25) }
+      : {};
   return (
-    <Text maxFontSizeMultiplier={1.4} style={[platformText, variants[v], extra, style]} {...rest} />
+    <Text
+      maxFontSizeMultiplier={1.4}
+      style={[platformText, variants[v], extra, style, fit]}
+      {...rest}
+    />
   );
 }
