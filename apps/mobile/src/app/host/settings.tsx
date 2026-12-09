@@ -9,7 +9,7 @@ import { streetOf } from "../../features/journey2/booking-view.ts";
 import { toHostCents } from "../../features/journey3/host.tsx";
 import { agoLabel, money, timeLabel } from "../../lib/format.ts";
 import { color, font, pad, radius } from "../../theme/tokens.ts";
-import { SectionLabel } from "../../ui/Bits.tsx";
+import { Gap } from "../../ui/Bits.tsx";
 import { Button } from "../../ui/Button.tsx";
 import { Stepper, Toggle } from "../../ui/Controls.tsx";
 import { DemoStrip } from "../../ui/DemoStrip.tsx";
@@ -141,7 +141,6 @@ export default function ChargerSettings() {
               : statusLine(ch)}
           </T>
           {stale ? <T style={styles.where}>Last heard from {agoLabel(seen, now)}</T> : null}
-          <T style={styles.where}>{ch.model}</T>
         </View>
         <Zappi
           model="v2"
@@ -151,12 +150,11 @@ export default function ChargerSettings() {
         />
       </View>
 
-      <SectionLabel title="Price" />
+      <Gap size={24} />
       <Group>
         <Row
           label="Price per hour"
           labelSize={17}
-          sub="For each hour booked"
           end={
             <Stepper
               label="price"
@@ -173,24 +171,18 @@ export default function ChargerSettings() {
           }
         />
         <View style={styles.hint}>
-          <KV k="An 8 h night" v={money(price * 8, ch.currency)} />
-          <KV k="To you, after Stripe’s card fee" v={money(toHostCents(price * 8), ch.currency)} />
-          <T style={styles.hintP}>
-            Your Zappi gives about {Math.round(ch.maxKw)} kWh each hour at {ch.maxKw} kW. Drivers
-            see that as an estimate; they pay for the hours they book, however much their car takes.
-          </T>
+          <KV
+            k="An 8 h night pays you, after the card fee of 1.5% and €0.25"
+            v={money(toHostCents(price * 8), ch.currency)}
+          />
         </View>
       </Group>
-      <T style={styles.note}>
-        Stripe’s card fee is 1.5% + €0.25 a booking. NightDock takes no fee.
-      </T>
 
-      <SectionLabel title="When" />
+      <Gap />
       <Group>
         <Row
           label="Hours"
           labelSize={17}
-          sub="Often your night rate"
           end={
             <T num style={styles.endV}>
               {from}–{to}
@@ -237,16 +229,12 @@ export default function ChargerSettings() {
         </View>
       </Group>
 
-      <SectionLabel title="Bookings" />
+      <Gap />
       <Group>
         <Row
           label="Approve each booking"
           labelSize={17}
-          sub={
-            ch.instantBook
-              ? "Off: drivers book straight away"
-              : "On: you approve each request within 24 h"
-          }
+          sub={ch.instantBook ? "Drivers book straight away" : "You answer within 24 h"}
           end={
             <Toggle
               label="Approve each booking"
@@ -260,7 +248,7 @@ export default function ChargerSettings() {
         <Row
           label="Free cancellation"
           labelSize={17}
-          sub="Before the start. Later is charged in full"
+          sub="Before the start"
           end={
             <Stepper
               label="cancellation time"
@@ -278,7 +266,7 @@ export default function ChargerSettings() {
         />
       </Group>
 
-      <SectionLabel title="Charger" />
+      <Gap />
       <Group>
         <View style={styles.details}>
           <Detail k="Model" v={`myenergi ${ch.model}`} />
@@ -294,7 +282,6 @@ export default function ChargerSettings() {
         <Row
           label="Connection details"
           labelSize={17}
-          sub="OCPP server, ChargeboxID and password"
           chevron
           onPress={() => {
             setDetailsOpen(true);
@@ -358,29 +345,21 @@ export default function ChargerSettings() {
           setDetailsOpen(false);
         }}
         title="Connection details"
-        text="These are in your Zappi’s OCPP settings in the myenergi app. The password was shown once, when you connected; to set a new one, connect the charger again."
+        text="These are in your Zappi’s OCPP settings in the myenergi app. The password was shown once, when you connected. To set a new one, connect the charger again."
         testID="sheet-connection"
       >
         <View style={styles.sheetRows}>
           <KV k="ChargeboxID" v={ch.chargeboxId} />
           <KV k="Status" v={ch.status === "online" ? "Connected" : ch.status} />
         </View>
-        <View style={styles.stack}>
-          <Button
-            label="Connect again"
-            kind="outline"
-            onPress={() => {
-              setDetailsOpen(false);
-              router.push("/host/connect");
-            }}
-          />
-          <Button
-            label="Close"
-            onPress={() => {
-              setDetailsOpen(false);
-            }}
-          />
-        </View>
+        <Button
+          label="Connect again"
+          kind="outline"
+          onPress={() => {
+            setDetailsOpen(false);
+            router.push("/host/connect");
+          }}
+        />
       </Sheet>
     </Screen>
   );
@@ -390,7 +369,7 @@ function statusLine(ch: HostCharger): string {
   switch (ch.status) {
     case "online":
       return ch.acceptingBookings
-        ? "Available · locked until a booking starts"
+        ? "Available, and locked until a booking starts"
         : "Not taking bookings";
     case "offline":
       return "Offline";
@@ -467,14 +446,6 @@ const styles = StyleSheet.create({
   light: { marginTop: 6, fontFamily: font.medium, fontSize: 15 },
   where: { marginTop: 2, fontFamily: font.regular, fontSize: 14, color: color.fg2 },
   hint: { paddingTop: 4, paddingBottom: 14, paddingHorizontal: 20 },
-  hintP: { marginTop: 6, fontFamily: font.regular, fontSize: 14, lineHeight: 20, color: color.fg2 },
-  note: {
-    paddingTop: 10,
-    paddingHorizontal: pad,
-    fontFamily: font.regular,
-    fontSize: 13,
-    color: color.fg3,
-  },
   endV: { fontFamily: font.regular, fontSize: 15, color: color.fg },
   wrap: { paddingVertical: 18, paddingHorizontal: 8, gap: 14 },
   wrapBody: { paddingHorizontal: 12 },
@@ -511,5 +482,4 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
   },
   hourL: { flexDirection: "row", alignItems: "center", gap: 12 },
-  stack: { gap: 12 },
 });

@@ -25,7 +25,7 @@ import {
   weekdayLong,
 } from "../lib/format.ts";
 import { color, font, pad, radius } from "../theme/tokens.ts";
-import { Avatar, SectionLabel } from "../ui/Bits.tsx";
+import { Avatar, Gap } from "../ui/Bits.tsx";
 import { Button } from "../ui/Button.tsx";
 import { Tabs } from "../ui/Controls.tsx";
 import { Group, KV, Row } from "../ui/List.tsx";
@@ -167,7 +167,7 @@ function HostList({
     <View>
       {live.length === 0 ? null : (
         <>
-          <SectionLabel title="Now" />
+          <Gap size={24} />
           <Group>
             {live.map((b) => (
               <Row
@@ -188,7 +188,6 @@ function HostList({
                   <T style={{ color: color.busy }}>Charging</T> until{" "}
                   {timeLabel(new Date(b.end), b.timezone)}
                 </Sub>
-                <DriverLine driver={b.driver} />
               </Row>
             ))}
           </Group>
@@ -197,7 +196,7 @@ function HostList({
 
       {requests.length === 0 ? null : (
         <>
-          <SectionLabel title="Requests" />
+          <Gap size={24} />
           <Group>
             {requests.map((b) => {
               const by = requestExpiresAt(new Date(b.createdAt), new Date(b.start));
@@ -227,7 +226,7 @@ function HostList({
 
       {upcoming.length === 0 ? null : (
         <>
-          <SectionLabel title="Upcoming" />
+          <Gap size={24} />
           <Group>
             {upcoming.map((b) => (
               <Row
@@ -241,7 +240,6 @@ function HostList({
                 chevron
               >
                 <Sub>{`${dayLabel(new Date(b.start), b.timezone)}, ${rangeLabel(new Date(b.start), new Date(b.end), b.timezone)}`}</Sub>
-                <DriverLine driver={b.driver} />
               </Row>
             ))}
           </Group>
@@ -250,7 +248,7 @@ function HostList({
 
       {done.length === 0 ? null : (
         <>
-          <SectionLabel title="Past" />
+          <Gap size={24} />
           <Group>
             {done.map((b) => {
               const day = dayLabel(new Date(b.start), b.timezone);
@@ -299,7 +297,6 @@ function HostList({
                   end={end}
                 >
                   <Sub>{sub}</Sub>
-                  <DriverLine driver={b.driver} />
                 </Row>
               );
             })}
@@ -433,7 +430,7 @@ function DriverList({
     <View>
       {tonight.length === 0 ? null : (
         <>
-          <SectionLabel title="Tonight" />
+          <Gap size={24} />
           <Group>
             {tonight.map((b) => (
               <Row
@@ -447,7 +444,7 @@ function DriverList({
                 chevron
               >
                 <Sub>
-                  {rangeLabel(new Date(b.start), new Date(b.end), b.timezone)}
+                  Tonight, {rangeLabel(new Date(b.start), new Date(b.end), b.timezone)}
                   {b.address === null ? "" : ` · ${b.address.split(",")[0] ?? ""}`}
                 </Sub>
                 <Sub>{money(b.payment?.amountCents ?? b.quotedAmountCents, b.currency)} held</Sub>
@@ -459,7 +456,7 @@ function DriverList({
 
       {upcoming.length === 0 ? null : (
         <>
-          <SectionLabel title="Upcoming" />
+          <Gap size={24} />
           <Group>
             {upcoming.map((b) => {
               const until = freeCancellationUntil(new Date(b.start), b.cancellationCutoffMinutes);
@@ -490,7 +487,7 @@ function DriverList({
 
       {done.length === 0 ? null : (
         <>
-          <SectionLabel title="Past" />
+          <Gap size={24} />
           <Group>
             {done.map((b) => {
               const day = dayLabel(new Date(b.start), b.timezone);
@@ -525,7 +522,6 @@ function DriverList({
               );
             })}
           </Group>
-          <T style={styles.foot}>Amounts are what you paid.</T>
         </>
       )}
 

@@ -4,7 +4,7 @@ import { Linking, StyleSheet, View } from "react-native";
 import { useData } from "../data/DataProvider.tsx";
 import { Questions, Sub } from "../features/journey4/parts.tsx";
 import { pad } from "../theme/tokens.ts";
-import { SectionLabel } from "../ui/Bits.tsx";
+import { Gap } from "../ui/Bits.tsx";
 import { Group, Row } from "../ui/List.tsx";
 import { Screen } from "../ui/Screen.tsx";
 import { T } from "../ui/T.tsx";
@@ -35,7 +35,7 @@ const PAYING = [
 const HOSTING = [
   [
     "What can I earn from my charger?",
-    "Your charger sits idle most of the day and night. Drivers who can't charge at home book it by the hour, at a price you set. You get the price less Stripe's card fee of 1.5% + €0.25: on a €20.00 booking that's €19.45. NightDock takes no fee.",
+    "Your charger sits idle most of the day and night. Drivers who can't charge at home book it by the hour, at a price you set. You get the price less Stripe's card fee of 1.5% and €0.25: on a €20.00 booking that's €19.45. NightDock takes no fee.",
   ],
   [
     "Which chargers can be shared?",
@@ -64,14 +64,14 @@ export default function Help() {
   const { data: isHost } = useData(async (c) => (await c.me()).isHost, []);
   return (
     <Screen testID="screen-help">
-      <TopBar title="Help" />
+      <TopBar />
       <View style={styles.hd}>
         <T v="xl" accessibilityRole="header">
           How can we help?
         </T>
       </View>
 
-      <SectionLabel title="A booking" />
+      <Gap size={16} />
       <Group>
         <Row
           icon="calendar"
@@ -96,11 +96,11 @@ export default function Help() {
         />
       </Group>
 
-      <SectionLabel title="Paying" />
+      <Gap />
       <Questions items={PAYING} />
-      <SectionLabel title="Hosting" />
+      <Gap />
       <Questions items={HOSTING} />
-      <SectionLabel title="Reviews" />
+      <Gap />
       <Questions items={REVIEWS} />
 
       <Group style={styles.contact}>
@@ -123,5 +123,5 @@ export default function Help() {
 
 const styles = StyleSheet.create({
   hd: { paddingVertical: 8, paddingHorizontal: pad },
-  contact: { marginTop: 28 },
+  contact: { marginTop: 32 },
 });
