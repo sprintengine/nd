@@ -16,8 +16,8 @@ import { Screen } from "../../ui/Screen.tsx";
 import { T } from "../../ui/T.tsx";
 import { Tap } from "../../ui/Tap.tsx";
 import { IconButton } from "../../ui/TopBar.tsx";
-import { SEARCH_CENTRE } from "../location.ts";
 import { MapCard, NearbyGroup, SeeAll } from "../nearby.tsx";
+import { useSearchCentre } from "../useSearchCentre.ts";
 import { HomeSwitch } from "./HomeSwitch.tsx";
 
 const HOW: readonly { readonly icon: IconName; readonly title: string; readonly sub: string }[] = [
@@ -40,17 +40,21 @@ const HOW: readonly { readonly icon: IconName; readonly title: string; readonly 
 
 /** Home for someone with no charger and nothing booked: find a charger for tonight. */
 export function HomeNew() {
-  const { data, error, reload } = useData(async (client) => {
-    const now = client.now();
-    const tonight = nightFrom(now);
-    const chargers = await client.searchChargers({
-      lat: SEARCH_CENTRE.lat,
-      lng: SEARCH_CENTRE.lng,
-      from: tonight.start.toISOString(),
-      to: tonight.end.toISOString(),
-    });
-    return { now, chargers };
-  }, []);
+  const centre = useSearchCentre();
+  const { data, error, reload } = useData(
+    async (client) => {
+      const now = client.now();
+      const tonight = nightFrom(now);
+      const chargers = await client.searchChargers({
+        lat: centre.lat,
+        lng: centre.lng,
+        from: tonight.start.toISOString(),
+        to: tonight.end.toISOString(),
+      });
+      return { now, chargers };
+    },
+    [centre],
+  );
   const nights = data === undefined ? [] : [1, 2, 3, 4, 5, 6].map((i) => nightFrom(data.now, i));
 
   return (

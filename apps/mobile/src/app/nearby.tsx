@@ -8,8 +8,9 @@ import { failureText } from "../data/api/errors.ts";
 import { useClient, useData } from "../data/DataProvider.tsx";
 import { nightFrom } from "../data/select.ts";
 import { FloatButton } from "../features/journey1/parts.tsx";
-import { deviceLocation, SEARCH_CENTRE } from "../features/location.ts";
+import { deviceLocation, LocationError } from "../features/location.ts";
 import { cableLabel, pinsFor, zappiModel } from "../features/nearby.tsx";
+import { useSearchCentre } from "../features/useSearchCentre.ts";
 import { dayShort, hoursLabel, money, rangeLabel, walkMinutes } from "../lib/format.ts";
 import { color, font, pad, radius } from "../theme/tokens.ts";
 import { Rating } from "../ui/Bits.tsx";
@@ -44,6 +45,8 @@ type FilterKey = (typeof FILTERS)[number]["key"];
 
 /** The full map of chargers free for a night, with the list (or one charger) in a sheet. */
 export default function Nearby() {
+  // The map is where the app asks for the device's location, the first time it opens.
+  const centre = useSearchCentre({ ask: true });
   const params = useLocalSearchParams<{ night?: string }>();
   const offset = Math.max(0, Math.min(6, Number(params.night ?? "0") || 0));
   const insets = useSafeAreaInsets();
@@ -75,14 +78,14 @@ export default function Nearby() {
     async (client) => {
       const night = nightFrom(client.now(), offset);
       const chargers = await client.searchChargers({
-        lat: SEARCH_CENTRE.lat,
-        lng: SEARCH_CENTRE.lng,
+        lat: centre.lat,
+        lng: centre.lng,
         from: night.start.toISOString(),
         to: night.end.toISOString(),
       });
       return { night, chargers };
     },
-    [offset],
+    [offset, centre],
   );
 
   const all = data?.chargers ?? [];
@@ -105,7 +108,7 @@ export default function Nearby() {
             pins={pinsFor(shown)}
             selectedId={picked}
             onSelect={setPicked}
-            you={SEARCH_CENTRE}
+            you={centre}
             topInset={top + 52}
             bottomInset={sheetHeight}
           />
@@ -143,7 +146,11 @@ export default function Nearby() {
               toast("Centred on you");
             },
             (error: unknown) => {
-              toast(failureText(error, "Couldn't find where you are."));
+              toast(
+                error instanceof LocationError
+                  ? error.message
+                  : failureText(error, "Couldn't find where you are."),
+              );
             },
           );
         }}

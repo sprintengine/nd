@@ -24,35 +24,39 @@ import { Zappi } from "../../ui/Zappi.tsx";
 import { streetOf } from "../journey2/booking-view.ts";
 import { ScaledZappi } from "../journey2/ScaledZappi.tsx";
 import { lightFor } from "../journey3/host.tsx";
-import { SEARCH_CENTRE } from "../location.ts";
 import { MapCard, NearbyGroup, SeeAll } from "../nearby.tsx";
+import { useSearchCentre } from "../useSearchCentre.ts";
 import { HomeSwitch } from "./HomeSwitch.tsx";
 
 const DAY = 86_400_000;
 
 /** The host's home: their charger, tonight's session, requests, earnings and chargers nearby. */
 export function HostHome() {
+  const centre = useSearchCentre();
   const [chooser, setChooser] = useState(false);
-  const { data, error, reload } = useData(async (client) => {
-    const now = client.now();
-    const night = nightFrom(now);
-    const [dash, { pending }, bookings, nearby] = await Promise.all([
-      client.hostDashboard(),
-      client.pendingReviews(),
-      client.hostBookings(),
-      client.searchChargers({
-        lat: SEARCH_CENTRE.lat,
-        lng: SEARCH_CENTRE.lng,
-        from: night.start.toISOString(),
-        to: night.end.toISOString(),
-      }),
-    ]);
-    const card = dash.chargers[0];
-    const charger = card === undefined ? undefined : await client.hostCharger(card.id);
-    const live = dash.tonight.find((b) => b.status === "active" || b.status === "arrived");
-    const session = live === undefined ? undefined : await client.session(live.id);
-    return { now, dash, pending, bookings, nearby, card, charger, live, session };
-  }, []);
+  const { data, error, reload } = useData(
+    async (client) => {
+      const now = client.now();
+      const night = nightFrom(now);
+      const [dash, { pending }, bookings, nearby] = await Promise.all([
+        client.hostDashboard(),
+        client.pendingReviews(),
+        client.hostBookings(),
+        client.searchChargers({
+          lat: centre.lat,
+          lng: centre.lng,
+          from: night.start.toISOString(),
+          to: night.end.toISOString(),
+        }),
+      ]);
+      const card = dash.chargers[0];
+      const charger = card === undefined ? undefined : await client.hostCharger(card.id);
+      const live = dash.tonight.find((b) => b.status === "active" || b.status === "arrived");
+      const session = live === undefined ? undefined : await client.session(live.id);
+      return { now, dash, pending, bookings, nearby, card, charger, live, session };
+    },
+    [centre],
+  );
 
   const glow = useBreath(data === undefined ? undefined : lightOf(lightFor(data.card?.pill)));
 

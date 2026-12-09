@@ -14,7 +14,7 @@ import { PriceMap } from "../ui/Maps";
 import { T } from "../ui/T.tsx";
 import { Tap } from "../ui/Tap.tsx";
 import { Zappi } from "../ui/Zappi.tsx";
-import { SEARCH_CENTRE } from "./location.ts";
+import { useSearchCentre } from "./useSearchCentre.ts";
 
 /** "Tethered", or "Bring a cable" for a socket. */
 export function cableLabel(connector: "tethered" | "untethered"): string {
@@ -93,8 +93,9 @@ export function NearbyGroup({ chargers }: { readonly chargers: readonly ChargerS
  * without covering each other.
  */
 export function MapCard({ chargers }: { readonly chargers: readonly ChargerSearchResult[] }) {
+  const centre = useSearchCentre();
   const pins = pinsFor(chargers.slice(0, 3));
-  const region = regionFor(pins, SEARCH_CENTRE);
+  const region = regionFor(pins, centre);
   return (
     <Tap
       accessibilityRole="button"
@@ -105,7 +106,7 @@ export function MapCard({ chargers }: { readonly chargers: readonly ChargerSearc
       }}
       style={styles.mapcard}
     >
-      <PriceMap pins={pins} still you={SEARCH_CENTRE} region={region} />
+      <PriceMap pins={pins} still you={centre} region={region} />
     </Tap>
   );
 }
