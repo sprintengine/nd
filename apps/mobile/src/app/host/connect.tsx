@@ -1,44 +1,66 @@
-import type { ChargerCredentials } from "@nd/domain";
+import { type ChargerCredentials, createChargerBodySchema } from "@nd/domain";
 import * as Clipboard from "expo-clipboard";
 import { router } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, StyleSheet, View } from "react-native";
 
-import { ApiError, failureText } from "../../data/api/errors.ts";
+import { failureText } from "../../data/api/errors.ts";
 import { useClient, useData, useNow } from "../../data/DataProvider.tsx";
 import { CloseBar, Fact, Pulse } from "../../features/journey4/parts.tsx";
+import { deviceLocation, type LatLng, LocationError } from "../../features/location.ts";
 import { clockLabel } from "../../lib/format.ts";
 import { color, font, pad, radius } from "../../theme/tokens.ts";
 import { Button } from "../../ui/Button.tsx";
+import { Chip, Field } from "../../ui/Controls.tsx";
 import { DemoStrip } from "../../ui/DemoStrip.tsx";
 import { Icon } from "../../ui/Icon.tsx";
+import { ExactMap } from "../../ui/Maps.tsx";
 import { Screen } from "../../ui/Screen.tsx";
 import { T } from "../../ui/T.tsx";
 import { useToast } from "../../ui/Toast.tsx";
 import { IconButton } from "../../ui/TopBar.tsx";
 import { Zappi } from "../../ui/Zappi.tsx";
 
-type Pane = "form" | "waiting" | "connected" | "error";
+type Pane = "details" | "form" | "waiting" | "connected" | "error";
 
-// The demo's charger. A later stage collects these in step 1 ("Your details"):
-// the serial, the cable, and the home's address and exact position (shown to
-// drivers only once booked). Until then only the mock registers a charger, so
-// demo details never reach the API.
-const DEMO_DETAILS = {
+interface Details {
+  readonly serial: string;
+  readonly model: "zappi" | "zappi_glo";
+  readonly connectorType: "tethered" | "untethered";
+  readonly address: string;
+  readonly location: LatLng | undefined;
+}
+
+const EMPTY: Details = {
+  serial: "",
+  model: "zappi",
+  connectorType: "tethered",
+  address: "",
+  location: undefined,
+};
+
+// The demo's charger, already filled in on the mock so the demo can be tapped through.
+const DEMO_DETAILS: Details = {
   serial: "21048731",
   model: "zappi",
   connectorType: "tethered",
   address: "14 Larch Grove, Ranelagh, Dublin 6",
   location: { lat: 53.3247, lng: -6.2531 },
-} as const;
+};
 
 const STEPS = ["Your details", "Connect charger", "Price and hours"] as const;
 
-/** Becoming a host: enter three values in the charger maker's app, then wait for the charger to connect. */
+/**
+ * Becoming a host: say which charger it is and where, enter three values in
+ * the charger maker's app, then wait for the charger to connect.
+ */
 export default function Connect() {
   const client = useClient();
   const toast = useToast();
-  const [pane, setPane] = useState<Pane>("form");
+  const [pane, setPane] = useState<Pane>("details");
+  const [details, setDetails] = useState<Details>(client.kind === "mock" ? DEMO_DETAILS : EMPTY);
+  const [busy, setBusy] = useState(false);
+  const [locating, setLocating] = useState(false);
   const [firmware, setFirmware] = useState<string | null>(null);
   const [waitStart, setWaitStart] = useState(() => client.now());
   const attempt = useRef(0);
@@ -47,29 +69,66 @@ export default function Connect() {
   const [creds, setCreds] = useState<ChargerCredentials | undefined>();
   const { data: outcome } = useData((c) => Promise.resolve(c.demo?.onboardingOutcome), []);
 
-  // Creating the charger issues its OCPP password, which is shown only once: do it once.
   useEffect(() => {
-    let live = true;
-    const details =
-      client.kind === "mock"
-        ? Promise.resolve(DEMO_DETAILS)
-        : Promise.reject(ApiError.notAvailableYet("charger-details"));
-    details
-      .then((body) => client.createCharger(body))
-      .then(
-        (created) => {
-          if (live) setCreds(created);
-        },
-        (error: unknown) => {
-          if (live) toast(failureText(error, "Couldn't set up the charger. Try again."));
-        },
-      );
     const attempts = attempt;
     return () => {
-      live = false;
       attempts.current += 1;
     };
-  }, [client, toast]);
+  }, []);
+
+  // The home's exact position is where the host is standing: by their charger.
+  function locate() {
+    setLocating(true);
+    deviceLocation(client).then(
+      (location) => {
+        setLocating(false);
+        setDetails((d) => ({ ...d, location }));
+      },
+      (error: unknown) => {
+        setLocating(false);
+        toast(error instanceof LocationError ? error.message : "Couldn't find where you are.");
+      },
+    );
+  }
+
+  // Creating the charger issues its OCPP password, which is shown only once.
+  function register() {
+    if (!/^\d{8}$/.test(details.serial.trim())) {
+      toast("The serial number is 8 digits. It's on the Zappi's front, and in the myenergi app.");
+      return;
+    }
+    if (details.address.trim() === "") {
+      toast("Add the address where the charger is.");
+      return;
+    }
+    if (details.location === undefined) {
+      toast("Stand by your charger and tap “Use where I am now”.");
+      return;
+    }
+    const body = createChargerBodySchema.safeParse({
+      serial: details.serial.trim(),
+      model: details.model,
+      connectorType: details.connectorType,
+      address: details.address,
+      location: details.location,
+    });
+    if (!body.success) {
+      toast("Check the details and try again.");
+      return;
+    }
+    setBusy(true);
+    client.createCharger(body.data).then(
+      (created) => {
+        setBusy(false);
+        setCreds(created);
+        setPane("form");
+      },
+      (error: unknown) => {
+        setBusy(false);
+        toast(failureText(error, "Couldn't set up the charger. Try again."));
+      },
+    );
+  }
 
   function connect(credentials: ChargerCredentials) {
     const mine = ++attempt.current;
@@ -99,7 +158,9 @@ export default function Connect() {
   };
 
   const dock =
-    pane === "form" ? (
+    pane === "details" ? (
+      <Button label="Next: connect charger" busy={busy} onPress={register} />
+    ) : pane === "form" ? (
       <Button
         label="I’ve entered them"
         testID="I've entered them"
@@ -139,7 +200,86 @@ export default function Connect() {
   return (
     <Screen testID="screen-connect" dock={dock}>
       <CloseBar title="Share your charger" />
-      <Progress connected={pane === "connected"} />
+      <Progress step={pane === "details" ? 0 : pane === "connected" ? 2 : 1} />
+
+      {pane === "details" ? (
+        <View>
+          <View style={styles.intro}>
+            <T v="l" accessibilityRole="header">
+              Your charger
+            </T>
+            <T v="s" style={styles.introText}>
+              Drivers see the address and the exact spot only once they have booked.
+            </T>
+          </View>
+          <View style={styles.fields}>
+            <Field
+              value={details.serial}
+              onChange={(serial) => {
+                setDetails((d) => ({ ...d, serial }));
+              }}
+              placeholder="Serial number, 8 digits"
+              testID="Serial number"
+              maxLength={8}
+              digits
+            />
+            <View style={styles.cable}>
+              <Chip
+                label="Zappi v2.1"
+                pressed={details.model === "zappi"}
+                onPress={() => {
+                  setDetails((d) => ({ ...d, model: "zappi" }));
+                }}
+              />
+              <Chip
+                label="Zappi GLO"
+                pressed={details.model === "zappi_glo"}
+                onPress={() => {
+                  setDetails((d) => ({ ...d, model: "zappi_glo" }));
+                }}
+              />
+            </View>
+            <View style={styles.cable}>
+              <Chip
+                label="Tethered"
+                pressed={details.connectorType === "tethered"}
+                onPress={() => {
+                  setDetails((d) => ({ ...d, connectorType: "tethered" }));
+                }}
+              />
+              <Chip
+                label="Untethered"
+                pressed={details.connectorType === "untethered"}
+                onPress={() => {
+                  setDetails((d) => ({ ...d, connectorType: "untethered" }));
+                }}
+              />
+            </View>
+            <Field
+              value={details.address}
+              onChange={(address) => {
+                setDetails((d) => ({ ...d, address }));
+              }}
+              placeholder="Address"
+              maxLength={300}
+              capitals="words"
+            />
+            {details.location === undefined ? null : (
+              <View style={styles.spot}>
+                <ExactMap location={details.location} label="Your charger" height={150} />
+              </View>
+            )}
+            <Button
+              label={details.location === undefined ? "Use where I am now" : "Set the spot again"}
+              testID="Use where I am now"
+              kind="outline"
+              busy={locating}
+              onPress={locate}
+            />
+            <T v="s">Stand by your charger when you tap, so drivers are sent to the right spot.</T>
+          </View>
+        </View>
+      ) : null}
 
       {pane === "form" ? (
         <View>
@@ -199,7 +339,12 @@ export default function Connect() {
         <View style={styles.mid} accessibilityLiveRegion="polite">
           <View style={styles.beacon}>
             <Pulse />
-            <Zappi model="v2" finish="white" state="offline" size="md" />
+            <Zappi
+              model={details.model === "zappi" ? "v2" : "glo"}
+              finish="white"
+              state="offline"
+              size="md"
+            />
           </View>
           <T v="l" center style={styles.midTitle}>
             Waiting for your Zappi…
@@ -216,17 +361,27 @@ export default function Connect() {
       {pane === "connected" ? (
         <View style={styles.mid} accessibilityLiveRegion="polite">
           <View style={styles.beacon}>
-            <Zappi model="v2" finish="white" state="available" size="md" />
+            <Zappi
+              model={details.model === "zappi" ? "v2" : "glo"}
+              finish="white"
+              state="available"
+              size="md"
+            />
           </View>
           <T v="l" center style={styles.midTitle}>
             Connected
           </T>
           <T v="s" center style={styles.midText}>
-            Zappi v2.1{firmware === null ? "" : ` · firmware ${firmware}`}
+            {details.model === "zappi" ? "Zappi v2.1" : "Zappi GLO"}
+            {firmware === null ? "" : ` · firmware ${firmware}`}
           </T>
           <View style={styles.summary}>
-            <SummaryRow k="Serial" v={DEMO_DETAILS.serial} />
-            <SummaryRow k="Cable" v="Tethered" divided />
+            <SummaryRow k="Serial" v={details.serial} />
+            <SummaryRow
+              k="Cable"
+              v={details.connectorType === "tethered" ? "Tethered" : "Untethered"}
+              divided
+            />
             <SummaryRow k="Now" v="Available · locked" ok divided />
           </View>
           <T v="xs" center style={styles.note}>
@@ -238,7 +393,12 @@ export default function Connect() {
       {pane === "error" ? (
         <View style={styles.mid} accessibilityLiveRegion="polite">
           <View style={styles.beacon}>
-            <Zappi model="v2" finish="white" state="offline" size="md" />
+            <Zappi
+              model={details.model === "zappi" ? "v2" : "glo"}
+              finish="white"
+              state="offline"
+              size="md"
+            />
           </View>
           <T v="l" center style={styles.midTitle}>
             This Zappi is connected to another service
@@ -257,10 +417,10 @@ export default function Connect() {
   );
 }
 
-function Progress({ connected }: { readonly connected: boolean }) {
+function Progress({ step }: { readonly step: 0 | 1 | 2 }) {
   const [width, setWidth] = useState(0);
-  // Step 1 is done; step 2 is current until the charger connects, then step 3.
-  const states = ["done", connected ? "done" : "now", connected ? "now" : "todo"] as const;
+  // The steps before the current one are done, and those after it are still to do.
+  const states = [0, 1, 2].map((i) => (i < step ? "done" : i === step ? "now" : "todo"));
   const third = width / 3;
   return (
     <View
@@ -405,6 +565,9 @@ const styles = StyleSheet.create({
     color: color.fg3,
     textAlign: "center",
   },
+  fields: { paddingHorizontal: pad, gap: 14 },
+  cable: { flexDirection: "row", gap: 10 },
+  spot: { borderRadius: radius.m, overflow: "hidden" },
   intro: { paddingTop: 28, paddingBottom: 20, paddingHorizontal: pad },
   introText: { marginTop: 10, fontSize: 16, lineHeight: 24 },
   group: {
