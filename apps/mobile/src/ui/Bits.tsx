@@ -97,6 +97,14 @@ export function SectionHeading({
   );
 }
 
+/**
+ * The space between two groups on a page. Groups are told apart by space and
+ * order, not by small labels over them, so every page uses this one gap.
+ */
+export function Gap({ size = 32 }: { readonly size?: number }) {
+  return <View style={{ height: size }} />;
+}
+
 /** A small grey label with a rule running to the right. */
 export function SectionLabel({ title }: { readonly title: string }) {
   return (

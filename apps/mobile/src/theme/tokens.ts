@@ -19,7 +19,8 @@ export const color = {
   outlineStrong: "#4a4c51",
   fg: "#f4f5f6",
   fg2: "#a4a7ad",
-  fg3: "#6c7077",
+  /** The faintest text. It still reads at 4.5 to 1 on a card, the WCAG AA level for body text. */
+  fg3: "#8b8f96",
   accent: light.green.hex,
   accentInk: "#04170e",
   accentSoft: "rgba(61,220,151,0.14)",

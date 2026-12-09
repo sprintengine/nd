@@ -31,7 +31,7 @@ export function Chip({
       testID={label}
       style={[styles.chip, pressed && styles.chipOn]}
     >
-      <T style={styles.chipText}>{label}</T>
+      <T style={[styles.chipText, pressed && styles.chipTextOn]}>{label}</T>
     </Tap>
   );
 }
@@ -300,8 +300,10 @@ const styles = StyleSheet.create({
     borderColor: color.outline,
     justifyContent: "center",
   },
-  chipOn: { backgroundColor: color.card2, borderColor: color.card2 },
+  // Chosen is white with black text, like the night tiles on the book screen.
+  chipOn: { backgroundColor: color.fg, borderColor: color.fg },
   chipText: { fontFamily: font.medium, fontSize: 15, color: color.fg },
+  chipTextOn: { color: "#000000" },
   toggle: { width: 52, height: 32, borderRadius: 99, backgroundColor: "#45474c", padding: 3 },
   toggleOn: { backgroundColor: color.accent },
   knob: { width: 26, height: 26, borderRadius: 13, backgroundColor: "#ffffff" },
