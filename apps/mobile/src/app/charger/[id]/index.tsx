@@ -5,9 +5,9 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useData } from "../../../data/DataProvider.tsx";
 import { freeCancellationUntil } from "../../../data/select.ts";
-import { EnergyNote, FloatButton, PolicyItem } from "../../../features/journey1/parts.tsx";
+import { FloatButton, PolicyItem } from "../../../features/journey1/parts.tsx";
 import { ScaledZappi } from "../../../features/journey2/ScaledZappi.tsx";
-import { cableLabel, zappiModel } from "../../../features/nearby.tsx";
+import { zappiModel } from "../../../features/nearby.tsx";
 import { useSearchCentre } from "../../../features/useSearchCentre.ts";
 import {
   dateLabel,
@@ -21,7 +21,7 @@ import {
   walkMinutes,
 } from "../../../lib/format.ts";
 import { color, font, pad, radius } from "../../../theme/tokens.ts";
-import { SectionLabel, Stars } from "../../../ui/Bits.tsx";
+import { Stars } from "../../../ui/Bits.tsx";
 import { Button } from "../../../ui/Button.tsx";
 import { Fade } from "../../../ui/Fade.tsx";
 import { Icon } from "../../../ui/Icon.tsx";
@@ -94,13 +94,12 @@ export default function Charger() {
         slot === undefined ? undefined : (
           <View>
             <Button
-              label={`Book ${nightName}`}
-              trailing={money(total, listing.currency ?? "EUR")}
+              label={`Book ${nightName} for ${money(total, listing.currency ?? "EUR")}`}
               onPress={book}
               testID="Book"
             />
             <T v="xs" center style={styles.dockNote}>
-              Held on your card at booking, charged after the session
+              Held on your card when you book, charged after the session.
             </T>
           </View>
         )
@@ -120,7 +119,7 @@ export default function Charger() {
           finish={listing.finish}
           state="available"
           tethered={listing.connectorType === "tethered"}
-          width={height < 760 ? 206 : 260}
+          width={height < 760 ? 140 : 168}
           {...(free ? { lamp: glow } : {})}
         />
       </View>
@@ -160,6 +159,22 @@ export default function Charger() {
           <T v="s">{listing.model}</T>
         </View>
 
+        <View style={styles.price}>
+          <T num style={styles.priceB}>
+            {money(price, listing.currency ?? "EUR")}
+          </T>
+          <T style={styles.priceS}>per hour</T>
+        </View>
+        {slot === undefined ? null : (
+          <T style={styles.tonight}>
+            <T num style={styles.tonightB}>
+              {money(total, listing.currency ?? "EUR")}
+            </T>{" "}
+            for all {hoursLabel(minutes)} {tonight ? "tonight" : `on ${nightName}`}, with no service
+            fee
+          </T>
+        )}
+
         <View style={styles.approx}>
           <View style={styles.approxMap}>
             <PriceMap
@@ -188,81 +203,46 @@ export default function Charger() {
           <View style={styles.flex}>
             <T style={styles.approxT}>{nearLabel(listing.area)}</T>
             <T style={styles.approxS}>
-              {listing.area === null
-                ? "Exact address after booking"
-                : "Approximate location · exact address after booking"}
+              About a {walkMinutes(distanceM)} min walk. Exact address after booking.
             </T>
-            <T style={styles.approxS}>About a {walkMinutes(distanceM)} min walk</T>
             <MapCredit inline />
           </View>
         </View>
 
-        <View style={styles.price}>
-          <T num style={styles.priceB}>
-            {money(price, listing.currency ?? "EUR")}
-          </T>
-          <T style={styles.priceS}>per hour</T>
-        </View>
-        {slot === undefined ? null : (
-          <T style={styles.tonight}>
-            All of {nightName}, {hoursLabel(minutes)}:{" "}
-            <T num style={styles.tonightB}>
-              {money(total, listing.currency ?? "EUR")}
-            </T>{" "}
-            · no service fee
-          </T>
-        )}
-        <EnergyNote maxKw={listing.maxKw} minutes={minutes} style={styles.energy} />
-
-        <View style={styles.facts}>
-          <Fact b={`${String(listing.maxKw)} kW`} s="Single-phase" />
-          <Fact
-            b={cableLabel(listing.connectorType)}
-            s={listing.connectorType === "tethered" ? "Type 2 cable fitted" : "Type 2 socket"}
-            right
+        <View style={styles.policy}>
+          <PolicyItem
+            icon="plug"
+            title={`${listing.connectorType === "tethered" ? "Type 2 cable fitted" : "Type 2 socket, bring your cable"}, ${String(listing.maxKw)} kW`}
+            sub={`About ${String(Math.round(listing.maxKw))} kWh each hour. Your car takes what it needs, and you pay for the time.`}
           />
-          <Fact
-            b={start === undefined || end === undefined ? "None" : rangeLabel(start, end, tz)}
-            s="Hours offered"
-            top
-          />
-          <Fact
-            b={listing.instantBook ? "Instant book" : "Request"}
-            s={
+          <PolicyItem
+            icon={listing.instantBook ? "bolt" : "hourglass"}
+            title={
               listing.instantBook
-                ? "Confirmed at once"
+                ? "Instant book, confirmed at once"
                 : `${listing.host.firstName} approves each booking`
             }
-            top
-            right
           />
-          <Fact b={`${String(BOOKING_HORIZON_DAYS)} days ahead`} s="Furthest you can book" top />
-          <Fact
-            b={freeNights >= 7 ? "Every night" : `${String(freeNights)} of the next 7`}
-            s={freeNights >= 7 ? "Nights offered" : "Nights still free"}
-            top
-            right
+          <PolicyItem
+            icon="calendar"
+            title={
+              freeNights >= 7
+                ? "Free every night"
+                : `Free ${String(freeNights)} of the next 7 nights`
+            }
+            sub={`Book up to ${String(BOOKING_HORIZON_DAYS)} days ahead`}
           />
-        </View>
-
-        <View style={styles.policy}>
           {cutoff === undefined ? null : (
             <PolicyItem
               icon="clock"
               title={`Free cancellation until ${timeLabel(cutoff, tz)}`}
-              sub={`${hoursLabel(listing.cancellationCutoffMinutes)} before the start. Cancel later, or don't turn up, and the full price is charged.`}
+              sub="Cancel later, or don't turn up, and the full price is charged."
             />
           )}
-          <PolicyItem
-            icon="shield"
-            title="Nothing to pay if it doesn't charge"
-            sub="If the charger can't charge your car, the hold on your card is released."
-          />
+          <PolicyItem icon="shield" title="Nothing to pay if it doesn't charge your car" />
         </View>
 
-        <View style={styles.sLabel}>
-          <SectionLabel title="Reviews" />
-        </View>
+        <View style={styles.reviews} />
         {reviews.reviews.slice(0, 2).map((r, i) => (
           <View key={r.id} style={[styles.rv, i > 0 && styles.rvDivided]}>
             <View style={styles.rvHead}>
@@ -286,25 +266,6 @@ export default function Charger() {
         </Tap>
       </View>
     </Screen>
-  );
-}
-
-function Fact({
-  b,
-  s,
-  top = false,
-  right = false,
-}: {
-  readonly b: string;
-  readonly s: string;
-  readonly top?: boolean;
-  readonly right?: boolean;
-}) {
-  return (
-    <View style={[styles.fact, !right && styles.factLeft, top && styles.factTop]}>
-      <T style={styles.factB}>{b}</T>
-      <T style={styles.factS}>{s}</T>
-    </View>
   );
 }
 
@@ -334,7 +295,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 16,
-    marginTop: 12,
+    marginTop: 20,
     padding: 12,
     borderRadius: radius.m,
     backgroundColor: color.card,
@@ -348,27 +309,13 @@ const styles = StyleSheet.create({
     color: color.fg2,
     marginTop: 2,
   },
-  price: { flexDirection: "row", alignItems: "baseline", gap: 6, marginTop: 28 },
+  price: { flexDirection: "row", alignItems: "baseline", gap: 6, marginTop: 12 },
   priceB: { fontFamily: font.semibold, fontSize: 34, letterSpacing: -0.7, color: color.fg },
   priceS: { fontFamily: font.regular, fontSize: 17, color: color.fg2 },
   tonight: { marginTop: 4, fontFamily: font.regular, fontSize: 16, color: color.fg },
   tonightB: { fontFamily: font.semibold, fontSize: 16, color: color.fg },
-  energy: { marginTop: 16 },
-  facts: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    marginTop: 24,
-    borderRadius: radius.m,
-    backgroundColor: color.card,
-    overflow: "hidden",
-  },
-  fact: { width: "50%", minHeight: 76, paddingVertical: 16, paddingHorizontal: 18 },
-  factLeft: { borderRightWidth: 1, borderRightColor: color.line },
-  factTop: { borderTopWidth: 1, borderTopColor: color.line },
-  factB: { fontFamily: font.semibold, fontSize: 17, letterSpacing: -0.2, color: color.fg },
-  factS: { fontFamily: font.regular, fontSize: 13, color: color.fg2, marginTop: 3 },
   policy: { marginTop: 20 },
-  sLabel: { marginHorizontal: -pad },
+  reviews: { height: 16, borderBottomWidth: 1, borderBottomColor: color.line },
   rv: { paddingVertical: 16 },
   rvDivided: { borderTopWidth: 1, borderTopColor: color.line },
   rvHead: { flexDirection: "row", alignItems: "center", gap: 10 },

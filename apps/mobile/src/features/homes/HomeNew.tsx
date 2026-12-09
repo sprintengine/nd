@@ -4,7 +4,7 @@ import { StyleSheet, View } from "react-native";
 import { useData } from "../../data/DataProvider.tsx";
 import { nightFrom } from "../../data/select.ts";
 import { dayShort } from "../../lib/format.ts";
-import { color, font, pad, radius } from "../../theme/tokens.ts";
+import { color, font, pad } from "../../theme/tokens.ts";
 import { SectionHeading } from "../../ui/Bits.tsx";
 import { Chip, Chips } from "../../ui/Controls.tsx";
 import { Icon } from "../../ui/Icon.tsx";
@@ -14,7 +14,6 @@ import { LoadFailed } from "../../ui/LoadFailed.tsx";
 import { Logo } from "../../ui/Logo.tsx";
 import { Screen } from "../../ui/Screen.tsx";
 import { T } from "../../ui/T.tsx";
-import { Tap } from "../../ui/Tap.tsx";
 import { IconButton } from "../../ui/TopBar.tsx";
 import { MapCard, NearbyGroup, SeeAll } from "../nearby.tsx";
 import { useSearchCentre } from "../useSearchCentre.ts";
@@ -74,24 +73,10 @@ export function HomeNew() {
           Charge when you're away from home
         </T>
         <T v="s" style={styles.askSub}>
-          Book a home charger near where you park, by the hour. Around Ranelagh and Dublin 6.
+          Book a home charger near where you park, by the hour, around Ranelagh and Dublin 6.
         </T>
       </View>
 
-      <Tap
-        accessibilityRole="search"
-        accessibilityLabel="Where are you parking tonight?"
-        testID="Where are you parking tonight?"
-        onPress={() => {
-          router.push("/nearby");
-        }}
-        style={({ pressed }) => [styles.search, pressed && styles.searchPressed]}
-      >
-        <Icon name="search" />
-        <T style={styles.searchText} numberOfLines={1}>
-          Where are you parking tonight?
-        </T>
-      </Tap>
       <View style={styles.when}>
         <Chips style={styles.chips}>
           <Chip
@@ -113,7 +98,8 @@ export function HomeNew() {
         </Chips>
       </View>
 
-      <SectionHeading title="Chargers nearby" note="Free tonight" lit />
+      {/* The chosen night chip above already says tonight. */}
+      <SectionHeading title="Chargers nearby" />
       {data === undefined ? (
         <LoadFailed error={error} onRetry={reload} />
       ) : (
@@ -181,19 +167,7 @@ const styles = StyleSheet.create({
   },
   ask: { paddingVertical: 20, paddingHorizontal: pad },
   askSub: { marginTop: 10 },
-  search: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 14,
-    minHeight: 60,
-    marginHorizontal: 16,
-    paddingHorizontal: 18,
-    borderRadius: radius.s,
-    backgroundColor: color.card,
-  },
-  searchPressed: { backgroundColor: color.card2 },
-  searchText: { flex: 1, fontFamily: font.regular, fontSize: 18, color: color.fg2 },
-  when: { paddingTop: 14 },
+  when: { paddingTop: 4 },
   chips: { paddingBottom: 0 },
   how: { paddingTop: 4, paddingHorizontal: pad },
   howItem: { flexDirection: "row", gap: 16, paddingVertical: 12 },

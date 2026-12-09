@@ -14,7 +14,6 @@ import { useSearchCentre } from "../features/useSearchCentre.ts";
 import { dayShort, hoursLabel, money, rangeLabel, walkMinutes } from "../lib/format.ts";
 import { color, font, pad, radius } from "../theme/tokens.ts";
 import { Rating } from "../ui/Bits.tsx";
-import { Button } from "../ui/Button.tsx";
 import { Chip } from "../ui/Controls.tsx";
 import { Icon } from "../ui/Icon.tsx";
 import { LoadFailed } from "../ui/LoadFailed.tsx";
@@ -168,16 +167,9 @@ export default function Nearby() {
         }}
       >
         <View style={styles.grabber} />
-        <View style={styles.close}>
-          {chosen === undefined ? (
-            <IconButton
-              icon="close"
-              label="Close"
-              onPress={() => {
-                back("/");
-              }}
-            />
-          ) : (
+        {/* The map's own back button leaves the screen, so only the preview has a close. */}
+        {chosen === undefined ? null : (
+          <View style={styles.close}>
             <IconButton
               icon="close"
               label="Back to the list"
@@ -185,8 +177,8 @@ export default function Nearby() {
                 setPicked(undefined);
               }}
             />
-          )}
-        </View>
+          </View>
+        )}
         {chosen === undefined ? (
           <>
             <View style={styles.head}>
@@ -195,8 +187,7 @@ export default function Nearby() {
               </T>
               {data === undefined ? null : (
                 <T v="s" style={styles.headSub}>
-                  {shown.length} free for all of{" "}
-                  {offset === 0 ? "tonight" : `the night of ${nightName}`}, {range}
+                  {shown.length} free for the whole night
                 </T>
               )}
             </View>
@@ -248,7 +239,16 @@ export default function Nearby() {
             </ScrollView>
           </>
         ) : (
-          <View testID="charger-peek">
+          <Tap
+            spring={false}
+            accessibilityRole="button"
+            accessibilityLabel={`View ${chosen.hostFirstName}'s charger`}
+            testID="View charger"
+            onPress={() => {
+              router.push(`/charger/${chosen.id}`);
+            }}
+            style={({ pressed }) => [styles.peek, pressed && styles.peekPressed]}
+          >
             <View style={styles.pkTop}>
               <View style={styles.pkZappi}>
                 <Zappi
@@ -274,6 +274,9 @@ export default function Nearby() {
                 {money(chosen.pricePerHourCents, chosen.currency)}
               </T>
               <T style={styles.pkPer}>per hour</T>
+              <View style={styles.pkGo}>
+                <Icon name="chevron" size={22} color={color.fg2} />
+              </View>
             </View>
             <View style={styles.pkLines}>
               <PeekLine icon="clock">
@@ -290,15 +293,8 @@ export default function Nearby() {
                 {chosen.model} · {cableLabel(chosen.connectorType)} ·{" "}
                 {walkMinutes(chosen.approximateDistanceM)} min walk
               </PeekLine>
-              <PeekLine icon="pin">Approximate location · exact address after booking</PeekLine>
             </View>
-            <Button
-              label="View charger"
-              onPress={() => {
-                router.push(`/charger/${chosen.id}`);
-              }}
-            />
-          </View>
+          </Tap>
         )}
       </View>
     </Screen>
@@ -442,6 +438,8 @@ const styles = StyleSheet.create({
   priceS: { fontFamily: font.regular, fontSize: 13, color: color.fg2 },
   empty: { paddingVertical: 24, paddingHorizontal: pad },
   foot: { paddingTop: 12, paddingBottom: 8, paddingHorizontal: pad, color: color.fg3 },
+  peek: { marginHorizontal: -12, paddingHorizontal: 12, paddingTop: 4, borderRadius: radius.m },
+  peekPressed: { backgroundColor: color.card },
   pkTop: { flexDirection: "row", alignItems: "center", gap: 14, paddingRight: 44 },
   pkZappi: { marginVertical: -6 },
   pkName: { fontFamily: font.serif, fontSize: 24, lineHeight: 29, color: color.fg },
@@ -449,6 +447,7 @@ const styles = StyleSheet.create({
   pkPrice: { flexDirection: "row", alignItems: "baseline", gap: 6, marginTop: 16 },
   pkRate: { fontFamily: font.semibold, fontSize: 30, letterSpacing: -0.6, color: color.fg },
   pkPer: { fontFamily: font.regular, fontSize: 16, color: color.fg2 },
-  pkLines: { marginTop: 8, marginBottom: 18 },
+  pkGo: { marginLeft: "auto", alignSelf: "center" },
+  pkLines: { marginTop: 8, marginBottom: 8 },
   pkLine: { flexDirection: "row", gap: 10, alignItems: "flex-start", paddingVertical: 4 },
 });
