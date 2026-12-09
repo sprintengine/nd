@@ -4,6 +4,7 @@ node_modules/
 # Build and tool output
 dist/
 coverage/
+test-results/
 .turbo/
 .cache/
 *.tsbuildinfo

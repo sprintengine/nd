@@ -20,7 +20,7 @@
     },
     "test": {
       "dependsOn": ["transit"],
-      "outputs": ["coverage/**"]
+      "outputs": ["coverage/**", "test-results/**"]
     },
     "test:integration": {
       "dependsOn": ["transit"],
