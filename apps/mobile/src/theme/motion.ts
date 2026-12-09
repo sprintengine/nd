@@ -24,6 +24,18 @@ export function glow(which: Light, opacity: number): string {
   return `rgba(${String(r)},${String(g)},${String(b)},${String(opacity)})`;
 }
 
+/**
+ * A light at an opacity, as a gradient stop in an SVG. The opacity is its own
+ * attribute: on iOS a stop ignores the alpha inside an rgba() colour, and a
+ * glow written that way is drawn as a solid disc.
+ */
+export function glowStop(
+  which: Light,
+  opacity: number,
+): { readonly stopColor: string; readonly stopOpacity: number } {
+  return { stopColor: light[which].hex, stopOpacity: opacity };
+}
+
 /** Cubic Bézier curves, as their two control points. */
 export const curve = {
   /** A small overshoot, then rest: presses and things that land. */

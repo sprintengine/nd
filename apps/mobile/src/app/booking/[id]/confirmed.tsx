@@ -13,7 +13,7 @@ import {
   Rise,
   useBadgeShown,
 } from "../../../features/journey1/BookedMoment.tsx";
-import { SEARCH_CENTRE } from "../../../features/location.ts";
+import { useSearchCentre } from "../../../features/useSearchCentre.ts";
 import {
   hoursLabel,
   money,
@@ -55,6 +55,7 @@ const PIECES = 5;
  * so that the moment never plays again on a later visit or a reload.
  */
 export default function Confirmed() {
+  const centre = useSearchCentre();
   const { id, just } = useLocalSearchParams<{ id: string; just?: string }>();
   const [fresh] = useState(just === "booked");
   useEffect(() => {
@@ -117,9 +118,7 @@ export default function Confirmed() {
   const address = booking.address ?? "";
   const street = address.split(",")[0] ?? address;
   const walk =
-    booking.location === null
-      ? undefined
-      : walkMinutes(distanceMeters(SEARCH_CENTRE, booking.location));
+    booking.location === null ? undefined : walkMinutes(distanceMeters(centre, booking.location));
   const tethered = listing.connectorType === "tethered";
 
   const cancel = () => {
@@ -176,7 +175,7 @@ export default function Confirmed() {
           </Group>
         ) : (
           <View style={styles.place}>
-            <ExactMap location={booking.location} label={street} from={SEARCH_CENTRE} />
+            <ExactMap location={booking.location} label={street} from={centre} />
             <View style={styles.placeIn}>
               <T style={styles.addr}>{street}</T>
               <T v="s">

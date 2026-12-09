@@ -7,8 +7,8 @@ import { useData } from "../../../data/DataProvider.tsx";
 import { freeCancellationUntil } from "../../../data/select.ts";
 import { EnergyNote, FloatButton, PolicyItem } from "../../../features/journey1/parts.tsx";
 import { ScaledZappi } from "../../../features/journey2/ScaledZappi.tsx";
-import { SEARCH_CENTRE } from "../../../features/location.ts";
 import { cableLabel, zappiModel } from "../../../features/nearby.tsx";
+import { useSearchCentre } from "../../../features/useSearchCentre.ts";
 import {
   dateLabel,
   hoursLabel,
@@ -37,6 +37,7 @@ import { back } from "../../../ui/TopBar.tsx";
 
 /** A charger's listing: the product, where it roughly is, the price per hour and the terms. */
 export default function Charger() {
+  const centre = useSearchCentre();
   const { id } = useLocalSearchParams<{ id: string }>();
   const insets = useSafeAreaInsets();
   // Short phones get a smaller drawing, so the name and price show without scrolling.
@@ -74,8 +75,7 @@ export default function Charger() {
       ? undefined
       : freeCancellationUntil(start, listing.cancellationCutoffMinutes);
   // Rounded to 100 m, like search results: the position is approximate anyway.
-  const distanceM =
-    Math.round(distanceMeters(SEARCH_CENTRE, listing.approximateLocation) / 100) * 100;
+  const distanceM = Math.round(distanceMeters(centre, listing.approximateLocation) / 100) * 100;
   const freeNights = listing.slots.length;
   const nightName = tonight ? "tonight" : start === undefined ? "" : dateLabel(start, tz);
   const name = `${listing.host.firstName}'s charger`;

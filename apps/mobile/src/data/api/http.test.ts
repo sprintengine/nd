@@ -262,8 +262,8 @@ describe("createHttp", () => {
 describe("failureText", () => {
   it("uses the screen's own words for anything that is not an ApiError", () => {
     expect(failureText(new Error("TypeError: x is undefined"), "Try again")).toBe("Try again");
-    expect(failureText(ApiError.notAvailableYet("device-location"), "Try again")).toBe(
-      "The app can't use your location yet.",
+    expect(failureText(ApiError.notAvailableYet("card-authentication"), "Try again")).toMatch(
+      /^Your bank wants to confirm this payment/,
     );
   });
 });

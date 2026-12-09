@@ -28,38 +28,42 @@ import { useToast } from "../../ui/Toast.tsx";
 import { IconButton } from "../../ui/TopBar.tsx";
 import { bookedMinutes, streetOf } from "../journey2/booking-view.ts";
 import { ScaledZappi } from "../journey2/ScaledZappi.tsx";
-import { SEARCH_CENTRE } from "../location.ts";
 import { cableLabel, MapCard, NearbyGroup, SeeAll, zappiModel } from "../nearby.tsx";
+import { useSearchCentre } from "../useSearchCentre.ts";
 import { HomeSwitch } from "./HomeSwitch.tsx";
 
 /** Home for a driver with a booking in the next day: the booked charger is the hero. */
 export function HomeDriver() {
+  const centre = useSearchCentre();
   const toast = useToast();
   const now = useNow(30_000);
-  const { data, error, reload } = useData(async (client) => {
-    const at = client.now();
-    const bookings = await client.myBookings();
-    const next = nextDriverBooking(bookings, at);
-    const night = nightFrom(at);
-    const [listing, nearby] = await Promise.all([
-      next === undefined ? Promise.resolve(undefined) : client.charger(next.chargerId),
-      client.searchChargers({
-        lat: SEARCH_CENTRE.lat,
-        lng: SEARCH_CENTRE.lng,
-        from: night.start.toISOString(),
-        to: night.end.toISOString(),
-      }),
-    ]);
-    const upcoming = bookings.filter(
-      (b) =>
-        (b.status === "confirmed" ||
-          b.status === "requested" ||
-          b.status === "arrived" ||
-          b.status === "active") &&
-        Date.parse(b.end) > at.getTime(),
-    );
-    return { next, listing, nearby: nearby.slice(0, 3), upcoming };
-  }, []);
+  const { data, error, reload } = useData(
+    async (client) => {
+      const at = client.now();
+      const bookings = await client.myBookings();
+      const next = nextDriverBooking(bookings, at);
+      const night = nightFrom(at);
+      const [listing, nearby] = await Promise.all([
+        next === undefined ? Promise.resolve(undefined) : client.charger(next.chargerId),
+        client.searchChargers({
+          lat: centre.lat,
+          lng: centre.lng,
+          from: night.start.toISOString(),
+          to: night.end.toISOString(),
+        }),
+      ]);
+      const upcoming = bookings.filter(
+        (b) =>
+          (b.status === "confirmed" ||
+            b.status === "requested" ||
+            b.status === "arrived" ||
+            b.status === "active") &&
+          Date.parse(b.end) > at.getTime(),
+      );
+      return { next, listing, nearby: nearby.slice(0, 3), upcoming };
+    },
+    [centre],
+  );
 
   const booking = data?.next;
   const listing = data?.listing;
@@ -83,9 +87,7 @@ export function HomeDriver() {
   const canArrive = !requested && now >= arrivalOpensAt(start);
   const street = streetOf(booking.address);
   const walk =
-    booking.location === null
-      ? undefined
-      : walkMinutes(distanceMeters(SEARCH_CENTRE, booking.location));
+    booking.location === null ? undefined : walkMinutes(distanceMeters(centre, booking.location));
   const cutoff = freeCancellationUntil(start, booking.cancellationCutoffMinutes);
   const name = `${booking.hostFirstName}'s charger`;
   const openBooking = () => {

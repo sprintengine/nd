@@ -1,4 +1,4 @@
-import { quote, requestExpiresAt } from "@nd/domain";
+import { quote, requestExpiresAt, vehiclePlateSchema } from "@nd/domain";
 import { router, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
@@ -12,6 +12,7 @@ import { dayLabel, dayShort, hoursLabel, money, sameDay, timeLabel } from "../..
 import { color, font, pad, radius } from "../../theme/tokens.ts";
 import { SectionLabel } from "../../ui/Bits.tsx";
 import { Button } from "../../ui/Button.tsx";
+import { Field } from "../../ui/Controls.tsx";
 import { DemoStrip } from "../../ui/DemoStrip.tsx";
 import { haptic } from "../../ui/haptics.ts";
 import { Icon } from "../../ui/Icon.tsx";
@@ -23,14 +24,6 @@ import { Tap } from "../../ui/Tap.tsx";
 import { useToast } from "../../ui/Toast.tsx";
 import { TopBar } from "../../ui/TopBar.tsx";
 import { Zappi } from "../../ui/Zappi.tsx";
-
-/**
- * The number plate the host sees on the booking. The demo sends a fixed
- * plate. A later stage asks the driver for theirs once and remembers it;
- * until then the app does not book on the API, so no host is shown a plate
- * that is not the driver's.
- */
-const DEMO_PLATE = "26-D-10421";
 
 const STEP = 30;
 const MIN_MINUTES = 60;
@@ -48,10 +41,20 @@ export default function Book() {
   const [pickedStart, setPickedStart] = useState<string | undefined>(startParam);
   const [trim, setTrim] = useState({ s: 0, e: 0 });
   const [busy, setBusy] = useState(false);
+  // What the driver typed. Until they type, the plate is the one on their last booking.
+  const [typedPlate, setTypedPlate] = useState<string | undefined>();
   const { data, error, reload } = useData(
     async (c) => {
-      const [listing, cards] = await Promise.all([c.charger(chargerId), c.savedCards()]);
-      return { listing, cards, now: c.now() };
+      const [listing, cards, mine] = await Promise.all([
+        c.charger(chargerId),
+        c.savedCards(),
+        c.myBookings(),
+      ]);
+      // The plate is remembered on the driver's bookings: offer the one they booked with last.
+      const last = mine
+        .filter((b) => b.vehiclePlate !== null)
+        .sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
+      return { listing, cards, lastPlate: last?.vehiclePlate ?? "", now: c.now() };
     },
     [chargerId],
   );
@@ -64,7 +67,8 @@ export default function Book() {
       </Screen>
     );
   }
-  const { listing, cards, now } = data;
+  const { listing, cards, lastPlate, now } = data;
+  const plate = typedPlate ?? lastPlate;
   const tz = listing.timezone;
   const slot = listing.slots.find((s) => s.start === pickedStart) ?? listing.slots[0];
   const instant = slot?.instantBook ?? listing.instantBook;
@@ -85,21 +89,26 @@ export default function Book() {
 
   const book = () => {
     if (dock === undefined) return;
+    const vehiclePlate = vehiclePlateSchema.safeParse(plate);
+    if (!vehiclePlate.success) {
+      toast(
+        plate.trim() === ""
+          ? "Add your car's number plate first."
+          : "That number plate doesn't look right. Use letters, digits, spaces and hyphens.",
+      );
+      return;
+    }
     setBusy(true);
-    const plate =
-      client.kind === "mock"
-        ? Promise.resolve(DEMO_PLATE)
-        : Promise.reject(ApiError.notAvailableYet("vehicle-plate"));
-    plate
-      .then((vehiclePlate) =>
-        client.createBooking({
-          chargerId: listing.id,
-          from: dock.start.toISOString(),
-          to: dock.end.toISOString(),
-          vehiclePlate,
-          ...(card === undefined ? {} : { paymentMethodId: card.id }),
-        }),
-      )
+    client
+      .createBooking({
+        chargerId: listing.id,
+        from: dock.start.toISOString(),
+        to: dock.end.toISOString(),
+        vehiclePlate: vehiclePlate.data,
+        // The cutoff on this screen. The API refuses the booking when the host has changed it since.
+        cancellationCutoffMinutes: listing.cancellationCutoffMinutes,
+        ...(card === undefined ? {} : { paymentMethodId: card.id }),
+      })
       .then(
         (booking) => {
           // The booking moment plays only for a booking that is the driver's for certain.
@@ -111,6 +120,8 @@ export default function Book() {
           setBusy(false);
           // Only when the server refused it, as when the bank declined the card.
           if (error instanceof ApiError && error.kind === "problem") haptic("bookingFailed");
+          // The host changed their terms: show the new ones before the driver books again.
+          if (error instanceof ApiError && error.code === "cutoff-changed") reload();
           toast(failureText(error, "That didn't work. Try again."));
         },
       );
@@ -271,6 +282,20 @@ export default function Book() {
           charger doesn't charge your car, if {host} {instant ? "" : "declines or "}cancels, or if
           you cancel by {cutLabel}. Cancel after that, or don't turn up, and the full price is
           charged.
+        </T>
+      </View>
+
+      <SectionLabel title="Your car" />
+      <View style={styles.plate}>
+        <Field
+          value={plate}
+          onChange={setTypedPlate}
+          placeholder="Number plate"
+          maxLength={12}
+          capitals="characters"
+        />
+        <T v="s" style={styles.plateNote}>
+          {host} sees it on your booking, so they know which car is yours.
         </T>
       </View>
 
@@ -471,6 +496,8 @@ const styles = StyleSheet.create({
   totalV: { fontFamily: font.semibold, fontSize: 28, letterSpacing: -0.5, color: color.fg },
   how: { marginTop: 10, lineHeight: 22 },
   change: { fontFamily: font.semibold, fontSize: 15, color: color.fg },
+  plate: { paddingHorizontal: pad },
+  plateNote: { marginTop: 8 },
   policy: { paddingTop: 8, paddingHorizontal: pad },
   dockNote: { marginTop: 10 },
 });

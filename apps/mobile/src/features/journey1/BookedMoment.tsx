@@ -19,7 +19,7 @@ import {
   tickDrawn,
   tickGlow,
 } from "../../lib/motion-booked.ts";
-import { booked, breath, glow, type Light } from "../../theme/motion.ts";
+import { booked, breath, glow, glowStop, type Light } from "../../theme/motion.ts";
 import { color } from "../../theme/tokens.ts";
 import { Icon } from "../../ui/Icon.tsx";
 import { useClock, useLoops, useReducedMotion } from "../../ui/motion/clock.ts";
@@ -59,9 +59,9 @@ function Glow({ light, size, strength }: { light: Light; size: number; strength:
     <Svg width={size} height={size} pointerEvents="none">
       <Defs>
         <RadialGradient id={id} cx="50%" cy="50%" r="50%">
-          <Stop offset="0" stopColor={glow(light, strength)} />
-          <Stop offset="0.5" stopColor={glow(light, strength * 0.4)} />
-          <Stop offset="1" stopColor={glow(light, 0)} />
+          <Stop offset="0" {...glowStop(light, strength)} />
+          <Stop offset="0.5" {...glowStop(light, strength * 0.4)} />
+          <Stop offset="1" {...glowStop(light, 0)} />
         </RadialGradient>
       </Defs>
       <Circle cx={size / 2} cy={size / 2} r={size / 2} fill={`url(#${id})`} />

@@ -30,6 +30,7 @@
     "expo-font": "catalog:",
     "expo-haptics": "catalog:",
     "expo-linking": "catalog:",
+    "expo-location": "catalog:",
     "expo-network": "catalog:",
     "expo-router": "catalog:",
     "expo-secure-store": "catalog:",

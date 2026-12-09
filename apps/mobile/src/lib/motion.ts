@@ -70,9 +70,12 @@ export function ease(c: Curve, x: number): number {
  * breath, `low` halfway through, easing in and out. Under reduced motion it
  * holds still a little below full.
  */
-export function breathe(t: number, low: number, reduced: boolean, period = ms.breathe): number {
+export function breathe(t: number, low: number, reduced: boolean, every?: number): number {
   "worklet";
   if (reduced) return breath.still;
+  // Read `ms` here, in the body. A default parameter is not copied to the UI
+  // thread with the worklet, so `period = ms.breathe` throws there.
+  const period = every ?? ms.breathe;
   const phase = (((t % period) + period) % period) / period;
   return low + (1 - low) * (0.5 + 0.5 * Math.cos(2 * Math.PI * phase));
 }

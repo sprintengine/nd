@@ -35,6 +35,14 @@ export const createBookingBodySchema = z.object({
     .regex(/^pm_[A-Za-z0-9_]+$/, "must be a saved card id (pm_…)")
     .optional()
     .describe("A saved card; the default card when omitted"),
+  cancellationCutoffMinutes: z
+    .number()
+    .int()
+    .min(0)
+    .optional()
+    .describe(
+      "The free-cancellation cutoff that the driver was shown. When the host has changed it since, the booking is refused (409 `cutoff-changed`) and nothing is held",
+    ),
 });
 export type CreateBookingBody = z.input<typeof createBookingBodySchema>;
 

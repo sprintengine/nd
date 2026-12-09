@@ -386,6 +386,17 @@ describe("POST /bookings", () => {
     expect(payments.callsTo("charge")).toHaveLength(0);
   });
 
+  it("refuses a booking made under a cutoff that the host has since changed", async () => {
+    const stale = await send("POST", "/bookings", { ...request, cancellationCutoffMinutes: 60 });
+    expect(stale.statusCode).toBe(409);
+    expect(stale.json()).toMatchObject({ code: "cutoff-changed" });
+    expect(payments.callsTo("charge")).toHaveLength(0);
+    expect(data.insertBookingWithPayment).not.toHaveBeenCalled();
+
+    const current = await send("POST", "/bookings", { ...request, cancellationCutoffMinutes: 90 });
+    expect(current.statusCode).toBe(201);
+  });
+
   it("refuses a slot that is not bookable as asked", async () => {
     const response = await send("POST", "/bookings", { ...request, from: "2027-01-12T22:00:30Z" });
     expect(response.statusCode).toBe(422);

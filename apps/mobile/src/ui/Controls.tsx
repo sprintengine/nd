@@ -240,7 +240,57 @@ export function TextArea({
   );
 }
 
+/** One line of text, such as a number plate or an address. */
+export function Field({
+  value,
+  onChange,
+  placeholder,
+  maxLength,
+  capitals = "sentences",
+  digits = false,
+  testID,
+}: {
+  readonly value: string;
+  readonly onChange: (text: string) => void;
+  readonly placeholder: string;
+  readonly maxLength: number;
+  readonly capitals?: "characters" | "words" | "sentences";
+  /** Show the number pad. */
+  readonly digits?: boolean;
+  readonly testID?: string;
+}) {
+  return (
+    <TextInput
+      value={value}
+      onChangeText={onChange}
+      placeholder={placeholder}
+      placeholderTextColor={color.fg3}
+      maxLength={maxLength}
+      testID={testID ?? placeholder}
+      accessibilityLabel={testID ?? placeholder}
+      style={[styles.field, Platform.OS === "android" && styles.areaAndroid]}
+      maxFontSizeMultiplier={1.4}
+      selectionColor={color.accent}
+      cursorColor={color.accent}
+      keyboardAppearance="dark"
+      keyboardType={digits ? "number-pad" : "default"}
+      autoCapitalize={capitals}
+      autoCorrect={false}
+      returnKeyType="done"
+    />
+  );
+}
+
 const styles = StyleSheet.create({
+  field: {
+    height: 56,
+    paddingHorizontal: 16,
+    borderRadius: radius.s,
+    backgroundColor: color.card,
+    color: color.fg,
+    fontFamily: font.medium,
+    fontSize: 18,
+  },
   chips: { gap: 10, paddingHorizontal: pad, paddingTop: 4, paddingBottom: 12 },
   chip: {
     height: 44,

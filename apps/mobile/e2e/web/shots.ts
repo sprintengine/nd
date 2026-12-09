@@ -195,6 +195,8 @@ async function run(
       document.scrollingElement?.scrollTo(0, 0);
     });
     await el.click({ timeout: TIMEOUT_MS });
+  } else if ("type" in step) {
+    await byId(page, step.type).fill(step.text, { timeout: TIMEOUT_MS });
   } else if ("back" in step) {
     await byId(page, "Back").click({ timeout: TIMEOUT_MS });
   } else if ("wait" in step) {
