@@ -214,7 +214,7 @@ export default function Confirmed() {
               ? [
                   {
                     b: `${host} answers by ${timeLabel(answerBy, tz)}`,
-                    s: "If the host approves, you get the address. If they decline or don't answer, the hold is released.",
+                    s: "You get the address if they approve. If not, the hold is released.",
                   },
                 ]
               : []),
@@ -228,7 +228,7 @@ export default function Confirmed() {
             },
             {
               b: `Unplug by ${timeLabel(end, tz)}`,
-              s: `Then ${amount} is charged for the ${hoursLabel(minutes).replace(" h", " hours")}. If the charger can't charge your car, nothing is charged.`,
+              s: `Then ${amount} is charged for the ${hoursLabel(minutes).replace(" h", " hours")}.`,
             },
           ].map((step, i) => (
             <View key={step.b} style={styles.step}>

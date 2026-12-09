@@ -73,7 +73,7 @@ export function HomeNew() {
           Charge when you're away from home
         </T>
         <T v="s" style={styles.askSub}>
-          Book a home charger near where you park, by the hour, around Ranelagh and Dublin 6.
+          Home chargers around Ranelagh and Dublin 6, booked by the hour.
         </T>
       </View>
 

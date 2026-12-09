@@ -152,7 +152,6 @@ export default function RateDriver() {
         <T style={styles.word}>{stars === 0 ? hint : WORDS[stars]}</T>
       </View>
       <View style={styles.cm}>
-        <T style={styles.cmLabel}>Add a comment (optional)</T>
         <TextArea
           value={comment}
           onChange={(text) => {
@@ -197,7 +196,6 @@ const styles = StyleSheet.create({
     color: color.fg2,
   },
   cm: { paddingTop: 24, paddingHorizontal: pad },
-  cmLabel: { fontFamily: font.regular, fontSize: 15, color: color.fg2, marginBottom: 8 },
   count: {
     textAlign: "right",
     fontFamily: font.regular,

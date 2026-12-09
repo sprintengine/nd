@@ -1,6 +1,6 @@
 import { type ChargerSearchResult, quote } from "@nd/domain";
 import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
-import { type ReactNode, useCallback, useState } from "react";
+import { useCallback, useState } from "react";
 import { BackHandler, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -278,43 +278,22 @@ export default function Nearby() {
                 <Icon name="chevron" size={22} color={color.fg2} />
               </View>
             </View>
-            <View style={styles.pkLines}>
-              <PeekLine icon="clock">
-                {hoursLabel(minutes)} {offset === 0 ? "tonight" : nightName}:{" "}
-                {money(
-                  quote(
-                    data?.night ?? { start: new Date(0), end: new Date(0) },
-                    chosen.pricePerHourCents,
-                  ),
-                  chosen.currency,
-                )}
-              </PeekLine>
-              <PeekLine icon="plug">
-                {chosen.model} · {cableLabel(chosen.connectorType)} ·{" "}
-                {walkMinutes(chosen.approximateDistanceM)} min walk
-              </PeekLine>
-            </View>
+            <T v="s" style={styles.pkLine}>
+              {money(
+                quote(
+                  data?.night ?? { start: new Date(0), end: new Date(0) },
+                  chosen.pricePerHourCents,
+                ),
+                chosen.currency,
+              )}{" "}
+              for {hoursLabel(minutes)} {offset === 0 ? "tonight" : nightName} ·{" "}
+              {cableLabel(chosen.connectorType)} · {walkMinutes(chosen.approximateDistanceM)} min
+              walk
+            </T>
           </Tap>
         )}
       </View>
     </Screen>
-  );
-}
-
-function PeekLine({
-  icon,
-  children,
-}: {
-  readonly icon: "clock" | "plug" | "pin";
-  readonly children: ReactNode;
-}) {
-  return (
-    <View style={styles.pkLine}>
-      <Icon name={icon} size={18} color={color.fg2} />
-      <T v="s" style={styles.flex}>
-        {children}
-      </T>
-    </View>
   );
 }
 
@@ -448,6 +427,5 @@ const styles = StyleSheet.create({
   pkRate: { fontFamily: font.semibold, fontSize: 30, letterSpacing: -0.6, color: color.fg },
   pkPer: { fontFamily: font.regular, fontSize: 16, color: color.fg2 },
   pkGo: { marginLeft: "auto", alignSelf: "center" },
-  pkLines: { marginTop: 8, marginBottom: 8 },
-  pkLine: { flexDirection: "row", gap: 10, alignItems: "flex-start", paddingVertical: 4 },
+  pkLine: { marginTop: 8, marginBottom: 12 },
 });

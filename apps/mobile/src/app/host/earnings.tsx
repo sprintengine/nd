@@ -240,10 +240,7 @@ function WeekChart({
     <View style={styles.chart}>
       <View style={styles.chartHd}>
         {picked === undefined || sel === undefined ? (
-          <>
-            <T style={styles.hd}>To you each week</T>
-            <T style={styles.hd}>Tap a week</T>
-          </>
+          <T style={styles.hd}>To you each week</T>
         ) : (
           <>
             <T style={styles.hd}>

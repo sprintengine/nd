@@ -8,7 +8,7 @@ import { useClient, useData, useNow } from "../../data/DataProvider.tsx";
 import { streetOf } from "../../features/journey2/booking-view.ts";
 import { toHostCents } from "../../features/journey3/host.tsx";
 import { agoLabel, money, timeLabel } from "../../lib/format.ts";
-import { color, font, pad, radius } from "../../theme/tokens.ts";
+import { color, font, pad } from "../../theme/tokens.ts";
 import { Gap } from "../../ui/Bits.tsx";
 import { Button } from "../../ui/Button.tsx";
 import { Stepper, Toggle } from "../../ui/Controls.tsx";
@@ -205,7 +205,7 @@ export default function ChargerSettings() {
             accessibilityRole="radiogroup"
             accessibilityLabel="Nights offered"
           >
-            {DAYS.map((d, i) => {
+            {DAYS.map((d) => {
               const on = nights.includes(d.weekday);
               return (
                 <Tap
@@ -219,7 +219,7 @@ export default function ChargerSettings() {
                       on ? nights.filter((n) => n !== d.weekday) : [...nights, d.weekday].sort(),
                     );
                   }}
-                  style={[styles.day, i > 0 && styles.dayLine, on && styles.dayOn]}
+                  style={[styles.day, on && styles.dayOn]}
                 >
                   <T style={[styles.dayT, on && styles.dayTOn]}>{d.letter}</T>
                 </Tap>
@@ -451,17 +451,17 @@ const styles = StyleSheet.create({
   wrapBody: { paddingHorizontal: 12 },
   label: { fontFamily: font.medium, fontSize: 17, lineHeight: 22, color: color.fg },
   sub: { fontFamily: font.regular, fontSize: 14, lineHeight: 19, color: color.fg2, marginTop: 2 },
-  days: {
-    flexDirection: "row",
-    borderWidth: 2,
-    borderColor: color.outline,
-    borderRadius: radius.s,
-    overflow: "hidden",
+  days: { flexDirection: "row", justifyContent: "space-between", paddingHorizontal: 12 },
+  day: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: color.card2,
   },
-  day: { flex: 1, minWidth: 40, height: 44, alignItems: "center", justifyContent: "center" },
-  dayLine: { borderLeftWidth: 1, borderLeftColor: color.outline },
-  dayOn: { backgroundColor: color.fg, borderLeftColor: color.fg },
-  dayT: { fontFamily: font.semibold, fontSize: 15, color: color.fg2 },
+  dayOn: { backgroundColor: color.fg },
+  dayT: { fontFamily: font.semibold, fontSize: 15, color: color.fg3 },
   dayTOn: { color: "#000000" },
   details: { paddingVertical: 6, paddingHorizontal: 20 },
   detail: { flexDirection: "row", justifyContent: "space-between", gap: 12, paddingVertical: 12 },

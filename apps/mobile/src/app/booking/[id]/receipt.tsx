@@ -129,16 +129,9 @@ export default function ReceiptScreen() {
 
       <Gap size={24} />
       <View style={styles.sec}>
-        {released ? (
-          <Line k="Charger didn't charge" v={money(0, cur)} />
-        ) : (
-          <Line
-            k={`${hours} × ${money(receipt.pricePerHourCents, cur)}`}
-            v={money(receipt.heldCents, cur)}
-          />
-        )}
+        {/* One line says what the hold became: the price that was charged, or the release. */}
         <Line
-          k={released ? "Hold released" : "Held when you booked"}
+          k={released ? "Hold released" : `${hours} × ${money(receipt.pricePerHourCents, cur)}`}
           v={money(receipt.heldCents, cur)}
         />
         {receipt.refundedCents > 0 ? (

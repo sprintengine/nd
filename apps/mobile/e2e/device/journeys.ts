@@ -201,6 +201,7 @@ export const JOURNEYS: readonly Journey[] = [
       { tap: "Not heard from for 14 min" },
       { tap: "Connection details" },
       { shot: "connection-details" },
+      { tap: "Close sheet" },
     ],
   },
   {
