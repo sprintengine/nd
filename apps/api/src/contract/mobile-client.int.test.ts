@@ -24,10 +24,16 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { type ApiClient, createApiClient } from "../../../mobile/src/data/api/client.ts";
 import { ApiError } from "../../../mobile/src/data/api/errors.ts";
 import { createHttp, type Fetch } from "../../../mobile/src/data/api/http.ts";
-import { type AuthPort, createSession } from "../../../mobile/src/data/api/session.ts";
+import {
+  type AuthPort,
+  createSession,
+  SIGNED_IN_PATH,
+  SignInError,
+} from "../../../mobile/src/data/api/session.ts";
 import { scriptedChargerControl } from "../../test/fakes.ts";
 import { hours, insertListedCharger } from "../../test/fixtures.ts";
 import { type Harness, startHarness } from "../../test/harness.ts";
+import { magicLinkPath } from "../../test/http.ts";
 
 /** The API's address as the app has it; requests go through `inject` instead. */
 const API_URL = "https://api.example.com";
@@ -72,6 +78,7 @@ function injectFetch(app: FastifyInstance): Fetch {
 
 /** Better Auth's client as far as the session reads it: who is signed in, by cookie. */
 function authOver(app: FastifyInstance, cookie: string): AuthPort {
+  let kept = "";
   return {
     async getSession() {
       const response = await app.inject({
@@ -84,9 +91,37 @@ function authOver(app: FastifyInstance, cookie: string): AuthPort {
       }
       return { data: response.json(), error: null };
     },
+    // As Better Auth's Expo client sends it: the app's scheme in expo-origin,
+    // and a link on that scheme to come back to.
+    async sendMagicLink(email, nonce) {
+      const back = `nightdock://${SIGNED_IN_PATH}?n=${nonce}`;
+      const response = await app.inject({
+        method: "POST",
+        url: "/auth/sign-in/magic-link",
+        headers: { "expo-origin": "nightdock://" },
+        payload: { email, callbackURL: back, errorCallbackURL: back },
+      });
+      if (response.statusCode !== 200) {
+        return { data: null, error: { status: response.statusCode } };
+      }
+      return { data: response.json(), error: null };
+    },
+    newNonce: () => randomUUID(),
+    keepNonce(nonce) {
+      kept = nonce;
+      return Promise.resolve();
+    },
+    keptNonce: () => Promise.resolve(kept),
     signOut: () => Promise.reject(new Error("not used by this test")),
     cookie: () => Promise.resolve(cookie),
-    storeSetCookie: () => Promise.resolve(),
+    // The keychain, as far as this test needs it: the cookies' names and values.
+    storeSetCookie(header) {
+      cookie = header
+        .split(/,(?=\s*[^;,=\s]+=)/)
+        .map((one) => one.trim().split(";")[0] ?? "")
+        .join("; ");
+      return Promise.resolve();
+    },
     forget: () => Promise.resolve(),
   };
 }
@@ -226,6 +261,35 @@ describe("the phone app's client against the API", () => {
     expect(Date.parse(me.memberSince)).toBeLessThanOrEqual(Date.now());
     expect((await driver.savedCards()).cards.map((card) => card.id)).toEqual(["pm_card_orla"]);
     await expect(driver.pendingReviews()).resolves.toEqual({ pending: [] });
+  });
+
+  it("signs in with the link in an email, and refuses the same link a second time", async () => {
+    const email = "ciara@example.com";
+    const client = appClient(h.app, "");
+    await expect(client.auth.refresh()).resolves.toEqual({ status: "signed-out" });
+    await client.auth.sendLink(email);
+
+    // Opening the emailed link sends the browser into the app, with the session on the link.
+    const link = magicLinkPath(h.mail.emails, email);
+    const opened = await h.app.inject({ method: "GET", url: link });
+    expect(opened.statusCode).toBe(302);
+    const state = await client.auth.openedLink(String(opened.headers.location));
+    expect(state).toMatchObject({ status: "signed-in", user: { email } });
+    await expect(client.me()).resolves.toMatchObject({ email });
+
+    // The link works once: a second sign-in with a fresh nonce still cannot reuse it.
+    const again = await h.app.inject({ method: "GET", url: link });
+    await expect(client.auth.openedLink(String(again.headers.location))).rejects.toBeInstanceOf(
+      SignInError,
+    );
+
+    // A link that another phone asked for is refused, although the API signed it in.
+    const other = appClient(h.app, "");
+    await other.auth.sendLink(email);
+    const theirs = await h.app.inject({ method: "GET", url: magicLinkPath(h.mail.emails, email) });
+    await expect(client.auth.openedLink(String(theirs.headers.location))).rejects.toMatchObject({
+      code: "link-not-asked-for",
+    });
   });
 
   it("searches, reads a listing, books, and follows the booking", async () => {
