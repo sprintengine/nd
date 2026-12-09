@@ -159,7 +159,13 @@ const styles = StyleSheet.create({
     paddingVertical: 6,
   },
   side: { width: 52 },
-  barTitle: { flex: 1, textAlign: "center", fontFamily: font.serif, fontSize: 20 },
+  barTitle: {
+    flex: 1,
+    textAlign: "center",
+    fontFamily: font.semibold,
+    fontSize: 18,
+    letterSpacing: -0.2,
+  },
   sub: { fontFamily: font.regular, fontSize: 14, lineHeight: 19, color: color.fg2, marginTop: 2 },
   qa: {
     marginHorizontal: 16,

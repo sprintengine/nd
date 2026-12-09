@@ -42,8 +42,6 @@ export const font = {
   medium: "Inter-Medium",
   semibold: "Inter-SemiBold",
   bold: "Inter-Bold",
-  /** Headings only: Young Serif has one weight and no italic. */
-  serif: "YoungSerif-Regular",
   /** Values to copy character by character (the charger's OCPP settings): each system's own monospace face. */
   mono: Platform.select({
     ios: "Menlo",

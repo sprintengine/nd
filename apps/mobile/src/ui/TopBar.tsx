@@ -81,7 +81,13 @@ const styles = StyleSheet.create({
   // Each side holds one 44 pt button, so the title gets the rest of the width.
   side: { width: 52, flexDirection: "row" },
   right: { justifyContent: "flex-end" },
-  title: { flex: 1, textAlign: "center", fontFamily: "YoungSerif-Regular", fontSize: 20 },
+  title: {
+    flex: 1,
+    textAlign: "center",
+    fontFamily: "Inter-SemiBold",
+    fontSize: 18,
+    letterSpacing: -0.2,
+  },
   iconBtn: {
     width: 44,
     height: 44,

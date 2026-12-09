@@ -8,7 +8,6 @@ import interBold from "../../assets/fonts/Inter-Bold.ttf";
 import interMedium from "../../assets/fonts/Inter-Medium.ttf";
 import interRegular from "../../assets/fonts/Inter-Regular.ttf";
 import interSemiBold from "../../assets/fonts/Inter-SemiBold.ttf";
-import youngSerif from "../../assets/fonts/YoungSerif-Regular.ttf";
 import { DataProvider } from "../data/DataProvider.tsx";
 import { SessionGate } from "../features/session/SessionGate.tsx";
 import { color } from "../theme/tokens.ts";
@@ -24,7 +23,6 @@ export default function RootLayout() {
     "Inter-Medium": interMedium,
     "Inter-SemiBold": interSemiBold,
     "Inter-Bold": interBold,
-    "YoungSerif-Regular": youngSerif,
   });
   const ready = loaded || error !== null;
   useEffect(() => {
