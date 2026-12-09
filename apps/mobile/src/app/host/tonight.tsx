@@ -174,7 +174,11 @@ export default function Tonight() {
       </View>
       <View style={styles.head}>
         <T v="xl">
-          {stopped ? "Charging stopped" : charging ? `${name} is charging` : `${name} tonight`}
+          {stopped
+            ? "Charging stopped"
+            : charging && !stale
+              ? `${name} is charging`
+              : `${name} tonight`}
         </T>
         {stopped ? (
           <T style={styles.line}>
@@ -184,13 +188,10 @@ export default function Tonight() {
           <T style={styles.line} testID="stale-line">
             Last heard from your Zappi {agoLabel(lastSeen, now)}
           </T>
-        ) : (
+        ) : charging ? null : (
+          // While charging, the heading says so and the figures below say until when.
           <T style={styles.line}>
-            {charging ? (
-              <T style={{ color: color.busy }}>Charging</T>
-            ) : (
-              <T style={{ color: color.fg2 }}>{finished ? "Finished" : "Booked"}</T>
-            )}
+            <T style={{ color: color.fg2 }}>{finished ? "Finished" : "Booked"}</T>
             {` · booked until ${ends}`}
           </T>
         )}

@@ -286,7 +286,8 @@ export default function Session() {
           <Button
             label={stopLabel}
             kind="outline"
-            icon="stop"
+            // The stop square belongs to stopping a charge, not to cancelling a start.
+            {...(stopLabel === "Stop charging" ? { icon: "stop" as const } : {})}
             style={styles.outlineFg}
             onPress={() => {
               if (phase === "failed") stop();
