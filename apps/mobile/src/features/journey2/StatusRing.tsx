@@ -9,7 +9,7 @@ import Animated, {
 import Svg, { Circle, Defs, G, Mask, RadialGradient, Stop } from "react-native-svg";
 
 import { breathe, kwRoll, RING_HIGHLIGHT, ringRun } from "../../lib/motion.ts";
-import { breath, glow, ms } from "../../theme/motion.ts";
+import { breath, glowStop, ms } from "../../theme/motion.ts";
 import { color } from "../../theme/tokens.ts";
 import { useClock, useLoops, useReducedMotion } from "../../ui/motion/clock.ts";
 import { T } from "../../ui/T.tsx";
@@ -72,9 +72,9 @@ export function StatusRing({
         <Svg width={GLOW} height={GLOW}>
           <Defs>
             <RadialGradient id={`${id}g`} cx="50%" cy="50%" r="50%">
-              <Stop offset="0" stopColor={glow("amber", 0.3)} />
-              <Stop offset="0.6" stopColor={glow("amber", 0.08)} />
-              <Stop offset="1" stopColor={glow("amber", 0)} />
+              <Stop offset="0" {...glowStop("amber", 0.3)} />
+              <Stop offset="0.6" {...glowStop("amber", 0.08)} />
+              <Stop offset="1" {...glowStop("amber", 0)} />
             </RadialGradient>
           </Defs>
           <Circle cx={GLOW / 2} cy={GLOW / 2} r={GLOW / 2} fill={`url(#${id}g)`} />

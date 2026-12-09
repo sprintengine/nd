@@ -375,8 +375,8 @@ function Pool() {
     <Svg width={220} height={36} style={styles.pool}>
       <Defs>
         <RadialGradient id={gradient} cx="50%" cy="50%" r="50%">
-          <Stop offset="0" stopColor="rgba(255,255,255,0.07)" stopOpacity={1} />
-          <Stop offset="1" stopColor="rgba(255,255,255,0.07)" stopOpacity={0} />
+          <Stop offset="0" stopColor="#ffffff" stopOpacity={0.07} />
+          <Stop offset="1" stopColor="#ffffff" stopOpacity={0} />
         </RadialGradient>
       </Defs>
       <Ellipse cx={110} cy={18} rx={110} ry={18} fill={`url(#${gradient})`} />

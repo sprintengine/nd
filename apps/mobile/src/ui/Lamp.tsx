@@ -8,7 +8,7 @@ import Animated, {
 import Svg, { Circle, Defs, Ellipse, RadialGradient, Stop } from "react-native-svg";
 
 import { breathe } from "../lib/motion.ts";
-import { breath, glow, type Light } from "../theme/motion.ts";
+import { breath, glowStop, type Light } from "../theme/motion.ts";
 import { useClock, useLoops, useReducedMotion } from "./motion/clock.ts";
 import type { ZappiModel, ZappiState } from "./zappi-art.ts";
 
@@ -74,10 +74,10 @@ export function Lamp({
       >
         <Defs>
           <RadialGradient id={`${id}w`} cx="50%" cy="50%" r="50%">
-            <Stop offset="0" stopColor={glow(light, 0.42)} />
-            <Stop offset="0.38" stopColor={glow(light, 0.16)} />
-            <Stop offset="0.7" stopColor={glow(light, 0.05)} />
-            <Stop offset="1" stopColor={glow(light, 0)} />
+            <Stop offset="0" {...glowStop(light, 0.42)} />
+            <Stop offset="0.38" {...glowStop(light, 0.16)} />
+            <Stop offset="0.7" {...glowStop(light, 0.05)} />
+            <Stop offset="1" {...glowStop(light, 0)} />
           </RadialGradient>
         </Defs>
         <Circle cx={GLOW / 2} cy={GLOW / 2} r={GLOW / 2} fill={`url(#${id}w)`} />
@@ -85,8 +85,8 @@ export function Lamp({
       <Svg width={280} height={44} style={[styles.glow, styles.pool]}>
         <Defs>
           <RadialGradient id={`${id}f`} cx="50%" cy="50%" r="50%">
-            <Stop offset="0" stopColor={glow(light, 0.3)} />
-            <Stop offset="1" stopColor={glow(light, 0)} />
+            <Stop offset="0" {...glowStop(light, 0.3)} />
+            <Stop offset="1" {...glowStop(light, 0)} />
           </RadialGradient>
         </Defs>
         <Ellipse cx={140} cy={22} rx={140} ry={22} fill={`url(#${id}f)`} />
@@ -114,10 +114,10 @@ export function Wash({
       <Svg width="100%" height="100%" viewBox="0 0 100 100" preserveAspectRatio="none">
         <Defs>
           <RadialGradient id={id} cx="50%" cy="50%" r="50%">
-            <Stop offset="0" stopColor={glow(light, 0.2)} />
-            <Stop offset="0.55" stopColor={glow(light, 0.06)} />
-            <Stop offset="0.8" stopColor={glow(light, 0)} />
-            <Stop offset="1" stopColor={glow(light, 0)} />
+            <Stop offset="0" {...glowStop(light, 0.2)} />
+            <Stop offset="0.55" {...glowStop(light, 0.06)} />
+            <Stop offset="0.8" {...glowStop(light, 0)} />
+            <Stop offset="1" {...glowStop(light, 0)} />
           </RadialGradient>
         </Defs>
         {/* As CSS's radial-gradient(130% 60% at 50% 0%): an ellipse centred on the top edge. */}
