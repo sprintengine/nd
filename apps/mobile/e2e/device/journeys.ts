@@ -11,6 +11,8 @@ export type Step =
   | { readonly screen: string }
   /** Scroll until a control is on screen, then tap it. */
   | { readonly tap: string }
+  /** Scroll until a text field is on screen, then type into it. */
+  | { readonly type: string; readonly text: string }
   /** Tap the top bar's back arrow. */
   | { readonly back: true }
   /** Scroll back to the top of the screen. */
@@ -61,6 +63,7 @@ export const JOURNEYS: readonly Journey[] = [
       { top: true },
       { shot: "book-request" },
       { tap: "Instant book" },
+      { type: "Number plate", text: "261-D-4821" },
       { tap: "Book and hold" },
       { screen: "screen-confirmed" },
       { shot: "confirmed", settle: 2000 },
@@ -74,6 +77,7 @@ export const JOURNEYS: readonly Journey[] = [
       { tap: "Book" },
       { screen: "screen-book" },
       { tap: "Host approves each booking" },
+      { type: "Number plate", text: "261-D-4821" },
       { tap: "Request and hold" },
       { screen: "screen-confirmed" },
       { shot: "confirmed-request" },
@@ -205,6 +209,8 @@ export const JOURNEYS: readonly Journey[] = [
       { screen: "screen-home-new" },
       { tap: "Share your charger" },
       { screen: "screen-connect" },
+      { shot: "connect-details", settle: 2000 },
+      { tap: "Next: connect charger" },
       { shot: "connect" },
       { tap: "I've entered them" },
       { shot: "connect-waiting" },
@@ -214,6 +220,7 @@ export const JOURNEYS: readonly Journey[] = [
       { screen: "screen-home-new" },
       { tap: "Share your charger" },
       { screen: "screen-connect" },
+      { tap: "Next: connect charger" },
       { tap: "Already used elsewhere" },
       { tap: "I've entered them" },
       { wait: 4000 },

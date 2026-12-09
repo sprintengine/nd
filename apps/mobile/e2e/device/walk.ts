@@ -59,9 +59,19 @@ async function find(driver: Browser, id: string, timeout = TIMEOUT_MS) {
   return el;
 }
 
+/**
+ * The control with this id. A heading can carry the same words as the button
+ * under it ("Start charging"), so when several elements match, the button is
+ * the one meant.
+ */
+async function control(driver: Browser, id: string) {
+  if ((await driver.$$(`~${id}`).length) <= 1) return driver.$(`~${id}`);
+  return driver.$(`-ios predicate string:name == '${id}' AND type == 'XCUIElementTypeButton'`);
+}
+
 /** Scrolls down until the element is on screen, then returns it. */
 async function reveal(driver: Browser, id: string) {
-  const el = driver.$(`~${id}`);
+  const el = await control(driver, id);
   for (let i = 0; i < 8; i++) {
     if ((await el.isExisting()) && (await el.isDisplayed())) return el;
     await driver.execute("mobile: swipe", { direction: "up" });
@@ -80,6 +90,12 @@ async function run(driver: Browser, step: Step, journey: string, n: { value: num
     await find(driver, step.screen);
   } else if ("tap" in step) {
     await (await reveal(driver, step.tap)).click();
+  } else if ("type" in step) {
+    const field = await reveal(driver, step.type);
+    await field.click();
+    await field.setValue(step.text);
+    // Put the keyboard away, so that it does not cover the next control.
+    await driver.execute("mobile: hideKeyboard", { keys: ["done"] }).catch(() => undefined);
   } else if ("back" in step) {
     await (await find(driver, "Back")).click();
   } else if ("wait" in step) {
