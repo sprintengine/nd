@@ -6,16 +6,28 @@ import { color, font } from "../theme/tokens.ts";
 const variants = StyleSheet.create({
   /** Page title. */
   xl: {
-    fontFamily: font.serif,
-    fontSize: 34,
-    lineHeight: 38,
-    letterSpacing: -0.4,
+    fontFamily: font.semibold,
+    fontSize: 32,
+    lineHeight: 37,
+    letterSpacing: -0.9,
     color: color.fg,
   },
   /** Screen title on pushed screens and big headings. */
-  l: { fontFamily: font.serif, fontSize: 26, lineHeight: 31, letterSpacing: -0.2, color: color.fg },
+  l: {
+    fontFamily: font.semibold,
+    fontSize: 25,
+    lineHeight: 31,
+    letterSpacing: -0.5,
+    color: color.fg,
+  },
   /** Section heading. */
-  h: { fontFamily: font.serif, fontSize: 22, lineHeight: 27, color: color.fg },
+  h: {
+    fontFamily: font.semibold,
+    fontSize: 21,
+    lineHeight: 27,
+    letterSpacing: -0.3,
+    color: color.fg,
+  },
   m: {
     fontFamily: font.semibold,
     fontSize: 20,
@@ -37,8 +49,8 @@ const variants = StyleSheet.create({
 });
 
 /**
- * Android pads each line for accents above and below, which pushes Inter and
- * Young Serif off centre in buttons and rows; the line heights already leave
+ * Android pads each line for accents above and below, which pushes Inter off
+ * centre in buttons and rows; the line heights already leave
  * room, so the padding goes.
  */
 const platformText: TextStyle = Platform.OS === "android" ? { includeFontPadding: false } : {};
@@ -68,7 +80,7 @@ const weights = {
 export interface TProps extends TextProps {
   readonly v?: TextVariant;
   readonly tone?: Tone;
-  /** Inter weight; ignored for the serif heading variants. */
+  /** Inter weight; ignored for the heading variants, which are always semibold. */
   readonly w?: keyof typeof weights;
   /** Tabular figures, for numbers that change or line up. */
   readonly num?: boolean;
@@ -77,13 +89,13 @@ export interface TProps extends TextProps {
   readonly children?: ReactNode;
 }
 
-const SERIF: readonly TextVariant[] = ["xl", "l", "h"];
+const HEADINGS: readonly TextVariant[] = ["xl", "l", "h"];
 
-/** Text in the app's type scale. Headings (xl, l, h) are Young Serif, the rest Inter. */
+/** Text in the app's type scale: Inter throughout, with semibold headings (xl, l, h) set tight. */
 export function T({ v = "body", tone, w, num, size, center, style, ...rest }: TProps) {
   const extra: TextStyle = {
     ...(tone === undefined ? {} : { color: tones[tone] }),
-    ...(w === undefined || SERIF.includes(v) ? {} : { fontFamily: weights[w] }),
+    ...(w === undefined || HEADINGS.includes(v) ? {} : { fontFamily: weights[w] }),
     ...(num === true ? { fontVariant: ["tabular-nums" as const] } : {}),
     ...(size === undefined ? {} : { fontSize: size, lineHeight: Math.round(size * 1.3) }),
     ...(center === true ? { textAlign: "center" as const } : {}),

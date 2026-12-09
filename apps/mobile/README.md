@@ -69,7 +69,7 @@ The APK is a release build, so it holds the app's JavaScript and runs on the pho
 
 The screens follow the approved mock-ups: near-black surfaces, big plain white type and one green accent, the colour of a charger's light when it is charging.
 
-- **Type:** headings in Young Serif (one weight, no italics), everything else in Inter. `T` picks the face from its variant; components never set `fontWeight`.
+- **Type:** Inter throughout. Headings are semibold and set tight. `T` picks the face from its variant; components never set `fontWeight`.
 - **Tokens:** `src/theme/tokens.ts` holds the colours, radii and page padding from the mock-ups' kit.
 - **The charger:** `Zappi` draws the host's charger (v2.1 or GLO, white or black, with its light showing available, busy, offline or fault) as SVG, ported from the mock-ups.
 - **The map:** MapLibre on every platform, with no fee and no key ([ADR 0009](../../docs/adr/0009-maplibre-maps.md)). The phones use MapLibre Native through `@maplibre/maplibre-react-native` and the web build uses MapLibre GL JS, both drawing our own dark style (`src/ui/map/style.json`) over OpenStreetMap vector tiles. Each charger is a black rounded price label ("€2.40/h") at its approximate position, and the exact address comes only with a booking. The credit that the map data's licences require sits small and grey in a corner of each map, or beside a map too small to carry it.

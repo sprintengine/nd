@@ -22,7 +22,6 @@ import { color, font, pad, radius } from "../../../theme/tokens.ts";
 import { Avatar, Rating } from "../../../ui/Bits.tsx";
 import { Button } from "../../../ui/Button.tsx";
 import { Icon } from "../../../ui/Icon.tsx";
-import { Group, Row } from "../../../ui/List.tsx";
 import { LoadFailed } from "../../../ui/LoadFailed.tsx";
 import { Screen } from "../../../ui/Screen.tsx";
 import { Sheet } from "../../../ui/Sheet.tsx";
@@ -150,29 +149,20 @@ export default function Request() {
         </View>
       )}
 
-      <Group>
-        <Row
-          icon="calendar"
-          label={`${dayLabel(start, tz)}, ${rangeLabel(start, end, tz)}`}
-          sub={
-            Number.isInteger(hours)
-              ? `${String(hours)} hour${hours === 1 ? "" : "s"}`
-              : hoursLabel(minutes)
-          }
-        />
-      </Group>
-
       <View style={styles.money}>
-        <View style={styles.kv}>
-          <T style={styles.k}>
-            {hoursLabel(minutes)} × {money(b.pricePerHourCents, b.currency)}
-          </T>
-          <T num style={styles.v}>
-            {money(b.quotedAmountCents, b.currency)}
+        <View style={styles.when}>
+          <T v="b">{`${dayLabel(start, tz)}, ${rangeLabel(start, end, tz)}`}</T>
+          <T style={styles.dlSub}>
+            {Number.isInteger(hours)
+              ? `${String(hours)} hour${hours === 1 ? "" : "s"}`
+              : hoursLabel(minutes)}
           </T>
         </View>
         <View style={[styles.kv, styles.kvLine]}>
-          <T style={styles.k}>Held on {name}&apos;s card</T>
+          <T style={styles.k}>
+            {hoursLabel(minutes)} × {money(b.pricePerHourCents, b.currency)}, held on {name}
+            &apos;s card
+          </T>
           <View style={styles.held}>
             <Icon name="lock" size={16} color={color.fg2} />
             <T num style={styles.v}>
@@ -181,7 +171,7 @@ export default function Request() {
           </View>
         </View>
         <View style={[styles.kv, styles.kvLine]}>
-          <T style={styles.k}>Stripe card fee, 1.5% + €0.25</T>
+          <T style={styles.k}>Card fee, 1.5% and €0.25</T>
           <T num style={styles.v}>
             {money(-fee, b.currency)}
           </T>
@@ -196,9 +186,9 @@ export default function Request() {
 
       {open ? (
         <T v="s" style={styles.terms}>
-          {name} is charged after the session. If {name} cancels after{" "}
-          {dayShort(cutoff, tz).split(" ")[0]} {timeLabel(cutoff, tz)} or doesn’t turn up, the full
-          price is charged. Declining releases the hold, so nothing is charged.
+          {name} is charged after the session. A cancellation after{" "}
+          {dayShort(cutoff, tz).split(" ")[0]} {timeLabel(cutoff, tz)}, or a no-show, is charged in
+          full.
         </T>
       ) : null}
 
@@ -214,7 +204,7 @@ export default function Request() {
         <View style={styles.stack}>
           <Button
             label="Decline request"
-            kind="fill"
+            kind="danger"
             onPress={() => {
               setConfirmDecline(false);
               void answer("declined");
@@ -308,6 +298,7 @@ const styles = StyleSheet.create({
     borderRadius: radius.m,
     backgroundColor: color.card,
   },
+  when: { paddingTop: 12, paddingBottom: 14 },
   kv: {
     flexDirection: "row",
     justifyContent: "space-between",

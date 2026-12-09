@@ -297,7 +297,14 @@ const styles = StyleSheet.create({
     paddingLeft: pad,
     paddingRight: 16,
   },
-  cName: { flex: 1, fontFamily: font.serif, fontSize: 30, lineHeight: 36, color: color.fg },
+  cName: {
+    flex: 1,
+    fontFamily: font.semibold,
+    fontSize: 28,
+    lineHeight: 34,
+    letterSpacing: -0.7,
+    color: color.fg,
+  },
   cState: {
     paddingHorizontal: pad,
     fontFamily: font.regular,

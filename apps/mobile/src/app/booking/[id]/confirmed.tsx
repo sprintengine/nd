@@ -25,7 +25,6 @@ import {
 } from "../../../lib/format.ts";
 import { bookedEnd } from "../../../lib/motion-booked.ts";
 import { color, font, pad, radius } from "../../../theme/tokens.ts";
-import { SectionLabel } from "../../../ui/Bits.tsx";
 import { Button } from "../../../ui/Button.tsx";
 import { Icon } from "../../../ui/Icon.tsx";
 import { Group, Row } from "../../../ui/List.tsx";
@@ -158,7 +157,7 @@ export default function Confirmed() {
         <Rise clock={clock} piece={1} on={moment}>
           <T v="s" center style={styles.heroS}>
             {requested
-              ? `${when} at ${host}'s. ${amount} is held on your card. ${host} has until ${timeLabel(answerBy, tz)} to answer.`
+              ? `${when} at ${host}'s. ${amount} is held on your card until ${host} answers.`
               : `${when} at ${host}'s. ${amount} is held on your card and charged after the session.`}
           </T>
         </Rise>
@@ -196,8 +195,8 @@ export default function Confirmed() {
                 <Button
                   label="Add to calendar"
                   icon="calendar"
-                  kind="outline"
-                  style={styles.placeBtnOutline}
+                  kind="fill"
+                  style={styles.placeBtn}
                   onPress={() => {
                     toast("Adding the booking to your calendar comes in the next version");
                   }}
@@ -209,14 +208,13 @@ export default function Confirmed() {
       </Rise>
 
       <Rise clock={clock} piece={3} on={moment}>
-        <SectionLabel title="What happens next" />
         <View style={styles.steps}>
           {[
             ...(requested
               ? [
                   {
                     b: `${host} answers by ${timeLabel(answerBy, tz)}`,
-                    s: "If the host approves, you get the address. If they decline or don't answer, the hold is released.",
+                    s: "You get the address if they approve. If not, the hold is released.",
                   },
                 ]
               : []),
@@ -230,7 +228,7 @@ export default function Confirmed() {
             },
             {
               b: `Unplug by ${timeLabel(end, tz)}`,
-              s: `Then ${amount} is charged for the ${hoursLabel(minutes).replace(" h", " hours")}. If the charger can't charge your car, nothing is charged.`,
+              s: `Then ${amount} is charged for the ${hoursLabel(minutes).replace(" h", " hours")}.`,
             },
           ].map((step, i) => (
             <View key={step.b} style={styles.step}>
@@ -373,9 +371,8 @@ const styles = StyleSheet.create({
   addr: { fontFamily: font.semibold, fontSize: 22, letterSpacing: -0.3, color: color.fg },
   placeBtns: { marginTop: 18, gap: 10 },
   placeBtn: { minHeight: 52, backgroundColor: color.card2 },
-  placeBtnOutline: { minHeight: 52 },
   reqPlace: { marginTop: 28 },
-  steps: { paddingTop: 4, paddingHorizontal: pad },
+  steps: { paddingTop: 28, paddingHorizontal: pad },
   step: { flexDirection: "row", gap: 16, paddingVertical: 12 },
   stepN: {
     width: 32,

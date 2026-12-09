@@ -1,0 +1,8 @@
+# Faults that the image scan passes over for a short time, each with the date
+# on which the scan starts failing on it again.
+
+# libc6 reads the OUTPUT_CHARSET environment variable without checking it. The
+# containers take no environment from outside, and the runtime base image has
+# no rebuilt version with the fixed libc6 yet. Remove this line and bump the
+# base image's digest in both Dockerfiles once it has.
+CVE-2026-136270 exp:2026-12-23

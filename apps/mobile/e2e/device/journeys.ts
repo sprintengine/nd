@@ -59,6 +59,9 @@ export const JOURNEYS: readonly Journey[] = [
       { tap: "Book" },
       { screen: "screen-book" },
       { shot: "book" },
+      { tap: "How the hold works" },
+      { shot: "hold-sheet" },
+      { tap: "Done" },
       { tap: "Host approves each booking" },
       { top: true },
       { shot: "book-request" },
@@ -198,7 +201,7 @@ export const JOURNEYS: readonly Journey[] = [
       { tap: "Not heard from for 14 min" },
       { tap: "Connection details" },
       { shot: "connection-details" },
-      { tap: "Close" },
+      { tap: "Close sheet" },
     ],
   },
   {

@@ -151,10 +151,6 @@ export function KV({
   );
 }
 
-export function Hr({ m = 20 }: { readonly m?: number }) {
-  return <View style={[styles.hr, { marginVertical: m }]} />;
-}
-
 const styles = StyleSheet.create({
   group: {
     marginHorizontal: 16,

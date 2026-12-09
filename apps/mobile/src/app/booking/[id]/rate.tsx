@@ -135,7 +135,6 @@ export default function RateHost() {
       </View>
 
       <View style={styles.cm}>
-        <T style={styles.cmLabel}>Add a comment (optional)</T>
         <TextArea
           value={comment}
           onChange={setComment}
@@ -190,7 +189,6 @@ const styles = StyleSheet.create({
   stars: { marginTop: 16 },
   word: { minHeight: 24, marginTop: 6, fontFamily: font.regular, fontSize: 16, color: color.fg2 },
   cm: { paddingTop: 24, paddingHorizontal: pad },
-  cmLabel: { fontFamily: font.regular, fontSize: 15, color: color.fg2, marginBottom: 8 },
   count: {
     textAlign: "right",
     fontFamily: font.regular,

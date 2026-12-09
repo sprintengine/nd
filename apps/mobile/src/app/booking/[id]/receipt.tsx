@@ -9,7 +9,7 @@ import { loadBookingView, streetOf } from "../../../features/journey2/booking-vi
 import { PowerChart } from "../../../features/journey2/PowerChart.tsx";
 import { dateLabel, hoursLabel, money, nightLabel, timeLabel } from "../../../lib/format.ts";
 import { color, font, pad, radius } from "../../../theme/tokens.ts";
-import { Avatar, Pill, SectionLabel } from "../../../ui/Bits.tsx";
+import { Avatar, Gap, Pill } from "../../../ui/Bits.tsx";
 import { Button } from "../../../ui/Button.tsx";
 import { TextArea } from "../../../ui/Controls.tsx";
 import { CountUp } from "../../../ui/CountUp.tsx";
@@ -127,19 +127,11 @@ export default function ReceiptScreen() {
         </View>
       </View>
 
-      <SectionLabel title="Payment" />
+      <Gap size={24} />
       <View style={styles.sec}>
-        {released ? (
-          <Line k="Charger didn't charge" v={money(0, cur)} />
-        ) : (
-          <Line
-            k={`${hours} × ${money(receipt.pricePerHourCents, cur)}`}
-            v={money(receipt.heldCents, cur)}
-          />
-        )}
-        <Line k="Service fee" v="None" />
+        {/* One line says what the hold became: the price that was charged, or the release. */}
         <Line
-          k={released ? "Held when you booked, released" : "Held when you booked"}
+          k={released ? "Hold released" : `${hours} × ${money(receipt.pricePerHourCents, cur)}`}
           v={money(receipt.heldCents, cur)}
         />
         {receipt.refundedCents > 0 ? (
@@ -148,7 +140,7 @@ export default function ReceiptScreen() {
         <Line k="Total charged" v={money(receipt.totalCents, cur)} total />
       </View>
 
-      <SectionLabel title="Session" />
+      <Gap />
       {released || session === null || samples.length === 0 ? (
         <View style={styles.noCharge}>
           <T style={styles.noChargeTitle}>No energy delivered</T>

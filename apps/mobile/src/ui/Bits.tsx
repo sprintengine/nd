@@ -97,14 +97,12 @@ export function SectionHeading({
   );
 }
 
-/** A small grey label with a rule running to the right. */
-export function SectionLabel({ title }: { readonly title: string }) {
-  return (
-    <View style={styles.sLabel}>
-      <T v="s">{title}</T>
-      <View style={styles.sRule} />
-    </View>
-  );
+/**
+ * The space between two groups on a page. Groups are told apart by space and
+ * order, not by small labels over them, so every page uses this one gap.
+ */
+export function Gap({ size = 32 }: { readonly size?: number }) {
+  return <View style={{ height: size }} />;
 }
 
 export function Pill({ children, dot }: { readonly children: ReactNode; readonly dot?: DotTone }) {
@@ -188,15 +186,6 @@ const styles = StyleSheet.create({
     paddingBottom: 12,
     paddingHorizontal: pad,
   },
-  sLabel: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 16,
-    paddingTop: 24,
-    paddingBottom: 8,
-    paddingHorizontal: pad,
-  },
-  sRule: { flex: 1, height: 1, backgroundColor: color.line },
   pill: {
     flexDirection: "row",
     alignItems: "center",

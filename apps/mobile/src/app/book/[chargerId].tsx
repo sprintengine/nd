@@ -6,19 +6,20 @@ import { ScrollView, StyleSheet, View } from "react-native";
 import { ApiError, failureText } from "../../data/api/errors.ts";
 import { useClient, useData } from "../../data/DataProvider.tsx";
 import { freeCancellationUntil, justConfirmed } from "../../data/select.ts";
-import { EnergyNote, PolicyItem } from "../../features/journey1/parts.tsx";
+import { PolicyItem } from "../../features/journey1/parts.tsx";
 import { zappiModel } from "../../features/nearby.tsx";
 import { dayLabel, dayShort, hoursLabel, money, sameDay, timeLabel } from "../../lib/format.ts";
 import { color, font, pad, radius } from "../../theme/tokens.ts";
-import { SectionLabel } from "../../ui/Bits.tsx";
+import { Gap } from "../../ui/Bits.tsx";
 import { Button } from "../../ui/Button.tsx";
 import { Field } from "../../ui/Controls.tsx";
 import { DemoStrip } from "../../ui/DemoStrip.tsx";
 import { haptic } from "../../ui/haptics.ts";
 import { Icon } from "../../ui/Icon.tsx";
-import { Group, Hr, KV, Row } from "../../ui/List.tsx";
+import { Group, Row } from "../../ui/List.tsx";
 import { LoadFailed } from "../../ui/LoadFailed.tsx";
 import { Screen } from "../../ui/Screen.tsx";
+import { Sheet } from "../../ui/Sheet.tsx";
 import { T } from "../../ui/T.tsx";
 import { Tap } from "../../ui/Tap.tsx";
 import { useToast } from "../../ui/Toast.tsx";
@@ -41,6 +42,7 @@ export default function Book() {
   const [pickedStart, setPickedStart] = useState<string | undefined>(startParam);
   const [trim, setTrim] = useState({ s: 0, e: 0 });
   const [busy, setBusy] = useState(false);
+  const [holdOpen, setHoldOpen] = useState(false);
   // What the driver typed. Until they type, the plate is the one on their last booking.
   const [typedPlate, setTypedPlate] = useState<string | undefined>();
   const { data, error, reload } = useData(
@@ -152,13 +154,16 @@ export default function Book() {
     : `${dayShort(answerBy, tz)} ${timeLabel(answerBy, tz)}`;
   const amount = money(price, slot.currency);
 
+  const kwh = Math.round(listing.maxKw * (minutes / 60));
+  const trimmed = minutes < slotMinutes;
+
   return (
     <Screen
       testID="screen-book"
       dock={
         <View>
           <Button
-            label={`${instant ? "Book" : "Request"} · hold ${amount}`}
+            label={`${instant ? "Book" : "Request"} and hold ${amount}`}
             busy={busy}
             onPress={book}
             testID={instant ? "Book and hold" : "Request and hold"}
@@ -166,7 +171,7 @@ export default function Book() {
           <T v="xs" center style={styles.dockNote}>
             {instant
               ? "Confirmed straight away. Charged after the session."
-              : `Nothing is charged unless ${host} approves`}
+              : `Nothing is charged unless ${host} approves.`}
           </T>
         </View>
       }
@@ -182,7 +187,6 @@ export default function Book() {
         <View style={styles.flex}>
           <T v="m">{host}'s charger</T>
           <T v="s" style={styles.sumS}>
-            {listing.area === null ? "" : `Near ${listing.area} · `}
             {instant ? (
               <T v="s" tone="accent">
                 Instant book
@@ -190,11 +194,12 @@ export default function Book() {
             ) : (
               `${host} approves each booking`
             )}
+            {listing.area === null ? "" : `, near ${listing.area}`}
           </T>
         </View>
       </View>
 
-      <SectionLabel title="Night" />
+      <Gap size={24} />
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}
@@ -256,36 +261,13 @@ export default function Book() {
           }}
         />
       </Group>
+      {/* An estimate only: the car takes what it needs, and the price is for the time. */}
       <T v="s" style={styles.hint}>
-        {host} offers {timeLabel(slotStart, tz)}–{timeLabel(slotEnd, tz)}
-        {minutes < slotMinutes ? "." : ". Need less? Book fewer hours and pay less."}
+        {trimmed ? `${host} offers ${timeLabel(slotStart, tz)}–${timeLabel(slotEnd, tz)}. ` : ""}
+        Up to about {kwh} kWh in {hoursLabel(minutes)}, at {listing.maxKw} kW.
       </T>
-      <EnergyNote maxKw={listing.maxKw} minutes={minutes} estimate style={styles.energy} />
 
-      <SectionLabel title="Price" />
-      <View style={styles.price}>
-        <KV
-          large
-          k={`${hoursLabel(minutes)} × ${money(slot.pricePerHourCents, slot.currency)}`}
-          v={amount}
-        />
-        <KV large k="Service fee" v="None" />
-        <Hr m={12} />
-        <View style={styles.total}>
-          <T style={styles.totalK}>Held on your card</T>
-          <T num style={styles.totalV}>
-            {amount}
-          </T>
-        </View>
-        <T v="s" style={styles.how}>
-          A hold, not a charge. You're charged after the session. The hold is released if the
-          charger doesn't charge your car, if {host} {instant ? "" : "declines or "}cancels, or if
-          you cancel by {cutLabel}. Cancel after that, or don't turn up, and the full price is
-          charged.
-        </T>
-      </View>
-
-      <SectionLabel title="Your car" />
+      <Gap />
       <View style={styles.plate}>
         <Field
           value={plate}
@@ -294,12 +276,7 @@ export default function Book() {
           maxLength={12}
           capitals="characters"
         />
-        <T v="s" style={styles.plateNote}>
-          {host} sees it on your booking, so they know which car is yours.
-        </T>
       </View>
-
-      <SectionLabel title="Card" />
       {card === undefined ? (
         <Row
           plain
@@ -324,22 +301,56 @@ export default function Book() {
         />
       )}
 
+      <View style={styles.price}>
+        <View style={styles.total}>
+          <View style={styles.flex}>
+            <T style={styles.totalK}>Held on your card</T>
+            <T v="s" num style={styles.totalS}>
+              {hoursLabel(minutes)} at {money(slot.pricePerHourCents, slot.currency)}, no service
+              fee
+            </T>
+          </View>
+          <T num style={styles.totalV}>
+            {amount}
+          </T>
+        </View>
+      </View>
+
       <View style={styles.policy}>
         {instant ? null : (
-          <PolicyItem
-            small
-            icon="hourglass"
-            title={`${host} has until ${answerLabel} to answer`}
-            sub="If the host declines or doesn't answer in time, the hold is released."
-          />
+          <PolicyItem small icon="hourglass" title={`${host} answers by ${answerLabel}`} />
         )}
-        <PolicyItem
-          small
-          icon="clock"
-          title={`Free cancellation until ${cutLabel}`}
-          sub={`${hoursLabel(listing.cancellationCutoffMinutes)} before the start`}
-        />
+        <PolicyItem small icon="clock" title={`Free cancellation until ${cutLabel}`} />
+        <Tap
+          accessibilityRole="button"
+          testID="How the hold works"
+          onPress={() => {
+            setHoldOpen(true);
+          }}
+          style={({ pressed }) => [styles.holdLine, pressed && styles.holdPressed]}
+        >
+          <Icon name="card" color={color.fg2} />
+          <T style={styles.holdText}>How the hold works</T>
+          <Icon name="chevron" size={20} color={color.fg3} />
+        </Tap>
       </View>
+
+      <Sheet
+        open={holdOpen}
+        onClose={() => {
+          setHoldOpen(false);
+        }}
+        title="How the hold works"
+        text={`${amount} is held on your card when you book. It's a hold, not a charge: you're charged after the session. The hold is released if the charger doesn't charge your car, if ${host} ${instant ? "" : "declines, doesn't answer in time or "}cancels, or if you cancel by ${cutLabel}. Cancel after that, or don't turn up, and the full price is charged.`}
+        testID="sheet-hold"
+      >
+        <Button
+          label="Done"
+          onPress={() => {
+            setHoldOpen(false);
+          }}
+        />
+      </Sheet>
 
       <DemoStrip
         caption="how this host takes bookings"
@@ -489,15 +500,24 @@ const styles = StyleSheet.create({
     color: color.fg,
   },
   hint: { paddingTop: 10, paddingHorizontal: pad, fontSize: 14 },
-  energy: { marginTop: 16, marginHorizontal: 16 },
-  price: { marginHorizontal: pad },
-  total: { flexDirection: "row", justifyContent: "space-between", alignItems: "baseline", gap: 12 },
-  totalK: { fontFamily: font.semibold, fontSize: 20, color: color.fg },
+  price: { marginTop: 24, marginHorizontal: pad },
+  total: { flexDirection: "row", alignItems: "center", gap: 12 },
+  totalK: { fontFamily: font.semibold, fontSize: 20, lineHeight: 25, color: color.fg },
+  totalS: { marginTop: 2, fontSize: 14, lineHeight: 19 },
   totalV: { fontFamily: font.semibold, fontSize: 28, letterSpacing: -0.5, color: color.fg },
-  how: { marginTop: 10, lineHeight: 22 },
   change: { fontFamily: font.semibold, fontSize: 15, color: color.fg },
-  plate: { paddingHorizontal: pad },
-  plateNote: { marginTop: 8 },
-  policy: { paddingTop: 8, paddingHorizontal: pad },
+  plate: { paddingHorizontal: 16 },
+  policy: { paddingTop: 12, paddingHorizontal: pad },
+  holdLine: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 16,
+    minHeight: 48,
+    marginHorizontal: -8,
+    paddingHorizontal: 8,
+    borderRadius: radius.s,
+  },
+  holdPressed: { backgroundColor: color.card },
+  holdText: { flex: 1, fontFamily: font.medium, fontSize: 16, lineHeight: 21, color: color.fg },
   dockNote: { marginTop: 10 },
 });

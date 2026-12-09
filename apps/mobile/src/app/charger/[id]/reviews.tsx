@@ -8,7 +8,7 @@ import { useClient, useData } from "../../../data/DataProvider.tsx";
 import { zappiModel } from "../../../features/nearby.tsx";
 import { dateLabel, monthLong } from "../../../lib/format.ts";
 import { color, font, pad, radius } from "../../../theme/tokens.ts";
-import { Avatar, SectionLabel, Stars } from "../../../ui/Bits.tsx";
+import { Avatar, Stars } from "../../../ui/Bits.tsx";
 import { Button } from "../../../ui/Button.tsx";
 import { Icon } from "../../../ui/Icon.tsx";
 import { LoadFailed } from "../../../ui/LoadFailed.tsx";
@@ -123,7 +123,6 @@ export default function Reviews() {
         From drivers who completed a booking. Each review appears once both sides have rated each
         other, or after 14 days.
       </T>
-      <SectionLabel title="Newest first" />
       <View style={styles.list}>
         {page.reviews.map((r, i) => {
           const name = r.reviewerFirstName ?? "A driver";
@@ -150,7 +149,6 @@ export default function Reviews() {
                   }}
                   style={({ pressed }) => [styles.more, pressed && styles.morePressed]}
                 >
-                  <Icon name="flag" size={16} color={color.fg2} />
                   <T style={styles.moreText}>Report</T>
                 </Tap>
               </View>
@@ -249,12 +247,8 @@ const styles = StyleSheet.create({
   barFill: { height: 4, borderRadius: 2, backgroundColor: color.fg },
   about: {
     marginTop: 20,
-    marginHorizontal: 16,
-    paddingVertical: 14,
-    paddingHorizontal: 16,
-    borderRadius: radius.m,
-    borderWidth: 1,
-    borderColor: color.line,
+    marginBottom: 8,
+    paddingHorizontal: pad,
     fontFamily: font.regular,
     fontSize: 14,
     lineHeight: 21,

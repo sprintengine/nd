@@ -17,7 +17,7 @@ import {
 } from "../../lib/format.ts";
 import { glow } from "../../theme/motion.ts";
 import { color, font, pad, radius } from "../../theme/tokens.ts";
-import { SectionLabel } from "../../ui/Bits.tsx";
+import { Gap } from "../../ui/Bits.tsx";
 import { CountUp, useCountUp } from "../../ui/CountUp.tsx";
 import { Group, Row } from "../../ui/List.tsx";
 import { LoadFailed } from "../../ui/LoadFailed.tsx";
@@ -94,21 +94,19 @@ export default function Earnings() {
           }
           strong
         />
-        <Total k="Paid bookings" v={String(m.sessions)} />
         <Total k="Energy delivered" v={`${m.kwh.toFixed(1)} kWh`} last />
       </View>
 
-      <SectionLabel title="Last eight weeks" />
+      <Gap />
       <WeekChart weeks={dash.weeks} currency={m.currency} />
 
-      <SectionLabel title={`${month}’s bookings`} />
+      <Gap />
       <Group>
         {live === undefined ? null : (
           <Row
             testID="earnings-tonight"
             label={`Tonight · ${live.driverFirstName ?? ""}`}
             labelSize={17}
-            sub="Charging now · added when the session ends"
             end={<T style={styles.busy}>In progress</T>}
             chevron
             onPress={() => {
@@ -138,9 +136,8 @@ export default function Earnings() {
         ))}
       </Group>
       <T style={styles.note}>
-        Drivers pay for the hours they book, charged after each session; a no-show is charged in
-        full. Stripe’s card fee of 1.5% + €0.25 comes out of each payment, and NightDock takes no
-        fee. kWh is for your information.
+        A no-show is charged in full. Stripe’s card fee of 1.5% and €0.25 comes out of each payment,
+        and NightDock takes no fee.
       </T>
     </Screen>
   );
@@ -243,10 +240,7 @@ function WeekChart({
     <View style={styles.chart}>
       <View style={styles.chartHd}>
         {picked === undefined || sel === undefined ? (
-          <>
-            <T style={styles.hd}>To you each week</T>
-            <T style={styles.hd}>Tap a week</T>
-          </>
+          <T style={styles.hd}>To you each week</T>
         ) : (
           <>
             <T style={styles.hd}>

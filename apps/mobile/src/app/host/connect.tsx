@@ -305,13 +305,9 @@ export default function Connect() {
             )}
           </View>
           <View style={styles.facts}>
-            <Fact icon="check">myenergi Zappi v2.1 (the serial starts with 2) or Zappi GLO</Fact>
+            {/* The model and the cable were chosen on the first step, so only these are left to check. */}
             <Fact icon="check">Firmware 5.794 or later</Fact>
-            <Fact icon="check">Tethered or untethered. 3-pin sockets can’t be listed.</Fact>
-            <Fact icon="info">
-              A Zappi connects to one OCPP service at a time. Your charger reaches us through
-              myenergi’s cloud.
-            </Fact>
+            <Fact icon="info">A Zappi connects to one OCPP service at a time.</Fact>
           </View>
           <DemoStrip
             caption="what happens after “I’ve entered them”"
@@ -382,7 +378,7 @@ export default function Connect() {
               v={details.connectorType === "tethered" ? "Tethered" : "Untethered"}
               divided
             />
-            <SummaryRow k="Now" v="Available · locked" ok divided />
+            <SummaryRow k="Now" v="Available and locked" ok divided />
           </View>
           <T v="xs" center style={styles.note}>
             It stays locked until a driver’s booking starts.

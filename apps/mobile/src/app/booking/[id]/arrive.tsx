@@ -27,12 +27,13 @@ import type { ZappiState } from "../../../ui/zappi-art.ts";
 type View_ = "before" | "scheduled" | "starting" | "failed" | "charging";
 
 /** The charger's own light for each state, and what the label under it says. */
-const LIGHT: Record<View_, readonly [ZappiState, string, string]> = {
-  before: ["available", "Ready for you", color.accent],
-  scheduled: ["busy", "Booked for you from {start}", color.busy],
-  starting: ["busy", "Starting", color.busy],
-  failed: ["fault", "Not started", color.bad],
-  charging: ["busy", "Charging", color.busy],
+/** The charger's light in each view. The card under the steps says the state in words. */
+const LIGHT: Record<View_, ZappiState> = {
+  before: "available",
+  scheduled: "busy",
+  starting: "busy",
+  failed: "fault",
+  charging: "busy",
 };
 
 function viewOf(status: LiveSessionStatus): View_ {
@@ -110,20 +111,13 @@ export default function Arrive() {
   const waited = view === "starting" ? (now.getTime() - since) / 1000 : 0;
   const left = Math.max(0, START_TIMEOUT_SECONDS - waited);
 
-  const [zState, zLabel, zColor] = LIGHT[view];
+  const zState = LIGHT[view];
   const before = now < start;
   const arrivedAt = booking.arrivedAt === null ? undefined : new Date(booking.arrivedAt);
   const cable =
     listing.connectorType === "tethered"
       ? `Push ${host}'s cable fully into your car until it clicks`
       : "Plug your cable into the charger, then into your car";
-  const step3: Record<View_, string> = {
-    before: "Tap the button below",
-    scheduled: `Scheduled for ${slotTime}`,
-    starting: "Waiting for the charger",
-    failed: "Not started yet",
-    charging: "Charging",
-  };
 
   const start_ = () => {
     setPreview(undefined);
@@ -153,7 +147,6 @@ export default function Arrive() {
           tethered={listing.connectorType === "tethered"}
           width={184}
         />
-        <T style={[styles.zLabel, { color: zColor }]}>{zLabel.replace("{start}", slotTime)}</T>
       </View>
       <View style={styles.head}>
         <T v="xl" accessibilityRole="header">
@@ -182,7 +175,6 @@ export default function Arrive() {
           n={3}
           state={view === "before" ? "todo" : view === "charging" ? "done" : "now"}
           title="Start charging"
-          sub={step3[view]}
           last
         />
       </View>
@@ -222,17 +214,15 @@ export default function Arrive() {
               title="Unlocking…"
               sub={
                 <T style={styles.stateSub}>
-                  Waiting for the charger, up to 2 minutes ·{" "}
+                  The charger can take up to 2 minutes to answer.{" "}
                   <T num style={styles.count}>
                     {clockLabel(left)}
-                  </T>
+                  </T>{" "}
+                  left.
                 </T>
               }
             />
             <Button label="See the session" kind="fill" onPress={seeSession} />
-            <Note>
-              The charger reports through its maker's cloud, so it can take a minute to answer.
-            </Note>
           </>
         ) : null}
         {view === "failed" ? (
@@ -315,7 +305,7 @@ function Step({
   readonly n: number;
   readonly state: "done" | "now" | "todo";
   readonly title: string;
-  readonly sub: string;
+  readonly sub?: string;
   readonly last?: boolean;
 }) {
   return (
@@ -330,7 +320,7 @@ function Step({
       </View>
       <View style={styles.stepBody}>
         <T style={[styles.stepTitle, state === "todo" && { color: color.fg2 }]}>{title}</T>
-        <T style={styles.stepSub}>{sub}</T>
+        {sub === undefined ? null : <T style={styles.stepSub}>{sub}</T>}
       </View>
     </View>
   );
@@ -398,7 +388,6 @@ function Note({ icon, children }: { readonly icon?: IconName; readonly children:
 const styles = StyleSheet.create({
   flex: { flex: 1, minWidth: 0 },
   render: { alignItems: "center", paddingTop: 4 },
-  zLabel: { fontFamily: font.medium, fontSize: 15, marginTop: 2 },
   head: { paddingTop: 4, paddingHorizontal: pad },
   headSub: { marginTop: 6 },
   steps: { marginTop: 20, marginHorizontal: pad },

@@ -9,7 +9,7 @@ import { streetOf } from "../features/journey2/booking-view.ts";
 import { Sub } from "../features/journey4/parts.tsx";
 import { monthYear, perHour } from "../lib/format.ts";
 import { color, font, pad, radius } from "../theme/tokens.ts";
-import { Avatar, SectionLabel } from "../ui/Bits.tsx";
+import { Avatar, Gap } from "../ui/Bits.tsx";
 import { Button } from "../ui/Button.tsx";
 import { Icon } from "../ui/Icon.tsx";
 import { Group, Row } from "../ui/List.tsx";
@@ -23,7 +23,7 @@ import { Zappi } from "../ui/Zappi.tsx";
 
 const PILL_LABEL = {
   charging: "Charging",
-  locked: "Available · locked",
+  locked: "Available and locked",
   online: "Online",
   onboarding: "Connecting",
   offline: "Offline",
@@ -89,7 +89,7 @@ export default function Account() {
         </Group>
       ) : (
         <>
-          <SectionLabel title="Your chargers" />
+          <Gap />
           <Group>
             <Row
               label={streetOf(charger.detail.address) ?? "Your charger"}
@@ -148,7 +148,7 @@ export default function Account() {
         </>
       )}
 
-      <SectionLabel title="Paying and getting paid" />
+      <Gap />
       <Group>
         {card === undefined ? (
           <Row
@@ -169,7 +169,7 @@ export default function Account() {
             sub={
               <Sub>
                 Expires {String(card.expMonth).padStart(2, "0")}/
-                {String(card.expYear % 100).padStart(2, "0")} · for your bookings
+                {String(card.expYear % 100).padStart(2, "0")}
               </Sub>
             }
             end={<T style={styles.endStrong}>Change</T>}
@@ -183,7 +183,6 @@ export default function Account() {
             icon="chart"
             label="Earnings"
             labelSize={17}
-            sub={<Sub>Paid to you by Stripe</Sub>}
             chevron
             onPress={() => {
               router.push("/host/earnings");
@@ -192,14 +191,14 @@ export default function Account() {
         ) : null}
       </Group>
 
-      <SectionLabel title="You" />
+      <Gap />
       <Group>
         <Row
           icon="phone"
           label={me.phoneNumber ?? "Add a phone number"}
           labelSize={17}
           testID="Phone"
-          sub={me.phoneVerified ? <Sub>Verified · needed to book</Sub> : <Sub>Needed to book</Sub>}
+          sub={me.phoneVerified ? <Sub>Verified</Sub> : <Sub>Needed to book</Sub>}
           chevron
           onPress={() => {
             toast("Changing your phone number comes in the next version");
@@ -246,7 +245,6 @@ export default function Account() {
           }}
         >
           <T style={styles.danger}>Delete account</T>
-          <Sub>You can undo it for 7 days</Sub>
         </Row>
       </Group>
 
@@ -345,10 +343,10 @@ const styles = StyleSheet.create({
     color: color.fg,
   },
   rateS: { fontFamily: font.regular, fontSize: 13, lineHeight: 17, color: color.fg2, marginTop: 3 },
-  shareGroup: { marginTop: 16 },
+  shareGroup: { marginTop: 32 },
   zappi: { marginVertical: -8 },
   sub14: { fontFamily: font.regular, fontSize: 14, lineHeight: 19, color: color.fg2, marginTop: 2 },
   endStrong: { fontFamily: font.semibold, fontSize: 15, color: color.fg },
-  lastGroup: { marginTop: 28 },
+  lastGroup: { marginTop: 32 },
   danger: { fontFamily: font.medium, fontSize: 17, lineHeight: 22, color: color.bad },
 });
