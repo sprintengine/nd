@@ -248,6 +248,8 @@ export function Field({
   maxLength,
   capitals = "sentences",
   digits = false,
+  email = false,
+  onSubmit,
   testID,
 }: {
   readonly value: string;
@@ -257,6 +259,10 @@ export function Field({
   readonly capitals?: "characters" | "words" | "sentences";
   /** Show the number pad. */
   readonly digits?: boolean;
+  /** An email address: the email keyboard, no capitals, and the phone offers the person's own. */
+  readonly email?: boolean;
+  /** The keyboard's done key was pressed. */
+  readonly onSubmit?: () => void;
   readonly testID?: string;
 }) {
   return (
@@ -273,10 +279,13 @@ export function Field({
       selectionColor={color.accent}
       cursorColor={color.accent}
       keyboardAppearance="dark"
-      keyboardType={digits ? "number-pad" : "default"}
-      autoCapitalize={capitals}
+      keyboardType={email ? "email-address" : digits ? "number-pad" : "default"}
+      autoCapitalize={email ? "none" : capitals}
+      autoComplete={email ? "email" : "off"}
+      textContentType={email ? "emailAddress" : "none"}
       autoCorrect={false}
       returnKeyType="done"
+      onSubmitEditing={onSubmit}
     />
   );
 }

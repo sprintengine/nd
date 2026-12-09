@@ -7,13 +7,15 @@
 import { expoClient, getSetCookie, storageAdapter } from "@better-auth/expo/client";
 import { REALTIME_PATH } from "@nd/domain";
 import { createAuthClient } from "better-auth/client";
+import { magicLinkClient } from "better-auth/client/plugins";
+import { uuid } from "expo";
 import * as SecureStore from "expo-secure-store";
 import { AppState } from "react-native";
 
 import { type ApiClient, createApiClient } from "./client.ts";
 import { createHttp } from "./http.ts";
 import { createRealtime, originOf, type SocketFactory, socketUrl } from "./realtime.ts";
-import { type AuthPort, createSession } from "./session.ts";
+import { type AuthPort, createSession, SIGNED_IN_PATH } from "./session.ts";
 
 /** The app's URL scheme (app.config.ts); the API trusts it as `APP_SCHEME`. */
 const SCHEME = "nightdock";
@@ -23,6 +25,8 @@ const STORAGE_PREFIX = "nightdock";
 const COOKIE_KEY = `${STORAGE_PREFIX}_cookie`;
 /** It caches the signed-in user beside it, under `<prefix>_session_data`. */
 const SESSION_CACHE_KEY = `${STORAGE_PREFIX}_session_data`;
+/** The nonce of the sign-in link that this device last asked for. */
+const NONCE_KEY = `${STORAGE_PREFIX}_sign_in_nonce`;
 
 /** Better Auth is mounted under /auth on the API. */
 const AUTH_PATH = "/auth";
@@ -36,7 +40,10 @@ type NativeSocketConstructor = new (
 function authPort(apiUrl: string): AuthPort {
   const client = createAuthClient({
     baseURL: `${apiUrl}${AUTH_PATH}`,
-    plugins: [expoClient({ scheme: SCHEME, storagePrefix: STORAGE_PREFIX, storage: SecureStore })],
+    plugins: [
+      expoClient({ scheme: SCHEME, storagePrefix: STORAGE_PREFIX, storage: SecureStore }),
+      magicLinkClient(),
+    ],
   });
   // Over the same keychain as the client's. The adapter queues each single
   // read and each single write per key, and that queue is shared with the
@@ -56,6 +63,17 @@ function authPort(apiUrl: string): AuthPort {
   };
   return {
     getSession: () => client.getSession(),
+    // The API sends the browser to this link into the app once the emailed
+    // link is opened, with the session cookie on a good link and an error on
+    // a bad one. The nonce rides along as `n`.
+    sendMagicLink: (email, nonce) => {
+      const back = `${SCHEME}://${SIGNED_IN_PATH}?n=${encodeURIComponent(nonce)}`;
+      return client.signIn.magicLink({ email, callbackURL: back, errorCallbackURL: back });
+    },
+    // The phone's own random identifier, from the system's secure source.
+    newNonce: () => uuid.v4(),
+    keepNonce: (nonce) => storage.setItemAsync(NONCE_KEY, nonce).then(() => undefined),
+    keptNonce: async () => (await storage.getItemAsync(NONCE_KEY)) ?? "",
     signOut: () => client.signOut(),
     cookie: () => client.getCookie(),
     storeSetCookie: (header) =>
