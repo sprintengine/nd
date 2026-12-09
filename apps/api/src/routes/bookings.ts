@@ -122,7 +122,7 @@ export function registerBookingRoutes(
       schema: {
         summary: "Book a slot",
         description:
-          "Books a charger for a slot inside one of its availability windows; the slot is the charging window. The price is the slot's minutes at the hourly price, with no fee added. It is held on the card now and charged after the session (docs/adr/0006-hold-then-charge.md): with instant book the booking is confirmed at once; otherwise it waits for the host to approve (the hold is kept) or decline or let the request expire after 24 hours (the hold is released). The slot must end within 6 days (422 `beyond-booking-horizon`), so the hold outlives it; a card whose hold would lapse too soon after the slot is 422 `hold-too-short`. A driver may have at most 3 requests waiting, and make a limited number of bookings an hour (429). An overlapping slot is 409 and nothing is held; a declined card is 402. When the driver's bank wants authentication, `paymentAction` carries the client secret to complete it in the app. When the payment provider does not answer, the booking is returned with its payment `pending` and finished in the background.",
+          "Books a charger for a slot inside one of its availability windows; the slot is the charging window. The price is the slot's minutes at the hourly price, with no fee added. It is held on the card now and charged after the session (docs/adr/0006-hold-then-charge.md): with instant book the booking is confirmed at once; otherwise it waits for the host to approve (the hold is kept) or decline or let the request expire after 24 hours (the hold is released). The slot must end within 6 days (422 `beyond-booking-horizon`), so the hold outlives it; a card whose hold would lapse too soon after the slot is 422 `hold-too-short`. A driver may have at most 3 requests waiting, and make a limited number of bookings an hour (429). An overlapping slot is 409 and nothing is held, and so is a `cancellationCutoffMinutes` that is no longer the host's (`cutoff-changed`); a declined card is 402. When the driver's bank wants authentication, `paymentAction` carries the client secret to complete it in the app. When the payment provider does not answer, the booking is returned with its payment `pending` and finished in the background.",
         tags: ["bookings"],
         body: createBookingBodySchema,
         response: {
@@ -140,6 +140,7 @@ export function registerBookingRoutes(
         window: { start: new Date(body.from), end: new Date(body.to) },
         vehiclePlate: body.vehiclePlate,
         paymentMethodId: body.paymentMethodId,
+        shownCutoffMinutes: body.cancellationCutoffMinutes,
       });
       void reply.code(201);
       return { ...(await viewFor(bookingId, userId)), paymentAction };

@@ -66,6 +66,8 @@ export interface BookingRequest {
   readonly window: { readonly start: Date; readonly end: Date };
   readonly vehiclePlate: string;
   readonly paymentMethodId: string | undefined;
+  /** The free-cancellation cutoff that the driver was shown, when the app sent it. */
+  readonly shownCutoffMinutes?: number | undefined;
 }
 
 /** The card a booking is paid with: the one asked for, or the driver's default. */
@@ -257,6 +259,19 @@ export async function createBooking(
   }
   const destination = charger.stripeAccountId;
   if (destination === null || charger.payoutStatus !== "enabled") throw hostCannotTakePayments();
+  // The booking keeps the host's cutoff as it is now. Refuse when that is not
+  // the one the driver agreed to, before anything is held.
+  if (
+    request.shownCutoffMinutes !== undefined &&
+    request.shownCutoffMinutes !== charger.cancellationCutoffMinutes
+  ) {
+    throw new HttpProblem(
+      409,
+      "cutoff-changed",
+      "The host changed their cancellation terms",
+      "Free cancellation for this charger has just changed. Check the new time, then book again.",
+    );
+  }
   const shape = windowProblem(window, now, services.timings.minBookingMinutes);
   if (shape !== undefined) {
     throw new HttpProblem(422, "invalid-slot", "This slot cannot be booked", shape);
