@@ -10,7 +10,7 @@
 # running as a non-root user. Nothing in it is written at runtime, so the
 # container can run with a read-only root filesystem.
 
-FROM node:26.13.1-trixie-slim@sha256:abe7e5a82b61a8ef67b315b85497c9e65173387ccf2f4a029248184b8e020be5 AS build
+FROM node:26.15.0-trixie-slim@sha256:d1bc497dd8ceb2b022365a924f667bca16d1cfe64079911ede70f426a8346818 AS build
 ENV CI=true
 WORKDIR /repo
 
@@ -37,7 +37,7 @@ RUN --mount=type=cache,id=nd-pnpm-store,target=/pnpm/store \
 FROM build AS web
 RUN mkdir -p /web
 
-FROM gcr.io/distroless/nodejs26-debian13:nonroot@sha256:856db4bb580bcae43603aeba041fb63ed778add6d65a48a09dcdf6005a271b2c AS runtime
+FROM gcr.io/distroless/nodejs26-debian13:nonroot@sha256:1999add58ac3e8267655ac284abb7a518edd4bc39c2d41fa77beb50844421661 AS runtime
 
 ARG VERSION=dev
 ARG REVISION=unknown
