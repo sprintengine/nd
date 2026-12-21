@@ -141,7 +141,7 @@ services:
         condition: service_healthy
 
   postgres:
-    image: postgis/postgis:17-3.7@sha256:29619efaa36ece13e4e5abf69fe03f49b4f27f64ef01fc4c3f20b4f2228f7418
+    image: postgis/postgis:18-3.6@sha256:4a43e3c3e5d55b9208240fc71db543b79c638766280c625a425bd0a2390989c4
     # The image is published for amd64 only; Docker emulates it on arm64 hosts.
     platform: linux/amd64
     environment:
@@ -189,6 +189,6 @@ services:
 
   # Stripe's official mock of its API (github.com/stripe/stripe-mock).
   stripe-mock:
-    image: stripe/stripe-mock:v0.206.0@sha256:aeb96b83e87a893d2ac005e363ac01ffa6e59a5ad85b49c155dfc9129de02e78
+    image: stripe/stripe-mock:v0.207.0@sha256:aa542a16527a73c5f81a10d3654fa7a1dd5cb46b51606f8c0c05cf7e8b814484
     ports:
       - "127.0.0.1:${E2E_STRIPE_PORT:-12111}:12111"
