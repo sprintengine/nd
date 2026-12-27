@@ -22,6 +22,25 @@ let store: FakeStore;
 let baseUrl = "";
 const sims: ZappiSim[] = [];
 
+/** A gateway on a port of its own; the caller closes it. */
+async function gateway(store: FakeStore, pingIntervalMs = 30_000) {
+  const server = createGatewayServer();
+  const ocpp = attachOcppServer(server, {
+    store,
+    budget: new ConfigWriteBudget(store),
+    logger: silentLogger,
+    pingIntervalMs,
+    callTimeoutMs: 1_000,
+    heartbeatIntervalSeconds: 300,
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  return {
+    server,
+    ocpp,
+    url: `ws://127.0.0.1:${String((server.address() as AddressInfo).port)}`,
+  };
+}
+
 async function sim(options: { secret?: string; chargeboxId?: string } = {}) {
   const started = await startZappiSim({
     url: `${baseUrl}/v16/`,
@@ -65,17 +84,7 @@ beforeAll(async () => {
     ocppAuthHash: await hashChargerSecret(SECRET),
   });
   store.credentials.set("NOHASH", { id: "c-2", chargeboxId: "NOHASH", ocppAuthHash: null });
-  server = createGatewayServer();
-  ocpp = attachOcppServer(server, {
-    store,
-    budget: new ConfigWriteBudget(store),
-    logger: silentLogger,
-    pingIntervalMs: 50,
-    callTimeoutMs: 1_000,
-    heartbeatIntervalSeconds: 300,
-  });
-  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-  baseUrl = `ws://127.0.0.1:${String((server.address() as AddressInfo).port)}`;
+  ({ server, ocpp, url: baseUrl } = await gateway(store));
 });
 
 afterEach(async () => {
@@ -134,7 +143,9 @@ describe("connections", () => {
   });
 
   it("ignores binary frames and terminates a peer that stops answering pings", async () => {
-    const ws = new WebSocket(`${baseUrl}/v16/${CHARGEBOX}`, ["ocpp1.6"], {
+    // Its own gateway: pings this quick would also cut off a busy, healthy charger.
+    const quick = await gateway(store, 50);
+    const ws = new WebSocket(`${quick.url}/v16/${CHARGEBOX}`, ["ocpp1.6"], {
       headers: basic(CHARGEBOX, SECRET),
       autoPong: false,
     });
@@ -143,36 +154,30 @@ describe("connections", () => {
     const code = await new Promise<number>((resolve) => ws.once("close", resolve));
     expect(code).toBe(1006);
     await vi.waitFor(() => {
-      expect(ocpp.registry.get(CHARGEBOX)).toBeUndefined();
+      expect(quick.ocpp.registry.get(CHARGEBOX)).toBeUndefined();
     });
+    await quick.ocpp.close();
+    await new Promise((resolve) => quick.server.close(resolve));
   });
 });
 
 describe("close", () => {
   it("closes charger sockets with 1001", async () => {
-    const otherServer = createGatewayServer();
     const otherStore = fakeStore();
     otherStore.credentials.set(
       CHARGEBOX,
       store.credentials.get(CHARGEBOX) ?? { id: "", chargeboxId: "", ocppAuthHash: null },
     );
-    const other = attachOcppServer(otherServer, {
-      store: otherStore,
-      budget: new ConfigWriteBudget(otherStore),
-      logger: silentLogger,
-      pingIntervalMs: 30_000,
-    });
-    await new Promise<void>((resolve) => otherServer.listen(0, "127.0.0.1", resolve));
-    const port = (otherServer.address() as AddressInfo).port;
+    const other = await gateway(otherStore);
     const zappi = await startZappiSim({
-      url: `ws://127.0.0.1:${String(port)}/v16/`,
+      url: `${other.url}/v16/`,
       chargeboxId: CHARGEBOX,
       secret: SECRET,
     });
     sims.push(zappi);
     const closed = zappi.waitForDisconnect();
-    await other.close();
+    await other.ocpp.close();
     expect((await closed).code).toBe(SHUTDOWN_CLOSE_CODE);
-    await new Promise((resolve) => otherServer.close(resolve));
+    await new Promise((resolve) => other.server.close(resolve));
   });
 });
