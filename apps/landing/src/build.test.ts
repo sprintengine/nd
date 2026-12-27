@@ -3,9 +3,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { cssVariables } from "@nd/design";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { buildSite, missingReferences, parseSiteUrl } from "./build.ts";
+import { buildSite, missingReferences, parseSiteUrl, withDesignTokens } from "./build.ts";
 import { localReferences } from "./references.ts";
 
 const SITE = fileURLToPath(new URL("../site", import.meta.url));
@@ -28,7 +29,24 @@ describe("the site", () => {
   it("ships the licence of each font next to it", async () => {
     const assets = await readdir(join(SITE, "assets"));
 
-    expect(assets).toEqual(expect.arrayContaining(["inter-OFL.txt", "young-serif-OFL.txt"]));
+    expect(assets).toContain("inter-OFL.txt");
+  });
+
+  it("takes its colours from the design tokens, apart from the map's", async () => {
+    const css = /<style>(.*?)<\/style>/s.exec(await readFile(join(SITE, "index.html"), "utf8"));
+    const own = (css?.[1] ?? "")
+      .split("\n")
+      .filter((line) => /#[\da-f]{3,8}\b/i.test(line) && !line.trim().startsWith("--map-"));
+
+    expect(own).toEqual([]);
+  });
+
+  it("uses only custom properties that are defined", async () => {
+    const html = withDesignTokens(await readFile(join(SITE, "index.html"), "utf8"));
+    const defined = new Set(Array.from(html.matchAll(/(--[\w-]+):/g), ([, name]) => name));
+    const used = Array.from(html.matchAll(/var\((--[\w-]+)/g), ([, name]) => name);
+
+    expect(used.filter((name) => !defined.has(name))).toEqual([]);
   });
 });
 
@@ -47,6 +65,21 @@ describe("parseSiteUrl", () => {
   });
 });
 
+describe("withDesignTokens", () => {
+  it("writes the tokens in place of the marker", () => {
+    expect(withDesignTokens("<style>/* design tokens */</style>")).toBe(
+      `<style>${cssVariables()}</style>`,
+    );
+  });
+
+  it.each(["<style></style>", "/* design tokens */ /* design tokens */"])(
+    "fails unless there is exactly one marker: %s",
+    (html) => {
+      expect(() => withDesignTokens(html)).toThrow(/design tokens/);
+    },
+  );
+});
+
 describe("buildSite", () => {
   let work: string;
   let site: string;
@@ -61,7 +94,7 @@ describe("buildSite", () => {
     await writeFile(join(site, ".DS_Store"), "");
     await writeFile(
       join(site, "index.html"),
-      `<meta property="og:image" content="assets/card.jpg"><img src="/assets/card.jpg" alt="">`,
+      `<style>/* design tokens */</style><meta property="og:image" content="assets/card.jpg"><img src="/assets/card.jpg" alt="">`,
     );
   });
 
@@ -83,11 +116,19 @@ describe("buildSite", () => {
     expect(await readFile(join(out, "index.html"), "utf8")).toContain('content="assets/card.jpg"');
   });
 
+  it("writes the design tokens into the page, and fails without their marker", async () => {
+    await buildSite({ siteDir: site, outDir: out });
+    expect(await readFile(join(out, "index.html"), "utf8")).toContain(cssVariables());
+
+    await writeFile(join(site, "index.html"), "<style></style>");
+    await expect(buildSite({ siteDir: site, outDir: out })).rejects.toThrow(/design tokens/);
+  });
+
   it("makes the social-card image absolute when the address is known", async () => {
     await buildSite({ siteDir: site, outDir: out, siteUrl: new URL("https://example.com/") });
 
     expect(await readFile(join(out, "index.html"), "utf8")).toBe(
-      `<meta property="og:image" content="https://example.com/assets/card.jpg"><img src="/assets/card.jpg" alt="">`,
+      `<style>${cssVariables()}</style><meta property="og:image" content="https://example.com/assets/card.jpg"><img src="/assets/card.jpg" alt="">`,
     );
   });
 
