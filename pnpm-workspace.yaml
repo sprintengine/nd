@@ -108,10 +108,20 @@ overrides:
   # (GHSA-g3hv-75wg-m249) and no fixed 10.x. Expo's fingerprinting and
   # webdriverio's archiver ask for ^10 but use only Minimatch and match,
   # which 11 keeps.
-  "@expo/fingerprint>minimatch": 11.0.9
-  readdir-glob>minimatch: 11.0.9
+  "@expo/fingerprint>minimatch": 11.0.19
+  readdir-glob>minimatch: 11.0.19
   # websocket-driver before 0.8.3 has high denial-of-service advisories
   # (GHSA-j7r2-xppq-m353, GHSA-mxfr-rg9v-vp3c and GHSA-pgmr-8h6h-x8vv). It
   # reaches the API through firebase-admin's realtime database client, which
   # the API never opens, and faye-websocket accepts any version from 0.5.1.
   faye-websocket>websocket-driver: 0.8.3
+  # css-what before 8.1.0 and domutils before 4.1.0 have denial-of-service
+  # advisories, and css-select 5, which react-native-svg asks for, works with
+  # neither fixed version. It is there for SVG files with stylesheets, which
+  # the app does not draw.
+  react-native-svg>css-select: 7.0.0
+  # webdriverio brings the same faulty packages in cheerio, as well as parse5
+  # before 8.1.1, and no release of cheerio asks for fixed ones. It loads
+  # cheerio only for getHTML on a web page, which the walk on the iPhone never
+  # calls. Remove this line once cheerio is fixed, or if a walk needs getHTML.
+  webdriverio>cheerio: "-"
