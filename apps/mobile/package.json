@@ -21,6 +21,7 @@
     "@better-auth/expo": "catalog:",
     "@expo/metro-runtime": "catalog:",
     "@maplibre/maplibre-react-native": "catalog:",
+    "@nd/design": "workspace:*",
     "@nd/domain": "workspace:*",
     "better-auth": "catalog:",
     "expo": "catalog:",

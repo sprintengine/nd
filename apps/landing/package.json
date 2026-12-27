@@ -6,13 +6,14 @@
   "license": "Apache-2.0",
   "type": "module",
   "scripts": {
-    "build": "node src/main.ts",
+    "build": "node --conditions=@nd/source src/main.ts",
     "lint": "eslint .",
     "test": "vitest run --coverage",
     "typecheck": "tsc"
   },
   "devDependencies": {
     "@nd/config": "workspace:*",
+    "@nd/design": "workspace:*",
     "@types/node": "catalog:",
     "@vitest/coverage-v8": "catalog:",
     "eslint": "catalog:",

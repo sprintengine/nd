@@ -22,6 +22,7 @@ apps/
 packages/
   config/         Shared tsconfig, ESLint and Vitest presets; typed env parsing (Zod)
   db/             Drizzle ORM schema, migrations and access for Postgres + PostGIS
+  design/         Design tokens shared by the app and the landing page: colours, type, spacing
   domain/         Booking and session rules, pricing, shared Zod contracts
   ocpp-core/      OCPP 1.6J message types, framing and validation
 infra/            Production Compose stack, Caddy config, backups, e2e smoke test
