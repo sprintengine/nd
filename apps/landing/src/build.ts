@@ -1,6 +1,8 @@
 import { access, cp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { dirname, join, relative, resolve, sep } from "node:path";
 
+import { cssVariables } from "@nd/design";
+
 import { absoluteSocialImages, localReferences } from "./references.ts";
 
 export interface BuildOptions {
@@ -24,6 +26,19 @@ export function parseSiteUrl(value: string | undefined): URL | undefined {
   }
   if (!url.pathname.endsWith("/")) url.pathname += "/";
   return url;
+}
+
+const TOKENS_MARKER = "/* design tokens */";
+
+/** Writes the design system's tokens over the marker line in the page's style block. */
+export function withDesignTokens(html: string): string {
+  const parts = html.split(TOKENS_MARKER);
+  if (parts.length !== 2) {
+    throw new Error(
+      `index.html must have "${TOKENS_MARKER}" once in its style block, found ${String(parts.length - 1)}`,
+    );
+  }
+  return parts.join(cssVariables());
 }
 
 /** Every *.html file under a folder, as paths relative to it. */
@@ -63,9 +78,9 @@ export async function missingReferences(dir: string): Promise<string[]> {
 }
 
 /**
- * Copies the site to outDir (skipping dotfiles such as .DS_Store), fails if
- * any page refers to a file that is not there, and makes the social-card image
- * URLs absolute when the address is known.
+ * Copies the site to outDir (skipping dotfiles such as .DS_Store), writes the
+ * design tokens into index.html, fails if any page refers to a file that is not
+ * there, and makes the social-card image URLs absolute when the address is known.
  */
 export async function buildSite({ siteDir, outDir, siteUrl }: BuildOptions): Promise<void> {
   await rm(outDir, { recursive: true, force: true });
@@ -76,6 +91,9 @@ export async function buildSite({ siteDir, outDir, siteUrl }: BuildOptions): Pro
         .split(sep)
         .some((part) => part.startsWith(".")),
   });
+
+  const index = join(outDir, "index.html");
+  await writeFile(index, withDesignTokens(await readFile(index, "utf8")));
 
   const missing = await missingReferences(outDir);
   if (missing.length > 0) {

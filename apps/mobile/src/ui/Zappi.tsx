@@ -1,7 +1,8 @@
 import { memo, useId, useMemo } from "react";
-import { View } from "react-native";
+import { StyleSheet, View } from "react-native";
 import { SvgXml } from "react-native-svg";
 
+import { color, radius } from "../theme/tokens.ts";
 import {
   ZAPPI_BOX,
   type ZappiFinish,
@@ -38,8 +39,18 @@ export const Zappi = memo(function Zappi({
   const box = ZAPPI_BOX[size];
   const label = `Zappi ${model === "glo" ? "GLO" : "v2.1"} charger, ${state}`;
   return (
-    <View accessible accessibilityRole="image" accessibilityLabel={label} style={box}>
+    <View
+      accessible
+      accessibilityRole="image"
+      accessibilityLabel={label}
+      style={[box, size === "sm" && styles.tile]}
+    >
       <SvgXml xml={xml} width={box.width} height={box.height} />
     </View>
   );
+});
+
+const styles = StyleSheet.create({
+  // A black charger would vanish into a dark row, so the small drawing stands on a lighter ground.
+  tile: { borderRadius: radius.m, backgroundColor: color.card3, overflow: "hidden" },
 });

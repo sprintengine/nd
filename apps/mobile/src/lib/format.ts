@@ -7,6 +7,9 @@ import type { Currency } from "@nd/domain";
 
 export const DEFAULT_TIME_ZONE = "Europe/Dublin";
 
+/** Holds a number and its unit, or a day and its month, on one line. */
+const NB = "\u00a0";
+
 const SYMBOL: Record<Currency, string> = { EUR: "€", GBP: "£" };
 
 /** "€19.20"; negative amounts as "−€0.55" (a true minus sign). */
@@ -30,8 +33,10 @@ export function walkMinutes(metres: number): number {
 export function hoursLabel(minutes: number): string {
   const h = Math.floor(minutes / 60);
   const m = Math.round(minutes % 60);
-  if (h === 0) return `${String(m)} m`;
-  return m === 0 ? `${String(h)} h` : `${String(h)} h ${String(m).padStart(2, "0")} m`;
+  if (h === 0) return `${String(m)}${NB}m`;
+  return m === 0
+    ? `${String(h)}${NB}h`
+    : `${String(h)}${NB}h${NB}${String(m).padStart(2, "0")}${NB}m`;
 }
 
 /** "2 h 35 m" from seconds; "0 m" for nothing. */
@@ -39,7 +44,9 @@ export function durationLabel(seconds: number): string {
   const minutes = Math.max(0, Math.floor(seconds / 60));
   const h = Math.floor(minutes / 60);
   const m = minutes % 60;
-  return h === 0 ? `${String(m)} m` : `${String(h)} h ${String(m).padStart(2, "0")} m`;
+  return h === 0
+    ? `${String(m)}${NB}m`
+    : `${String(h)}${NB}h${NB}${String(m).padStart(2, "0")}${NB}m`;
 }
 
 /** "1:52" countdown from seconds. */
@@ -52,8 +59,8 @@ export function clockLabel(seconds: number): string {
 export function agoLabel(then: Date, now: Date): string {
   const minutes = Math.floor((now.getTime() - then.getTime()) / 60_000);
   if (minutes < 1) return "just now";
-  if (minutes < 60) return `${String(minutes)} min ago`;
-  return `${String(Math.floor(minutes / 60))} h ago`;
+  if (minutes < 60) return `${String(minutes)}${NB}min ago`;
+  return `${String(Math.floor(minutes / 60))}${NB}h ago`;
 }
 
 export interface WallClock {
@@ -160,7 +167,7 @@ export function dayShort(date: Date, timeZone?: string): string {
 /** "Sun 29 Nov" */
 export function dayLabel(date: Date, timeZone?: string): string {
   const w = wallClock(date, timeZone);
-  return `${dayShort(date, timeZone)} ${MONTHS[w.month - 1] ?? ""}`;
+  return `${dayShort(date, timeZone)}${NB}${MONTHS[w.month - 1] ?? ""}`;
 }
 
 /** "Sunday" */
@@ -171,7 +178,7 @@ export function weekdayLong(date: Date, timeZone?: string): string {
 /** "13 Dec" */
 export function dateLabel(date: Date, timeZone?: string): string {
   const w = wallClock(date, timeZone);
-  return `${String(w.day)} ${MONTHS[w.month - 1] ?? ""}`;
+  return `${String(w.day)}${NB}${MONTHS[w.month - 1] ?? ""}`;
 }
 
 /** "March 2026" */

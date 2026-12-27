@@ -6,22 +6,37 @@ import { ActivityIndicator, StyleSheet, View } from "react-native";
 
 import { failureText } from "../../data/api/errors.ts";
 import { useClient, useData, useNow } from "../../data/DataProvider.tsx";
-import { CloseBar, Fact, Pulse } from "../../features/journey4/parts.tsx";
+import { ScaledZappi } from "../../features/journey2/ScaledZappi.tsx";
+import { Pulse } from "../../features/journey4/parts.tsx";
 import { deviceLocation, type LatLng, LocationError } from "../../features/location.ts";
 import { clockLabel } from "../../lib/format.ts";
-import { color, font, pad, radius } from "../../theme/tokens.ts";
+import { color, pad } from "../../theme/tokens.ts";
+import { Gap, SectionHeading } from "../../ui/Bits.tsx";
 import { Button } from "../../ui/Button.tsx";
-import { Chip, Field } from "../../ui/Controls.tsx";
+import { CopyValue, Field, Segmented } from "../../ui/Controls.tsx";
 import { DemoStrip } from "../../ui/DemoStrip.tsx";
-import { Icon } from "../../ui/Icon.tsx";
-import { ExactMap } from "../../ui/Maps.tsx";
+import { useBreath } from "../../ui/Lamp.tsx";
+import { Card, Group, Hairline, Row } from "../../ui/List.tsx";
+import { ExactMap } from "../../ui/Maps";
+import { Notice } from "../../ui/Notice.tsx";
+import { Outcome } from "../../ui/Outcome.tsx";
 import { Screen } from "../../ui/Screen.tsx";
+import { StepBar, Steps } from "../../ui/Steps.tsx";
 import { T } from "../../ui/T.tsx";
 import { useToast } from "../../ui/Toast.tsx";
-import { IconButton } from "../../ui/TopBar.tsx";
+import { TopBar } from "../../ui/TopBar.tsx";
 import { Zappi } from "../../ui/Zappi.tsx";
 
 type Pane = "details" | "form" | "waiting" | "connected" | "error";
+
+/** Why the charger did not connect, as far as anyone can tell. */
+type Trouble =
+  /** Another service holds the charger's one connection. */
+  | { readonly kind: "taken" }
+  /** It has not reported in yet. */
+  | { readonly kind: "silent" }
+  /** The app could not ask. */
+  | { readonly kind: "unknown"; readonly text: string };
 
 interface Details {
   readonly serial: string;
@@ -48,7 +63,27 @@ const DEMO_DETAILS: Details = {
   location: { lat: 53.3247, lng: -6.2531 },
 };
 
-const STEPS = ["Your details", "Connect charger", "Price and hours"] as const;
+const STEPS = ["Your charger", "Connect", "Price and hours"] as const;
+
+const MODELS = [
+  { key: "zappi", label: "Zappi v2.1" },
+  { key: "zappi_glo", label: "Zappi GLO" },
+] as const;
+
+const CABLES = [
+  { key: "tethered", label: "Tethered" },
+  { key: "untethered", label: "Untethered" },
+] as const;
+
+/** What is still missing from the details, one message for each part. */
+function gaps(details: Details) {
+  return {
+    serial: /^\d{8}$/.test(details.serial.trim()) ? undefined : "The serial number has 8 digits",
+    address: details.address.trim() === "" ? "Add the address of the charger" : undefined,
+    location:
+      details.location === undefined ? "Stand beside your charger and set its spot" : undefined,
+  };
+}
 
 /**
  * Becoming a host: say which charger it is and where, enter three values in
@@ -59,14 +94,18 @@ export default function Connect() {
   const toast = useToast();
   const [pane, setPane] = useState<Pane>("details");
   const [details, setDetails] = useState<Details>(client.kind === "mock" ? DEMO_DETAILS : EMPTY);
+  const [tried, setTried] = useState(false);
   const [busy, setBusy] = useState(false);
   const [locating, setLocating] = useState(false);
-  const [firmware, setFirmware] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [trouble, setTrouble] = useState<Trouble>({ kind: "silent" });
   const [waitStart, setWaitStart] = useState(() => client.now());
   const attempt = useRef(0);
   const now = useNow(1000);
+  const glow = useBreath(pane === "connected" ? "green" : undefined);
 
   const [creds, setCreds] = useState<ChargerCredentials | undefined>();
+  const [registered, setRegistered] = useState<Details | undefined>();
   const { data: outcome } = useData((c) => Promise.resolve(c.demo?.onboardingOutcome), []);
 
   useEffect(() => {
@@ -76,33 +115,42 @@ export default function Connect() {
     };
   }, []);
 
+  const change = (part: Partial<Details>) => {
+    setDetails((d) => ({ ...d, ...part }));
+  };
+  const missing = gaps(details);
+  // Nothing is marked wrong before the first try.
+  const wrong = tried ? missing : { serial: undefined, address: undefined, location: undefined };
+
   // The home's exact position is where the host is standing: by their charger.
   function locate() {
     setLocating(true);
     deviceLocation(client).then(
       (location) => {
         setLocating(false);
-        setDetails((d) => ({ ...d, location }));
+        change({ location });
       },
       (error: unknown) => {
         setLocating(false);
-        toast(error instanceof LocationError ? error.message : "Couldn't find where you are.");
+        toast(
+          error instanceof LocationError ? error.message : "Couldn't find where you are.",
+          "warn",
+        );
       },
     );
   }
 
   // Creating the charger issues its OCPP password, which is shown only once.
   function register() {
-    if (!/^\d{8}$/.test(details.serial.trim())) {
-      toast("The serial number is 8 digits. It's on the Zappi's front, and in the myenergi app.");
+    // Coming back without a change keeps the password: asking again would replace it.
+    if (creds !== undefined && registered === details) {
+      setPane("form");
       return;
     }
-    if (details.address.trim() === "") {
-      toast("Add the address where the charger is.");
-      return;
-    }
-    if (details.location === undefined) {
-      toast("Stand by your charger and tap “Use where I am now”.");
+    setTried(true);
+    const first = missing.serial ?? missing.address ?? missing.location;
+    if (first !== undefined) {
+      toast(first, "warn");
       return;
     }
     const body = createChargerBodySchema.safeParse({
@@ -113,7 +161,7 @@ export default function Connect() {
       location: details.location,
     });
     if (!body.success) {
-      toast("Check the details and try again.");
+      toast("Check the details and try again.", "warn");
       return;
     }
     setBusy(true);
@@ -121,27 +169,33 @@ export default function Connect() {
       (created) => {
         setBusy(false);
         setCreds(created);
+        setRegistered(details);
         setPane("form");
       },
       (error: unknown) => {
         setBusy(false);
-        toast(failureText(error, "Couldn't set up the charger. Try again."));
+        toast(failureText(error, "Couldn't set up the charger. Try again."), "warn");
       },
     );
   }
 
-  function connect(credentials: ChargerCredentials) {
+  function connect() {
+    if (creds === undefined) return;
     const mine = ++attempt.current;
     setWaitStart(client.now());
     setPane("waiting");
-    client.chargerOnboarding(credentials.chargerId, 30).then(
+    client.chargerOnboarding(creds.chargerId, 30).then(
       (result) => {
         if (mine !== attempt.current) return;
-        setFirmware(result.firmware);
+        setNotice(result.notice);
+        // A charger that did not connect comes with a notice only when another service has it.
+        setTrouble({ kind: result.notice === null ? "silent" : "taken" });
         setPane(result.connected ? "connected" : "error");
       },
-      () => {
-        if (mine === attempt.current) setPane("error");
+      (error: unknown) => {
+        if (mine !== attempt.current) return;
+        setTrouble({ kind: "unknown", text: failureText(error, "Try again in a moment.") });
+        setPane("error");
       },
     );
   }
@@ -151,166 +205,187 @@ export default function Connect() {
     setPane("form");
   }
 
-  const copy = (label: string, value: string) => {
-    void Clipboard.setStringAsync(value).then(() => {
-      toast(`${label} copied`);
-    });
-  };
+  const values =
+    creds === undefined ? (
+      <ActivityIndicator color={color.fg2} style={styles.loading} />
+    ) : (
+      <Group>
+        {(
+          [
+            ["Server URL", creds.wssUrl],
+            ["ChargeboxID", creds.chargeboxId],
+            ["Password", creds.secret],
+          ] as const
+        ).map(([label, value]) => (
+          <CopyValue
+            key={label}
+            label={label}
+            value={value}
+            onCopy={() => {
+              void Clipboard.setStringAsync(value).then(() => {
+                toast(`${label} copied`, "check");
+              });
+            }}
+          />
+        ))}
+      </Group>
+    );
+
+  const model = details.model === "zappi" ? "v2" : "glo";
+  const tethered = details.connectorType === "tethered";
+  const getHelp = (
+    <Button
+      label="Get help"
+      kind="ghost"
+      onPress={() => {
+        router.push("/help");
+      }}
+    />
+  );
 
   const dock =
     pane === "details" ? (
-      <Button label="Next: connect charger" busy={busy} onPress={register} />
+      <Button label="Next" testID="Next: connect charger" busy={busy} onPress={register} />
     ) : pane === "form" ? (
       <Button
-        label="I’ve entered them"
+        label="I've entered them"
         testID="I've entered them"
         disabled={creds === undefined}
-        onPress={() => {
-          if (creds !== undefined) connect(creds);
-        }}
+        onPress={connect}
       />
     ) : pane === "waiting" ? (
-      <Button label="Check the values again" kind="outline" onPress={backToForm} />
+      <>
+        <Button label="Check the values again" kind="fill" onPress={backToForm} />
+        {getHelp}
+      </>
     ) : pane === "connected" ? (
       <Button
-        label="Next: price and hours"
+        label="Set price and hours"
         onPress={() => {
           router.replace("/host/settings");
         }}
       />
     ) : (
-      <View style={styles.stack}>
-        <Button
-          label="I’ve changed it, try again"
-          testID="I've changed it, try again"
-          onPress={() => {
-            if (creds !== undefined) connect(creds);
-          }}
-        />
-        <Button
-          label="Get help"
-          kind="outline"
-          onPress={() => {
-            router.push("/help");
-          }}
-        />
-      </View>
+      <>
+        <Button label="Try again" onPress={connect} />
+        {getHelp}
+      </>
     );
 
   return (
-    <Screen testID="screen-connect" dock={dock}>
-      <CloseBar title="Share your charger" />
-      <Progress step={pane === "details" ? 0 : pane === "connected" ? 2 : 1} />
+    // Each part starts at its top, wherever the last one was scrolled to.
+    <Screen key={pane} testID="screen-connect" dock={dock}>
+      {pane === "form" ? (
+        <TopBar
+          title="Share your charger"
+          onLeave={() => {
+            setPane("details");
+          }}
+        />
+      ) : (
+        <TopBar title="Share your charger" leave="close" />
+      )}
+      <StepBar labels={STEPS} at={pane === "details" ? 0 : 1} />
 
       {pane === "details" ? (
-        <View>
-          <View style={styles.intro}>
-            <T v="l" accessibilityRole="header">
-              Your charger
-            </T>
-            <T v="s" style={styles.introText}>
-              Drivers see the address and the exact spot only once they have booked.
-            </T>
-          </View>
+        <>
+          <T v="xl" accessibilityRole="header" style={styles.heading}>
+            Which charger is it?
+          </T>
           <View style={styles.fields}>
             <Field
+              label="Serial number"
               value={details.serial}
               onChange={(serial) => {
-                setDetails((d) => ({ ...d, serial }));
+                change({ serial });
               }}
-              placeholder="Serial number, 8 digits"
-              testID="Serial number"
+              placeholder="8 digits"
+              hint="On the front of your Zappi, and in the myenergi app"
+              error={wrong.serial}
               maxLength={8}
-              digits
+              kind="digits"
             />
-            <View style={styles.cable}>
-              <Chip
-                label="Zappi v2.1"
-                pressed={details.model === "zappi"}
-                onPress={() => {
-                  setDetails((d) => ({ ...d, model: "zappi" }));
-                }}
-              />
-              <Chip
-                label="Zappi GLO"
-                pressed={details.model === "zappi_glo"}
-                onPress={() => {
-                  setDetails((d) => ({ ...d, model: "zappi_glo" }));
-                }}
-              />
-            </View>
-            <View style={styles.cable}>
-              <Chip
-                label="Tethered"
-                pressed={details.connectorType === "tethered"}
-                onPress={() => {
-                  setDetails((d) => ({ ...d, connectorType: "tethered" }));
-                }}
-              />
-              <Chip
-                label="Untethered"
-                pressed={details.connectorType === "untethered"}
-                onPress={() => {
-                  setDetails((d) => ({ ...d, connectorType: "untethered" }));
-                }}
-              />
-            </View>
+            <Segmented
+              label="Model"
+              options={MODELS}
+              value={details.model}
+              onChange={(model) => {
+                change({ model });
+              }}
+            />
+            <Segmented
+              label="Cable"
+              options={CABLES}
+              value={details.connectorType}
+              onChange={(connectorType) => {
+                change({ connectorType });
+              }}
+            />
+          </View>
+
+          <SectionHeading title="Where is it?" />
+          <View style={styles.fields}>
             <Field
+              label="Address"
               value={details.address}
               onChange={(address) => {
-                setDetails((d) => ({ ...d, address }));
+                change({ address });
               }}
-              placeholder="Address"
+              placeholder="House, street and town"
+              hint="Drivers see it only once they've booked"
+              error={wrong.address}
               maxLength={300}
               capitals="words"
             />
-            {details.location === undefined ? null : (
-              <View style={styles.spot}>
-                <ExactMap location={details.location} label="Your charger" height={150} />
-              </View>
-            )}
-            <Button
-              label={details.location === undefined ? "Use where I am now" : "Set the spot again"}
-              testID="Use where I am now"
-              kind="outline"
-              busy={locating}
-              onPress={locate}
-            />
-            <T v="s">Stand by your charger when you tap, so drivers are sent to the right spot.</T>
           </View>
-        </View>
+          <Gap size={20} />
+          <Card>
+            {details.location === undefined ? null : (
+              <>
+                <ExactMap location={details.location} label="your charger" height={160} />
+                <Hairline />
+              </>
+            )}
+            <Row
+              icon="locate"
+              label="Use my location"
+              testID="Use where I am now"
+              sub={
+                <T v="s" {...(wrong.location === undefined ? {} : { tone: "bad" as const })}>
+                  {wrong.location ?? "Stand beside your charger first"}
+                </T>
+              }
+              end={locating ? <ActivityIndicator color={color.fg2} /> : null}
+              onPress={() => {
+                if (!locating) locate();
+              }}
+            />
+          </Card>
+        </>
       ) : null}
 
       {pane === "form" ? (
-        <View>
-          <View style={styles.intro}>
-            <T v="l" accessibilityRole="header">
-              Connect your Zappi
-            </T>
-            <T v="s" style={styles.introText}>
-              In the myenergi app, open your Zappi’s OCPP settings and enter these three values.
-            </T>
-          </View>
-          <View style={styles.group}>
-            {creds === undefined ? (
-              <View style={styles.loading}>
-                <ActivityIndicator color={color.fg2} />
-              </View>
-            ) : (
-              <>
-                <CopyRow k="OCPP server URL" v={creds.wssUrl} onCopy={copy} />
-                <CopyRow k="ChargeboxID" v={creds.chargeboxId} onCopy={copy} divided />
-                <CopyRow k="Password" v={creds.secret} onCopy={copy} divided />
-              </>
-            )}
-          </View>
-          <View style={styles.facts}>
-            {/* The model and the cable were chosen on the first step, so only these are left to check. */}
-            <Fact icon="check">Firmware 5.794 or later</Fact>
-            <Fact icon="info">A Zappi connects to one OCPP service at a time.</Fact>
-          </View>
+        <>
+          <T v="xl" accessibilityRole="header" style={styles.heading}>
+            Connect your Zappi
+          </T>
+          <Steps
+            items={[
+              {
+                title: "Open the myenergi app",
+                sub: "Zappi firmware 5.794 or later",
+              },
+              {
+                title: "Go to your Zappi's OCPP settings",
+                sub: "We replace any service it already uses",
+              },
+              { title: "Enter these values and save", sub: "Tap one to copy it" },
+            ]}
+          />
+          <Gap size={20} />
+          {values}
           <DemoStrip
-            caption="what happens after “I’ve entered them”"
+            caption="what happens after “I've entered them”"
             options={[
               {
                 label: "It connects",
@@ -328,286 +403,107 @@ export default function Connect() {
               },
             ]}
           />
-        </View>
+        </>
       ) : null}
 
       {pane === "waiting" ? (
-        <View style={styles.mid} accessibilityLiveRegion="polite">
-          <View style={styles.beacon}>
-            <Pulse />
-            <Zappi
-              model={details.model === "zappi" ? "v2" : "glo"}
-              finish="white"
-              state="offline"
-              size="md"
+        <View accessibilityLiveRegion="polite">
+          <Outcome
+            art={
+              <View style={styles.beacon}>
+                <Pulse />
+                <Zappi model={model} finish="white" state="offline" tethered={tethered} />
+              </View>
+            }
+            title="Waiting for your Zappi"
+            text="It usually connects a minute or two after you save the values."
+          />
+          <Group>
+            <Row
+              lead={<ActivityIndicator color={color.fg} />}
+              label="Listening for it"
+              end={
+                <T v="s" num testID="elapsed">
+                  {clockLabel((now.getTime() - waitStart.getTime()) / 1000)}
+                </T>
+              }
             />
-          </View>
-          <T v="l" center style={styles.midTitle}>
-            Waiting for your Zappi…
-          </T>
-          <T v="s" center style={styles.midText}>
-            This usually takes a minute or two, once the values are saved in the myenergi app.
-          </T>
-          <T num style={styles.elapsed} testID="elapsed">
-            {clockLabel((now.getTime() - waitStart.getTime()) / 1000)}
-          </T>
+          </Group>
         </View>
       ) : null}
 
       {pane === "connected" ? (
-        <View style={styles.mid} accessibilityLiveRegion="polite">
-          <View style={styles.beacon}>
-            <Zappi
-              model={details.model === "zappi" ? "v2" : "glo"}
-              finish="white"
-              state="available"
-              size="md"
-            />
-          </View>
-          <T v="l" center style={styles.midTitle}>
-            Connected
-          </T>
-          <T v="s" center style={styles.midText}>
-            {details.model === "zappi" ? "Zappi v2.1" : "Zappi GLO"}
-            {firmware === null ? "" : ` · firmware ${firmware}`}
-          </T>
-          <View style={styles.summary}>
-            <SummaryRow k="Serial" v={details.serial} />
-            <SummaryRow
-              k="Cable"
-              v={details.connectorType === "tethered" ? "Tethered" : "Untethered"}
-              divided
-            />
-            <SummaryRow k="Now" v="Available and locked" ok divided />
-          </View>
-          <T v="xs" center style={styles.note}>
-            It stays locked until a driver’s booking starts.
-          </T>
+        <View accessibilityLiveRegion="polite">
+          <Outcome
+            art={
+              <ScaledZappi
+                model={model}
+                finish="white"
+                state="available"
+                tethered={tethered}
+                width={160}
+                lamp={glow}
+              />
+            }
+            title="Your Zappi is connected"
+            text="It stays locked until a booking starts."
+          />
+          {notice === null ? null : (
+            <>
+              <Notice tone="warn">{notice}</Notice>
+              <Gap size={12} />
+            </>
+          )}
+          <Group>
+            <Row icon="euro" label="Set your price" sub="What an hour costs" />
+            <Row icon="moon" label="Pick your nights" sub="And the hours drivers can book" />
+          </Group>
         </View>
       ) : null}
 
       {pane === "error" ? (
-        <View style={styles.mid} accessibilityLiveRegion="polite">
-          <View style={styles.beacon}>
-            <Zappi
-              model={details.model === "zappi" ? "v2" : "glo"}
-              finish="white"
-              state="offline"
-              size="md"
-            />
-          </View>
-          <T v="l" center style={styles.midTitle}>
-            This Zappi is connected to another service
+        <View accessibilityLiveRegion="polite">
+          <T v="xl" accessibilityRole="header" style={styles.heading}>
+            {trouble.kind === "taken"
+              ? "Another service is using your Zappi"
+              : trouble.kind === "silent"
+                ? "Your Zappi hasn't connected yet"
+                : "We couldn't check your Zappi"}
           </T>
-          <T v="s" center style={styles.midText}>
-            A Zappi can only connect to one OCPP service at a time, and yours already has one. Setup
-            has stopped here.
-          </T>
-          <T v="s" center style={styles.midText}>
-            To use NightDock, replace the other service in your Zappi’s OCPP settings in the
-            myenergi app with our values. That service will stop working with your Zappi.
-          </T>
+          <Notice
+            tone={trouble.kind === "unknown" ? "bad" : "warn"}
+            {...(trouble.kind === "taken" ? { title: "One service at a time" } : {})}
+          >
+            {trouble.kind === "taken"
+              ? "The other one stops working once you switch."
+              : trouble.kind === "silent"
+                ? "It can take a few minutes. Check that it's online in the myenergi app."
+                : trouble.text}
+          </Notice>
+          {trouble.kind === "unknown" ? null : (
+            <>
+              <Gap size={24} />
+              <Steps
+                items={[
+                  { title: "Go to your Zappi's OCPP settings", sub: "In the myenergi app" },
+                  trouble.kind === "taken"
+                    ? { title: "Replace what's there with these", sub: "Then save" }
+                    : { title: "Check them against these", sub: "They should match exactly" },
+                ]}
+              />
+              <Gap size={20} />
+              {values}
+            </>
+          )}
         </View>
       ) : null}
     </Screen>
   );
 }
 
-function Progress({ step }: { readonly step: 0 | 1 | 2 }) {
-  const [width, setWidth] = useState(0);
-  // The steps before the current one are done, and those after it are still to do.
-  const states = [0, 1, 2].map((i) => (i < step ? "done" : i === step ? "now" : "todo"));
-  const third = width / 3;
-  return (
-    <View
-      style={styles.progress}
-      accessibilityLabel="Setup steps"
-      onLayout={(e) => {
-        setWidth(e.nativeEvent.layout.width - 24);
-      }}
-    >
-      {width > 0
-        ? [0, 1].map((i) => (
-            <View
-              key={i}
-              style={[
-                styles.line,
-                {
-                  left: 12 + third * (i + 0.5) + 22,
-                  width: third - 44,
-                  backgroundColor: states[i] === "done" ? color.fg3 : "#34363b",
-                },
-              ]}
-            />
-          ))
-        : null}
-      {STEPS.map((label, i) => {
-        const state = states[i] ?? "todo";
-        return (
-          <View key={label} style={styles.step} accessibilityState={{ selected: state === "now" }}>
-            <View
-              style={[styles.n, state === "done" && styles.nDone, state === "now" && styles.nNow]}
-            >
-              {state === "done" ? (
-                <Icon name="check" size={16} strokeWidth={2.25} color={color.accent} />
-              ) : (
-                <T style={[styles.nText, state === "now" && { color: color.fg }]}>
-                  {String(i + 1)}
-                </T>
-              )}
-            </View>
-            <T
-              style={[
-                styles.stepText,
-                state === "done" && { color: color.fg2 },
-                state === "now" && { color: color.fg },
-              ]}
-            >
-              {label}
-            </T>
-          </View>
-        );
-      })}
-    </View>
-  );
-}
-
-function CopyRow({
-  k,
-  v,
-  divided = false,
-  onCopy,
-}: {
-  readonly k: string;
-  readonly v: string;
-  readonly divided?: boolean;
-  readonly onCopy: (label: string, value: string) => void;
-}) {
-  const [done, setDone] = useState(false);
-  useEffect(() => {
-    if (!done) return;
-    const timer = setTimeout(() => {
-      setDone(false);
-    }, 1600);
-    return () => {
-      clearTimeout(timer);
-    };
-  }, [done]);
-  return (
-    <View style={[styles.copyRow, divided && styles.divided]}>
-      <View style={styles.flex}>
-        <T style={styles.k}>{k}</T>
-        <T style={styles.v} selectable testID={`value-${k}`}>
-          {v}
-        </T>
-      </View>
-      <IconButton
-        icon={done ? "check" : "copy"}
-        label={done ? "Copied" : `Copy ${k}`}
-        testID={`Copy ${k}`}
-        color={done ? color.accent : color.fg2}
-        onPress={() => {
-          setDone(true);
-          onCopy(k, v);
-        }}
-      />
-    </View>
-  );
-}
-
-function SummaryRow({
-  k,
-  v,
-  ok = false,
-  divided = false,
-}: {
-  readonly k: string;
-  readonly v: string;
-  readonly ok?: boolean;
-  readonly divided?: boolean;
-}) {
-  return (
-    <View style={[styles.kv, divided && styles.divided]}>
-      <T style={styles.kvK}>{k}</T>
-      <T num style={[styles.kvV, ok && { color: color.accent }]}>
-        {v}
-      </T>
-    </View>
-  );
-}
-
 const styles = StyleSheet.create({
-  flex: { flex: 1, minWidth: 0 },
-  stack: { gap: 12 },
-  progress: { flexDirection: "row", paddingTop: 8, paddingBottom: 4, paddingHorizontal: 12 },
-  line: { position: "absolute", top: 8 + 15, height: 2, borderRadius: 1 },
-  step: { flex: 1, alignItems: "center", gap: 8 },
-  n: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    borderWidth: 2,
-    borderColor: color.outline,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  nDone: { backgroundColor: color.accentSoft, borderColor: "transparent" },
-  nNow: { borderColor: color.fg },
-  nText: { fontFamily: font.semibold, fontSize: 14, color: color.fg3 },
-  stepText: {
-    fontFamily: font.regular,
-    fontSize: 12,
-    lineHeight: 15,
-    color: color.fg3,
-    textAlign: "center",
-  },
-  fields: { paddingHorizontal: pad, gap: 14 },
-  cable: { flexDirection: "row", gap: 10 },
-  spot: { borderRadius: radius.m, overflow: "hidden" },
-  intro: { paddingTop: 28, paddingBottom: 20, paddingHorizontal: pad },
-  introText: { marginTop: 10, fontSize: 16, lineHeight: 24 },
-  group: {
-    marginHorizontal: 16,
-    backgroundColor: color.card,
-    borderRadius: radius.m,
-    overflow: "hidden",
-  },
-  loading: { minHeight: 216, alignItems: "center", justifyContent: "center" },
-  copyRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-    minHeight: 72,
-    paddingVertical: 12,
-    paddingLeft: 20,
-    paddingRight: 8,
-  },
-  divided: { borderTopWidth: 1, borderTopColor: color.line },
-  k: { fontFamily: font.regular, fontSize: 13, color: color.fg2 },
-  v: {
-    fontFamily: font.mono,
-    fontSize: 16,
-    lineHeight: 21.6,
-    letterSpacing: -0.16,
-    color: color.fg,
-    marginTop: 3,
-  },
-  facts: { marginTop: 20, marginHorizontal: pad, gap: 10 },
-  mid: { alignItems: "center", paddingTop: 48, paddingBottom: 8, paddingHorizontal: pad },
-  beacon: { width: 168, height: 168, alignItems: "center", justifyContent: "center" },
-  midTitle: { marginTop: 28 },
-  midText: { marginTop: 10, fontSize: 16, lineHeight: 24, maxWidth: 320 },
-  elapsed: { marginTop: 18, fontFamily: font.regular, fontSize: 14, color: color.fg3 },
-  summary: {
-    alignSelf: "stretch",
-    marginTop: 28,
-    paddingVertical: 6,
-    paddingHorizontal: 20,
-    borderRadius: radius.m,
-    backgroundColor: color.card,
-  },
-  kv: { flexDirection: "row", justifyContent: "space-between", paddingVertical: 11 },
-  kvK: { fontFamily: font.regular, fontSize: 15, color: color.fg2 },
-  kvV: { fontFamily: font.regular, fontSize: 15, color: color.fg },
-  note: { marginTop: 14 },
+  heading: { marginTop: 28, marginBottom: 24, marginHorizontal: pad },
+  fields: { marginHorizontal: pad, gap: 20 },
+  loading: { minHeight: 204 },
+  beacon: { width: 220, height: 220, alignItems: "center", justifyContent: "center" },
 });

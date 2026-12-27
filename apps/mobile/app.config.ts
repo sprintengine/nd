@@ -20,13 +20,17 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   // No over-the-air updates: every change ships as a build.
   updates: { enabled: false },
   userInterfaceStyle: "dark",
-  backgroundColor: "#141517",
+  backgroundColor: "#0e0f11",
   icon: "./assets/images/icon.png",
   ios: {
     bundleIdentifier,
     supportsTablet: false,
     ...(teamId === undefined ? {} : { appleTeamId: teamId }),
-    infoPlist: { ITSAppUsesNonExemptEncryption: false },
+    infoPlist: {
+      ITSAppUsesNonExemptEncryption: false,
+      // Lets the sign-in page ask whether Mail is there to open.
+      LSApplicationQueriesSchemes: ["message"],
+    },
   },
   android: {
     package: bundleIdentifier.replaceAll("-", "_"),
@@ -35,7 +39,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
       backgroundColor: "#0b0c0e",
     },
   },
-  web: { bundler: "metro", output: "single", backgroundColor: "#141517" },
+  web: { bundler: "metro", output: "single", backgroundColor: "#0e0f11" },
   plugins: [
     "expo-router",
     // MapLibre's native map: wires its pod into the Podfile on iOS.

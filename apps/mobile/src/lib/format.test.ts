@@ -43,12 +43,12 @@ describe("durations", () => {
   });
 
   it("labels hours, durations and countdowns", () => {
-    expect(hoursLabel(480)).toBe("8 h");
-    expect(hoursLabel(450)).toBe("7 h 30 m");
-    expect(hoursLabel(45)).toBe("45 m");
-    expect(durationLabel(9300)).toBe("2 h 35 m");
-    expect(durationLabel(300)).toBe("5 m");
-    expect(durationLabel(-5)).toBe("0 m");
+    expect(hoursLabel(480)).toBe("8\u00a0h");
+    expect(hoursLabel(450)).toBe("7\u00a0h\u00a030\u00a0m");
+    expect(hoursLabel(45)).toBe("45\u00a0m");
+    expect(durationLabel(9300)).toBe("2\u00a0h\u00a035\u00a0m");
+    expect(durationLabel(300)).toBe("5\u00a0m");
+    expect(durationLabel(-5)).toBe("0\u00a0m");
     expect(clockLabel(112)).toBe("1:52");
     expect(clockLabel(-3)).toBe("0:00");
   });
@@ -56,8 +56,8 @@ describe("durations", () => {
   it("says how long ago", () => {
     const now = new Date("2026-11-29T01:37:00Z");
     expect(agoLabel(new Date("2026-11-29T01:36:30Z"), now)).toBe("just now");
-    expect(agoLabel(new Date("2026-11-29T01:23:00Z"), now)).toBe("14 min ago");
-    expect(agoLabel(new Date("2026-11-28T23:00:00Z"), now)).toBe("2 h ago");
+    expect(agoLabel(new Date("2026-11-29T01:23:00Z"), now)).toBe("14\u00a0min ago");
+    expect(agoLabel(new Date("2026-11-28T23:00:00Z"), now)).toBe("2\u00a0h ago");
   });
 });
 
@@ -82,14 +82,14 @@ describe("dates in the charger's zone", () => {
   it("labels days and ranges", () => {
     expect(rangeLabel(start, end)).toBe("23:00–07:00");
     expect(dayShort(end)).toBe("Sun 29");
-    expect(dayLabel(start)).toBe("Sat 28 Nov");
+    expect(dayLabel(start)).toBe("Sat 28\u00a0Nov");
     expect(weekdayLong(end)).toBe("Sunday");
-    expect(dateLabel(end)).toBe("29 Nov");
+    expect(dateLabel(end)).toBe("29\u00a0Nov");
     expect(monthYear(end)).toBe("November 2026");
     expect(monthLong(end)).toBe("November");
-    expect(nightLabel(start, end)).toBe("Sat 28 – Sun 29 Nov");
+    expect(nightLabel(start, end)).toBe("Sat 28 – Sun 29\u00a0Nov");
     expect(nightLabel(new Date("2026-11-30T23:00:00Z"), new Date("2026-12-01T07:00:00Z"))).toBe(
-      "Mon 30 Nov – Tue 1 Dec",
+      "Mon 30\u00a0Nov – Tue 1\u00a0Dec",
     );
     expect(sameDay(start, new Date("2026-11-28T08:00:00Z"))).toBe(true);
     expect(sameDay(start, end)).toBe(false);

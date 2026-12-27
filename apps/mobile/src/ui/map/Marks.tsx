@@ -1,11 +1,11 @@
 import { memo } from "react";
 import { Linking, Platform, StyleSheet, View, type ViewStyle } from "react-native";
-import { SvgXml } from "react-native-svg";
 
-import { color, font } from "../../theme/tokens.ts";
+import { color, font, radius } from "../../theme/tokens.ts";
+import { Icon } from "../Icon.tsx";
 import { T } from "../T.tsx";
 import { Tap } from "../Tap.tsx";
-import { glyphXml } from "./pins.ts";
+import type { MapPin } from "./pins.ts";
 import { attribution, ATTRIBUTION_URL, TILE_HOST } from "./style.ts";
 
 /**
@@ -13,20 +13,29 @@ import { attribution, ATTRIBUTION_URL, TILE_HOST } from "./style.ts";
  * labels, the searcher's dot, the booked charger's pin and the credit.
  */
 
-/** A charger on the map: a black rounded label with a tiny charger and the price, white when selected. */
+/**
+ * A charger on the map: its price on a black pill, white once it is chosen. The
+ * mark is the one in the list, a bolt for a charger that books at once and a
+ * clock for one whose host answers, so the light's colour is not the only sign.
+ */
 export const PricePill = memo(function PricePill({
   label,
-  model,
+  light,
   selected,
 }: {
   readonly label: string;
-  readonly model: "v2" | "glo";
+  readonly light: MapPin["light"];
   readonly selected: boolean;
 }) {
   return (
     <View style={[styles.pill, selected && styles.pillSel]}>
-      <SvgXml xml={glyphXml(model, selected ? "#000" : color.fg)} width={10} height={13} />
-      <T num style={[styles.label, selected && styles.labelSel]}>
+      <Icon
+        name={light === "request" ? "clock" : "bolt"}
+        size={13}
+        strokeWidth={2.2}
+        color={selected ? color.ink : light === "request" ? color.busy : color.accent}
+      />
+      <T v="xs" w="semibold" num tone={selected ? "ink" : "fg"}>
         {label}
       </T>
     </View>
@@ -59,26 +68,24 @@ export function ExactPin() {
 
 /**
  * The credit that the map data's licences require, small and grey in a corner
- * of the map, or `inline` beside a map too small to carry it. Tapping it opens
- * OpenStreetMap's copyright page, except on a map that is itself a button,
- * such as the home card, where the full map one tap away carries the link.
+ * of the map. Tapping it opens OpenStreetMap's copyright page, except on a map
+ * that is itself a button, such as the home card, where the full map one tap
+ * away carries the link.
  */
 export function MapCredit({
   style,
-  inline = false,
   link = true,
 }: {
   readonly style?: ViewStyle;
-  readonly inline?: boolean;
   /** False inside something that is tappable itself, which would lose taps to the credit. */
   readonly link?: boolean;
 }) {
   const text = attribution(TILE_HOST);
-  const look = [inline ? styles.creditInline : styles.credit, style];
+  const look = [styles.credit, style];
   if (!link)
     return (
       <View style={look} pointerEvents="none">
-        <T style={[styles.creditText, inline && styles.creditTextInline]}>{text}</T>
+        <T style={styles.creditText}>{text}</T>
       </View>
     );
   return (
@@ -91,15 +98,13 @@ export function MapCredit({
       }}
       style={look}
     >
-      <T style={[styles.creditText, inline && styles.creditTextInline]}>{text}</T>
+      <T style={styles.creditText}>{text}</T>
     </Tap>
   );
 }
 
 const styles = StyleSheet.create({
   credit: { position: "absolute", right: 6, bottom: 4, maxWidth: "88%" },
-  creditInline: { alignSelf: "flex-start", marginTop: 6 },
-  creditTextInline: { textAlign: "left", color: color.fg3 },
   creditText: {
     fontFamily: font.regular,
     fontSize: 9,
@@ -130,21 +135,21 @@ const styles = StyleSheet.create({
     width: 11,
     height: 11,
     borderRadius: 6,
-    backgroundColor: "#ffffff",
+    backgroundColor: color.fg,
     borderWidth: 2,
-    borderColor: "#000000",
+    borderColor: color.bg,
   },
   pill: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 6,
-    height: 28,
-    paddingHorizontal: 12,
-    borderRadius: 14,
-    backgroundColor: "#000000",
+    gap: 4,
+    height: 30,
+    paddingHorizontal: 9,
+    borderRadius: radius.full,
+    borderWidth: 1,
+    borderColor: color.outline,
+    backgroundColor: color.bg,
     boxShadow: "0 3px 8px rgba(0,0,0,0.45)",
   },
-  pillSel: { backgroundColor: "#ffffff" },
-  label: { fontFamily: font.semibold, fontSize: 13, lineHeight: 17, color: color.fg },
-  labelSel: { color: "#000000" },
+  pillSel: { backgroundColor: color.fg, borderColor: color.fg },
 });

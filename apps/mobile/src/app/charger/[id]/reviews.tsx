@@ -5,29 +5,28 @@ import { StyleSheet, View } from "react-native";
 
 import { failureText } from "../../../data/api/errors.ts";
 import { useClient, useData } from "../../../data/DataProvider.tsx";
-import { zappiModel } from "../../../features/nearby.tsx";
-import { dateLabel, monthLong } from "../../../lib/format.ts";
-import { color, font, pad, radius } from "../../../theme/tokens.ts";
-import { Avatar, Stars } from "../../../ui/Bits.tsx";
+import { reviewerName, ReviewItem } from "../../../features/journey1/ReviewItem.tsx";
+import { color, pad } from "../../../theme/tokens.ts";
+import { Gap, Stars } from "../../../ui/Bits.tsx";
 import { Button } from "../../../ui/Button.tsx";
-import { Icon } from "../../../ui/Icon.tsx";
-import { LoadFailed } from "../../../ui/LoadFailed.tsx";
+import { type Option, RadioList } from "../../../ui/Controls.tsx";
+import { ProgressBar } from "../../../ui/Figures.tsx";
+import { Card, Group } from "../../../ui/List.tsx";
+import { LoadState } from "../../../ui/LoadState.tsx";
 import { Screen } from "../../../ui/Screen.tsx";
 import { Sheet } from "../../../ui/Sheet.tsx";
 import { T } from "../../../ui/T.tsx";
-import { Tap } from "../../../ui/Tap.tsx";
 import { useToast } from "../../../ui/Toast.tsx";
-import { TopBar } from "../../../ui/TopBar.tsx";
-import { Zappi } from "../../../ui/Zappi.tsx";
+import { IconButton, TopBar } from "../../../ui/TopBar.tsx";
 
 type ReviewReportReason = (typeof REVIEW_REPORT_REASONS)[number];
 
-/** The mock-ups' four reasons, mapped onto the API's report reasons. */
-const REASONS: readonly { readonly reason: ReviewReportReason; readonly label: string }[] = [
-  { reason: "not_about_this_booking", label: "It isn't about this charger or booking" },
-  { reason: "offensive", label: "It's offensive or abusive" },
-  { reason: "personal_information", label: "It shares someone's personal details" },
-  { reason: "spam", label: "It's false or spam" },
+/** Four plain reasons, out of the API's report reasons. */
+const REASONS: readonly Option<ReviewReportReason>[] = [
+  { key: "not_about_this_booking", label: "It isn't about this charger" },
+  { key: "offensive", label: "It's offensive or abusive" },
+  { key: "personal_information", label: "It shares personal details" },
+  { key: "spam", label: "It's false or spam" },
 ];
 
 /** Drivers' reviews of a charger's host: the average, the spread and the list, newest first. */
@@ -39,6 +38,7 @@ export default function Reviews() {
     { readonly id: string; readonly name: string } | undefined
   >();
   const [reason, setReason] = useState<ReviewReportReason | undefined>();
+  const [sending, setSending] = useState(false);
   const { data, error, reload } = useData(
     async (c) => {
       const [listing, page] = await Promise.all([c.charger(id), c.chargerReviews(id)]);
@@ -47,246 +47,142 @@ export default function Reviews() {
     [id],
   );
 
-  const close = () => {
-    setReporting(undefined);
-    setReason(undefined);
-  };
-
   if (data === undefined) {
     return (
       <Screen testID="screen-reviews">
         <TopBar title="Reviews" fallback={`/charger/${id}`} />
-        <LoadFailed error={error} onRetry={reload} />
+        <LoadState error={error} onRetry={reload} />
       </Screen>
     );
   }
   const { listing, page } = data;
-  // The bar chart, the average and the list are all the host's reviews from drivers.
-  const { rating, reviewCount, ratingCounts: counts } = listing.host;
-  const total = counts.reduce((a, b) => a + b, 0);
-  const tz = listing.timezone;
-  const since = monthLong(new Date(listing.host.memberSince), tz);
+  // The bars, the average and the list are all the host's reviews from drivers.
+  const { rating, reviewCount, ratingCounts: counts, firstName } = listing.host;
+  const most = Math.max(1, ...counts);
+
+  const close = () => {
+    setReporting(undefined);
+    setReason(undefined);
+  };
+  const send = () => {
+    if (reporting === undefined || reason === undefined) return;
+    setSending(true);
+    client
+      .reportReview(reporting.id, { reason })
+      .then(
+        () => {
+          close();
+          toast("Thanks. We'll look at it and let you know.", "check");
+        },
+        (error: unknown) => {
+          toast(failureText(error, "That didn't send. Try again in a moment."), "warn");
+        },
+      )
+      .finally(() => {
+        setSending(false);
+      });
+  };
 
   return (
     <Screen testID="screen-reviews">
-      <TopBar title="Reviews" fallback={`/charger/${id}`} />
-      <View style={styles.who}>
-        <View style={styles.whoZappi}>
-          <Zappi
-            model={zappiModel(listing.model)}
-            finish={listing.finish}
-            size="sm"
-            tethered={listing.connectorType === "tethered"}
-          />
-        </View>
-        <View style={styles.flex}>
-          <T style={styles.whoB}>{listing.host.firstName}'s charger</T>
-          <T style={styles.whoS}>
-            {listing.area === null
-              ? `Hosting since ${since}`
-              : `Near ${listing.area} · hosting since ${since}`}
-          </T>
-        </View>
-      </View>
-
-      <View style={styles.sum}>
-        <View>
-          <T v="big" num>
-            {rating === null ? "New" : rating.toFixed(1)}
-          </T>
-          <Stars value={rating ?? 0} size={16} />
-          <T v="s" style={styles.n}>
-            {reviewCount} reviews
+      <TopBar title={`Reviews of ${firstName}`} fallback={`/charger/${id}`} />
+      <Gap size={8} />
+      <Card padded style={styles.summary}>
+        <View style={styles.average}>
+          {rating === null ? (
+            <T v="xl">New</T>
+          ) : (
+            <>
+              <T v="display" num>
+                {rating.toFixed(1)}
+              </T>
+              <Stars value={rating} />
+            </>
+          )}
+          <T v="s">
+            {reviewCount} {reviewCount === 1 ? "review" : "reviews"}
           </T>
         </View>
         <View
-          style={styles.dist}
+          style={styles.spread}
+          accessible
           accessibilityLabel={counts.map((n, i) => `${String(n)} ${String(5 - i)}-star`).join(", ")}
         >
           {counts.map((n, i) => (
-            <View key={5 - i} style={styles.distRow}>
-              <T style={styles.distN}>{5 - i}</T>
-              <View style={styles.bar}>
-                <View
-                  style={[
-                    styles.barFill,
-                    { width: `${String(total === 0 ? 0 : Math.round((n / total) * 100))}%` },
-                  ]}
-                />
-              </View>
+            <View key={5 - i} style={styles.level}>
+              <T v="xs" num>
+                {5 - i}
+              </T>
+              <ProgressBar value={n / most} style={styles.bar} />
+              <T v="xs" num style={styles.count}>
+                {n}
+              </T>
             </View>
           ))}
         </View>
-      </View>
+      </Card>
 
-      <T style={styles.about}>
-        From drivers who completed a booking. Each review appears once both sides have rated each
-        other, or after 14 days.
-      </T>
-      <View style={styles.list}>
-        {page.reviews.map((r, i) => {
-          const name = r.reviewerFirstName ?? "A driver";
+      <Gap />
+      <Group>
+        {page.reviews.map((r) => {
+          const name = reviewerName(r);
           return (
-            <View
+            <ReviewItem
               key={r.id}
-              style={[styles.rv, i > 0 && styles.rvDivided]}
-              testID={`review-${name}`}
-            >
-              <View style={styles.rvHead}>
-                <View style={styles.rvAvatar}>
-                  <Avatar name={name} />
+              review={r}
+              timeZone={listing.timezone}
+              end={
+                <View style={styles.report}>
+                  <IconButton
+                    icon="flag"
+                    label={`Report ${name}'s review`}
+                    testID={`Report ${name}`}
+                    color={color.fg3}
+                    onPress={() => {
+                      setReporting({ id: r.id, name });
+                    }}
+                  />
                 </View>
-                <View style={styles.flex}>
-                  <T style={styles.rvName}>{name}</T>
-                  <T style={styles.rvDate}>{dateLabel(new Date(r.createdAt), tz)}</T>
-                </View>
-                <Tap
-                  accessibilityRole="button"
-                  accessibilityLabel={`Report ${name}'s review`}
-                  testID={`Report ${name}`}
-                  onPress={() => {
-                    setReporting({ id: r.id, name });
-                  }}
-                  style={({ pressed }) => [styles.more, pressed && styles.morePressed]}
-                >
-                  <T style={styles.moreText}>Report</T>
-                </Tap>
-              </View>
-              <View style={styles.rvStars}>
-                <Stars value={r.rating} />
-              </View>
-              {r.comment === null ? (
-                <T style={styles.none}>No comment</T>
-              ) : (
-                <T style={styles.rvText}>{r.comment}</T>
-              )}
-            </View>
+              }
+            />
           );
         })}
-      </View>
+      </Group>
+      <T v="xs" style={styles.about}>
+        {page.reviews.length < reviewCount
+          ? `The latest ${String(page.reviews.length)}, from`
+          : "From"}{" "}
+        drivers who charged here. Shown once both sides have rated, or after 14 days.
+      </T>
 
       <Sheet
         open={reporting !== undefined}
         onClose={close}
-        title="Report review"
-        text={`Tell us what's wrong with ${reporting?.name ?? ""}'s review. We'll look at it, and remove it if it breaks the review rules.`}
+        title="Report this review"
+        text={`What's wrong with what ${reporting?.name ?? "they"} wrote?`}
         testID="sheet-report"
       >
-        <View style={styles.opts} accessibilityRole="radiogroup">
-          {REASONS.map((o) => {
-            const on = o.reason === reason;
-            return (
-              <Tap
-                key={o.reason}
-                spring={false}
-                accessibilityRole="radio"
-                accessibilityState={{ checked: on }}
-                testID={o.label}
-                onPress={() => {
-                  setReason(o.reason);
-                }}
-                style={styles.opt}
-              >
-                <T style={styles.optText}>{o.label}</T>
-                <View style={on ? null : styles.hidden}>
-                  <Icon name="check" color={color.fg} />
-                </View>
-              </Tap>
-            );
-          })}
-        </View>
-        <View style={styles.stack}>
-          <Button
-            label="Send report"
-            disabled={reason === undefined}
-            onPress={() => {
-              if (reporting === undefined || reason === undefined) return;
-              client.reportReview(reporting.id, { reason }).then(
-                () => {
-                  close();
-                  toast("Thanks. We'll look at it and let you know.");
-                },
-                (error: unknown) => {
-                  toast(failureText(error, "That didn't send. Try again in a moment."));
-                },
-              );
-            }}
-          />
-          <Button label="Cancel" kind="outline" onPress={close} />
-        </View>
+        <RadioList options={REASONS} value={reason} onChange={setReason} />
+        <Button
+          label={reason === undefined ? "Pick a reason" : "Send report"}
+          testID="Send report"
+          disabled={reason === undefined}
+          busy={sending}
+          onPress={send}
+        />
+        <Button label="Don't report" kind="ghost" onPress={close} />
       </Sheet>
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  flex: { flex: 1, minWidth: 0 },
-  who: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-    paddingTop: 4,
-    paddingBottom: 16,
-    paddingHorizontal: pad,
-  },
-  whoZappi: { marginVertical: -8 },
-  whoB: { fontFamily: font.semibold, fontSize: 18, lineHeight: 23, color: color.fg },
-  whoS: { fontFamily: font.regular, fontSize: 16, lineHeight: 21, color: color.fg2 },
-  sum: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 20,
-    paddingTop: 8,
-    paddingHorizontal: pad,
-  },
-  n: { marginTop: 6 },
-  dist: { flex: 1, gap: 5 },
-  distRow: { flexDirection: "row", alignItems: "center", gap: 8 },
-  distN: { fontFamily: font.regular, fontSize: 12, color: color.fg2, width: 8 },
-  bar: { flex: 1, height: 4, borderRadius: 2, backgroundColor: "#2a2b2f", overflow: "hidden" },
-  barFill: { height: 4, borderRadius: 2, backgroundColor: color.fg },
-  about: {
-    marginTop: 20,
-    marginBottom: 8,
-    paddingHorizontal: pad,
-    fontFamily: font.regular,
-    fontSize: 14,
-    lineHeight: 21,
-    color: color.fg2,
-  },
-  list: { paddingHorizontal: pad, paddingBottom: 32 },
-  rv: { paddingVertical: 18 },
-  rvDivided: { borderTopWidth: 1, borderTopColor: color.line },
-  rvHead: { flexDirection: "row", alignItems: "center", gap: 12 },
-  rvAvatar: { transform: [{ scale: 40 / 44 }] },
-  rvName: { fontFamily: font.semibold, fontSize: 17, color: color.fg },
-  rvDate: { fontFamily: font.regular, fontSize: 13, color: color.fg2, marginTop: 2 },
-  more: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    minHeight: 44,
-    paddingHorizontal: 10,
-    marginRight: -10,
-    borderRadius: radius.s,
-  },
-  morePressed: { backgroundColor: color.card },
-  moreText: { fontFamily: font.regular, fontSize: 14, color: color.fg2 },
-  rvStars: { marginTop: 10 },
-  rvText: { marginTop: 6, fontFamily: font.regular, fontSize: 16, lineHeight: 24, color: color.fg },
-  none: { marginTop: 6, fontFamily: font.regular, fontSize: 15, color: color.fg3 },
-  opts: { marginHorizontal: -pad, marginBottom: 16, borderTopWidth: 1, borderTopColor: color.line },
-  opt: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 16,
-    minHeight: 60,
-    paddingVertical: 10,
-    paddingHorizontal: pad,
-    borderBottomWidth: 1,
-    borderBottomColor: color.line,
-  },
-  optText: { flex: 1, fontFamily: font.regular, fontSize: 17, lineHeight: 22, color: color.fg },
-  hidden: { opacity: 0 },
-  stack: { gap: 12 },
+  summary: { flexDirection: "row", alignItems: "center", gap: 24 },
+  average: { alignItems: "center", gap: 6 },
+  spread: { flex: 1, minWidth: 0, gap: 6 },
+  level: { flexDirection: "row", alignItems: "center", gap: 10 },
+  bar: { flex: 1 },
+  count: { minWidth: 18, textAlign: "right" },
+  report: { marginRight: -12 },
+  about: { paddingTop: 16, paddingHorizontal: pad },
 });

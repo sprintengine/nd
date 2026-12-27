@@ -76,6 +76,7 @@ apps/
 packages/
   config/         tsconfig, ESLint and Vitest presets; typed env parsing
   db/             Drizzle ORM schema, migrations, queries
+  design/         Design tokens shared by the app and the landing page
   domain/         State machines, pricing, shared Zod contracts (API <-> app)
   ocpp-core/      OCPP 1.6J types, framing and validation, kept free of app code so it can be published on its own
 ```

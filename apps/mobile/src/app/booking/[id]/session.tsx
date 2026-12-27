@@ -1,7 +1,7 @@
 import type { LiveSessionStatus } from "@nd/domain";
 import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useState } from "react";
-import { StyleSheet, View } from "react-native";
+import { StyleSheet, useWindowDimensions, View } from "react-native";
 import { useDerivedValue } from "react-native-reanimated";
 
 import { failureText } from "../../../data/api/errors.ts";
@@ -11,22 +11,27 @@ import {
   loadBookingView,
   streetOf,
 } from "../../../features/journey2/booking-view.ts";
-import { type RingLook, Rolling, StatusRing } from "../../../features/journey2/StatusRing.tsx";
+import { ScaledZappi } from "../../../features/journey2/ScaledZappi.tsx";
+import { StartFailed } from "../../../features/journey2/StartFailed.tsx";
+import { Rolling, StatusRing } from "../../../features/journey2/StatusRing.tsx";
 import { zappiModel } from "../../../features/nearby.tsx";
 import { agoLabel, durationLabel, hoursLabel, money, timeLabel } from "../../../lib/format.ts";
-import { color, font, pad, radius } from "../../../theme/tokens.ts";
+import { color, pad } from "../../../theme/tokens.ts";
 import { Button } from "../../../ui/Button.tsx";
 import { DemoStrip } from "../../../ui/DemoStrip.tsx";
+import { Stats } from "../../../ui/Figures.tsx";
 import { haptic, useHapticWhen } from "../../../ui/haptics.ts";
+import { Icon } from "../../../ui/Icon.tsx";
+import type { IconName } from "../../../ui/icons.ts";
 import { useBreath, Wash } from "../../../ui/Lamp.tsx";
-import { LoadFailed } from "../../../ui/LoadFailed.tsx";
+import { Card, Group, Row } from "../../../ui/List.tsx";
+import { LoadState } from "../../../ui/LoadState.tsx";
+import { Notice } from "../../../ui/Notice.tsx";
 import { Screen } from "../../../ui/Screen.tsx";
 import { Sheet } from "../../../ui/Sheet.tsx";
 import { T } from "../../../ui/T.tsx";
 import { useToast } from "../../../ui/Toast.tsx";
-import { TopBar } from "../../../ui/TopBar.tsx";
-import { Zappi } from "../../../ui/Zappi.tsx";
-import type { ZappiState } from "../../../ui/zappi-art.ts";
+import { IconButton, TopBar } from "../../../ui/TopBar.tsx";
 
 /** A charger report older than this reads as "not heard from". */
 const STALE_MINUTES = 10;
@@ -60,25 +65,13 @@ function phaseOf(status: LiveSessionStatus): Phase {
   }
 }
 
-const RING: Record<Phase, RingLook> = {
-  wait: "wait",
-  starting: "wait",
-  charging: "live",
-  ev: "dim",
-  evse: "dim",
-  failed: "bad",
-  ended: "dim",
-};
-
-const LIGHT: Record<Phase, ZappiState> = {
-  wait: "busy",
-  starting: "busy",
-  charging: "busy",
-  ev: "busy",
-  evse: "busy",
-  failed: "fault",
-  ended: "available",
-};
+/** What tells the states apart at a glance, over the energy in the ring. */
+const GLYPH = {
+  charging: { icon: "bolt", tint: color.busy },
+  ev: { icon: "car", tint: color.fg },
+  evse: { icon: "pause", tint: color.warn },
+  ended: { icon: "check", tint: color.accent },
+} as const satisfies Partial<Record<Phase, { icon: IconName; tint: string }>>;
 
 /** The live session: energy so far, the charger's state, time elapsed and left. */
 export default function Session() {
@@ -86,6 +79,7 @@ export default function Session() {
   const client = useClient();
   const toast = useToast();
   const now = useNow(1000);
+  const tall = useWindowDimensions().height > 800;
   const [stopOpen, setStopOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const { data, error, reload } = useData(
@@ -128,58 +122,47 @@ export default function Session() {
   if (data === undefined)
     return (
       <Screen black testID="screen-session">
-        <LoadFailed error={error} onRetry={reload} />
+        <LoadState error={error} onRetry={reload} />
       </Screen>
     );
   const { booking, listing, session } = data;
   const tz = booking.timezone;
   const host = booking.hostFirstName;
   const phase = phaseOf(session.status);
-  const pre = phase === "wait" || phase === "starting" || phase === "failed";
+  const scheduled = session.status === "scheduled";
   const bookedSec = bookedMinutes(booking) * 60;
   const ticking = phase === "charging" || phase === "ev" || phase === "evse";
   const elapsed =
     session.elapsed + (ticking ? Math.max(0, (now.getTime() - data.loadedAt) / 1000) : 0);
   const left = Math.max(0, bookedSec - elapsed);
-  const lastSeen = session.lastSeenAt === null ? undefined : new Date(session.lastSeenAt);
-  const stale = staleAt(session.lastSeenAt, now);
+  const stale = staleAt(session.lastSeenAt, now) && (ticking || phase === "starting");
+  const heard = session.lastSeenAt === null ? "" : agoLabel(new Date(session.lastSeenAt), now);
   const price = money(booking.quotedAmountCents, booking.currency);
+  const hours = hoursLabel(bookedMinutes(booking));
   const kw = (session.kw ?? 0).toFixed(1);
+  const kwh = (session.kwh ?? 0).toFixed(1);
   const slotStart = timeLabel(new Date(booking.start), tz);
+  const slotEnd = timeLabel(new Date(booking.end), tz);
+  const startedAt =
+    ticking && session.startAt !== null ? timeLabel(new Date(session.startAt), tz) : undefined;
 
-  const title: Record<Phase, string> = {
-    wait: session.status === "scheduled" ? `Scheduled for ${slotStart}` : "Not started",
-    starting: "Starting…",
-    charging: `Charging · ${kw} kW`,
-    ev: "Car paused · 0 kW",
-    evse: "Charger paused · 0 kW",
-    failed: "Not charging",
+  const title: Record<Exclude<Phase, "failed">, string> = {
+    wait: scheduled ? `Starts at ${slotStart}` : "Not started",
+    starting: "Unlocking the charger",
+    charging: stale ? "Probably still charging" : `Charging at ${kw} kW`,
+    ev: stale ? "Car paused when last heard" : "Car paused",
+    evse: stale ? "Paused when last heard" : "Charger paused",
     ended: "Stopped",
   };
-  const sub: Record<Phase, string> = {
-    wait:
-      session.status === "scheduled"
-        ? "Charging starts automatically. Leave the car plugged in."
-        : "Check in and plug in, then start charging.",
-    starting: "Waiting for the charger to answer. This can take up to 2 minutes.",
-    charging: "Your car is charging normally.",
-    ev: "Your car is full or has paused. It carries on if it asks for more.",
-    evse: `${host}'s charger has paused the session. It usually resumes by itself.`,
-    failed:
-      session.failure?.message ??
-      "The charger didn't start. Check the cable is pushed fully into your car, then try again.",
-    ended: "The session has ended. Unplug, and the charger locks again.",
+  const sub: Record<Exclude<Phase, "failed">, string> = {
+    wait: scheduled ? "Leave the car plugged in" : "Plug in, then start charging",
+    starting: "This can take 2 minutes",
+    charging: stale ? `At ${kw} kW when we last heard` : "You can leave the car plugged in",
+    ev: "Nothing to do: it may be full",
+    evse: "It usually carries on by itself",
+    ended: "Unplug, and the charger locks again",
   };
-  const startedAt = session.startAt === null ? undefined : new Date(session.startAt);
-  const fine =
-    phase === "starting"
-      ? "If the charger doesn't start within 2 minutes, we'll ask you to check the cable."
-      : phase === "failed"
-        ? `Nothing is charged if it can't charge your car, and the ${price} hold on your card is released.`
-        : `${startedAt === undefined || pre ? "" : `Started ${timeLabel(startedAt, tz)} · `}ends ${timeLabel(new Date(booking.end), tz)}. The price is ${price} for the ${hoursLabel(bookedMinutes(booking))} you booked, however much your car takes. It's charged after the session.`;
 
-  const stopLabel =
-    phase === "starting" ? "Cancel" : phase === "failed" ? "End booking" : "Stop charging";
   const stop = () => {
     setBusy(true);
     client
@@ -187,247 +170,233 @@ export default function Session() {
       .then(() => {
         if (ticking) haptic("chargeStopped");
         setStopOpen(false);
-        router.replace(`/booking/${id}/receipt`);
+        seeReceipt();
       })
       .catch((error: unknown) => {
-        toast(failureText(error, "We couldn't reach the charger just now. Try again in a moment."));
+        toast(
+          failureText(error, "We couldn't reach the charger just now. Try again in a moment."),
+          "warn",
+        );
       })
       .finally(() => {
         setBusy(false);
       });
+  };
+  const seeReceipt = () => {
+    router.replace(`/booking/${id}/receipt`);
   };
   const retry = () => {
     setBusy(true);
     client
       .startCharging(id)
       .catch((error: unknown) => {
-        toast(failureText(error, "We couldn't reach the charger just now. Try again in a moment."));
+        toast(
+          failureText(error, "We couldn't reach the charger just now. Try again in a moment."),
+          "warn",
+        );
       })
       .finally(() => {
         setBusy(false);
       });
   };
 
-  return (
-    <Screen black testID="screen-session">
-      {flowing || paused ? <Wash light="amber" strength={wash} /> : null}
-      <TopBar title={streetOf(booking.address) ?? `${host}'s charger`} fallback="/" />
-      <StatusRing
-        look={phase === "charging" && !flowing ? "dim" : RING[phase]}
-        progress={elapsed / bookedSec}
-      >
-        <T num style={styles.kwh} testID="session-kwh">
-          {pre ? "0.0" : (session.kwh ?? 0).toFixed(1)}
-        </T>
-        <T style={styles.of}>kWh so far</T>
-      </StatusRing>
+  const getHelp = () => {
+    router.push("/help");
+  };
+  const askToStop = () => {
+    setStopOpen(true);
+  };
 
-      <View style={styles.st}>
-        <View style={styles.line}>
-          <View style={styles.glyph}>
-            <Zappi
+  const strip = (
+    <DemoStrip
+      caption="switch the session's state"
+      options={(
+        [
+          ["Starting", "starting", phase === "starting"],
+          ["Charging", "charging", phase === "charging" && !stale],
+          ["Car paused", "suspended_ev", phase === "ev"],
+          ["Charger paused", "suspended_evse", phase === "evse"],
+          ["Failed", "failed", phase === "failed"],
+          ["Not heard from", "stale", stale],
+        ] as const
+      ).map(([label, state, active]) => ({
+        label,
+        active,
+        onPress: (demo) => {
+          demo.setSession(id, state);
+        },
+      }))}
+    />
+  );
+  if (phase === "failed")
+    return (
+      <StartFailed
+        testID="screen-session"
+        booking={booking}
+        listing={listing}
+        failure={session.failure}
+        busy={busy}
+        onRetry={retry}
+      >
+        {strip}
+      </StartFailed>
+    );
+
+  return (
+    <Screen
+      black
+      testID="screen-session"
+      dock={
+        phase === "ended" ? (
+          <Button label="See the receipt" onPress={seeReceipt} />
+        ) : phase === "starting" ? (
+          <Button label="Cancel the start" kind="fill" onPress={askToStop} />
+        ) : phase === "wait" ? (
+          scheduled ? undefined : (
+            <Button
+              label="Start charging"
+              icon="bolt"
+              onPress={() => {
+                router.push(`/booking/${id}/arrive`);
+              }}
+            />
+          )
+        ) : (
+          <Button label="Stop charging" icon="stop" kind="fill" onPress={askToStop} />
+        )
+      }
+    >
+      {(flowing || paused) && !stale ? <Wash light="amber" strength={wash} /> : null}
+      <TopBar
+        title={streetOf(booking.address) ?? `${host}'s charger`}
+        fallback="/"
+        right={<IconButton icon="help" label="Get help" onPress={getHelp} />}
+      />
+      <View style={tall ? styles.ringTall : undefined}>
+        {phase === "wait" || phase === "starting" ? (
+          <StatusRing look={phase === "starting" ? "sweep" : "empty"} progress={0}>
+            <ScaledZappi
               model={zappiModel(listing.model)}
               finish={listing.finish}
-              state={stale ? "offline" : LIGHT[phase]}
-              size="sm"
+              state={stale ? "offline" : "available"}
               tethered={listing.connectorType === "tethered"}
+              width={136}
             />
-          </View>
-          {phase === "charging" ? (
-            // Only the figure rolls, and only when a new reading changes it.
-            <View
-              style={styles.titleRow}
-              accessible
-              accessibilityLabel={title.charging}
-              testID="session-status"
-            >
-              <T style={styles.title}>Charging · </T>
-              <Rolling value={kw} style={styles.title} line={styles.title.lineHeight} />
-              <T style={styles.title}> kW</T>
-            </View>
-          ) : (
-            <T style={styles.title} testID="session-status">
-              {title[phase]}
-            </T>
-          )}
-        </View>
-        <T style={styles.sub}>{sub[phase]}</T>
-        {stale && lastSeen !== undefined ? (
-          <T style={styles.stale}>Last heard from the charger {agoLabel(lastSeen, now)}</T>
-        ) : null}
-      </View>
-
-      <View style={styles.stats}>
-        <Stat value={price} label={`For ${hoursLabel(bookedMinutes(booking))}`} />
-        <Stat value={pre ? "—" : durationLabel(elapsed)} label="Elapsed" divided />
-        <Stat value={durationLabel(pre ? bookedSec - 120 : left)} label="Left" divided />
-      </View>
-
-      <View style={styles.btns}>
-        {phase === "failed" ? (
-          <Button label="Try again" icon="retry" busy={busy} onPress={retry} />
-        ) : null}
-        {phase === "ended" ? (
-          <Button
-            label="See the receipt"
-            onPress={() => {
-              router.replace(`/booking/${id}/receipt`);
-            }}
-          />
-        ) : phase === "wait" ? (
-          <Button
-            label="Start charging"
-            kind="outline"
-            onPress={() => {
-              router.push(`/booking/${id}/arrive`);
-            }}
-          />
+          </StatusRing>
         ) : (
-          <Button
-            label={stopLabel}
-            kind="outline"
-            // The stop square belongs to stopping a charge, not to cancelling a start.
-            {...(stopLabel === "Stop charging" ? { icon: "stop" as const } : {})}
-            style={styles.outlineFg}
-            onPress={() => {
-              if (phase === "failed") stop();
-              else setStopOpen(true);
-            }}
-          />
+          <StatusRing
+            look={
+              flowing ? "live" : !stale && (phase === "ev" || phase === "ended") ? "still" : "dim"
+            }
+            progress={elapsed / bookedSec}
+          >
+            <Icon
+              name={GLYPH[phase].icon}
+              size={28}
+              strokeWidth={2}
+              color={stale ? color.fg3 : GLYPH[phase].tint}
+            />
+            <T v="display" num tone={stale ? "fg2" : "fg"} testID="session-kwh">
+              {kwh}
+            </T>
+            <T tone="fg2">{stale ? "kWh, last known" : "kWh"}</T>
+            {phase === "ended" ? null : (
+              <T v="s" num style={styles.left}>
+                {durationLabel(left)} left
+              </T>
+            )}
+          </StatusRing>
         )}
       </View>
-      <T style={styles.fine}>{fine}</T>
 
-      <DemoStrip
-        caption="switch the session's state"
-        options={(
-          [
-            ["Starting", "starting", phase === "starting"],
-            ["Charging", "charging", phase === "charging" && !stale],
-            ["Car paused", "suspended_ev", phase === "ev"],
-            ["Charger paused", "suspended_evse", phase === "evse"],
-            ["Failed", "failed", phase === "failed"],
-            ["Not heard from", "stale", stale],
-          ] as const
-        ).map(([label, state, active]) => ({
-          label,
-          active,
-          onPress: (demo) => {
-            demo.setSession(id, state);
-          },
-        }))}
-      />
+      <View style={[styles.state, tall && styles.stateTall]} testID="session-status">
+        {phase === "charging" && !stale ? (
+          // Only the figure rolls, and only when a new reading changes it.
+          <View style={styles.title} accessible accessibilityLabel={title.charging}>
+            <T v="l">Charging at </T>
+            <Rolling value={kw} v="l" />
+            <T v="l"> kW</T>
+          </View>
+        ) : (
+          <T v="l" center>
+            {title[phase]}
+          </T>
+        )}
+        <T tone="fg2" center>
+          {sub[phase]}
+        </T>
+      </View>
+
+      <Card>
+        <Stats
+          items={[
+            startedAt === undefined
+              ? { value: slotStart, label: "Booked from" }
+              : { value: startedAt, label: "Started" },
+            { value: slotEnd, label: "Ends" },
+            { value: price, label: `For ${hours}` },
+          ]}
+        />
+      </Card>
+      {stale ? (
+        <Notice
+          tone="warn"
+          title={`No word for ${heard.replace(" ago", "")}`}
+          style={styles.notice}
+        >
+          Nothing to do for now
+        </Notice>
+      ) : phase === "evse" ? (
+        <Group style={styles.notice}>
+          <Row icon="help" label="Still paused? Get help" chevron onPress={getHelp} />
+        </Group>
+      ) : (
+        <T v="xs" center style={styles.fine}>
+          The same price however much your car takes
+        </T>
+      )}
+
+      {strip}
 
       <Sheet
         open={stopOpen}
         onClose={() => {
           setStopOpen(false);
         }}
-        title={phase === "starting" ? "Cancel the start?" : "Stop charging and leave?"}
+        title={phase === "starting" ? "Cancel the start?" : "Stop charging?"}
         text={
           phase === "starting"
-            ? `The charger stays locked. You're charged ${price} for the booked ${hoursLabel(bookedMinutes(booking))} unless the charger can't charge your car.`
-            : `The charger locks again once you unplug. You're charged ${price} for the booked ${hoursLabel(bookedMinutes(booking))}; stopping early doesn't lower the price.`
+            ? `The charger stays locked. You still pay ${price} for the ${hours} you booked, unless the charger can't charge your car.`
+            : `You still pay ${price} for the ${hours} you booked, even if you stop now.`
         }
         testID="sheet-stop"
       >
-        <View style={styles.sheetBtns}>
-          <Button
-            label={phase === "starting" ? "Cancel the start" : "Stop charging"}
-            busy={busy}
-            onPress={stop}
-            testID="Confirm stop"
-          />
-          <Button
-            label="Keep charging"
-            kind="outline"
-            onPress={() => {
-              setStopOpen(false);
-            }}
-          />
-        </View>
+        <Button
+          label={phase === "starting" ? "Cancel the start" : "Stop charging"}
+          kind="danger"
+          busy={busy}
+          onPress={stop}
+          testID="Confirm stop"
+        />
+        <Button
+          label={phase === "starting" ? "Keep waiting" : "Keep charging"}
+          kind="ghost"
+          onPress={() => {
+            setStopOpen(false);
+          }}
+        />
       </Sheet>
     </Screen>
   );
 }
 
-function Stat({
-  value,
-  label,
-  divided = false,
-}: {
-  readonly value: string;
-  readonly label: string;
-  readonly divided?: boolean;
-}) {
-  return (
-    <View style={[styles.stat, divided && styles.statDivided]}>
-      <T num style={styles.statValue} numberOfLines={1}>
-        {value}
-      </T>
-      <T style={styles.statLabel}>{label}</T>
-    </View>
-  );
-}
-
 const styles = StyleSheet.create({
-  kwh: {
-    fontFamily: font.semibold,
-    fontSize: 68,
-    lineHeight: 72,
-    letterSpacing: -2.4,
-    color: color.fg,
-  },
-  of: { fontFamily: font.regular, fontSize: 15, color: color.fg2, marginTop: 8 },
-  st: { alignItems: "center", paddingTop: 20, paddingHorizontal: pad },
-  line: { flexDirection: "row", alignItems: "center", gap: 10 },
-  glyph: { marginVertical: -8, marginLeft: -4 },
-  title: {
-    fontFamily: font.semibold,
-    fontSize: 26,
-    lineHeight: 32,
-    letterSpacing: -0.4,
-    color: color.fg,
-  },
-  titleRow: { flexDirection: "row" },
-  sub: {
-    fontFamily: font.regular,
-    fontSize: 15,
-    lineHeight: 21,
-    color: color.fg2,
-    marginTop: 8,
-    maxWidth: 310,
-    minHeight: 42,
-    textAlign: "center",
-  },
-  stale: {
-    fontFamily: font.regular,
-    fontSize: 14,
-    color: color.fg2,
-    marginTop: 4,
-    textAlign: "center",
-  },
-  stats: {
-    flexDirection: "row",
-    marginTop: 22,
-    marginHorizontal: 16,
-    borderRadius: radius.m,
-    backgroundColor: color.card,
-  },
-  stat: { flex: 1, paddingVertical: 16, paddingHorizontal: 8, alignItems: "center" },
-  statDivided: { borderLeftWidth: 1, borderLeftColor: color.line },
-  statValue: { fontFamily: font.semibold, fontSize: 19, letterSpacing: -0.2, color: color.fg },
-  statLabel: { fontFamily: font.regular, fontSize: 13, color: color.fg2, marginTop: 3 },
-  btns: { paddingTop: 20, paddingHorizontal: 16, gap: 10 },
-  outlineFg: { borderColor: color.fg },
-  fine: {
-    paddingTop: 14,
-    paddingHorizontal: pad,
-    fontFamily: font.regular,
-    fontSize: 13,
-    lineHeight: 19,
-    color: color.fg3,
-    textAlign: "center",
-  },
-  sheetBtns: { gap: 12 },
+  left: { marginTop: 6 },
+  // A tall phone shares its spare height between the ring and the words.
+  ringTall: { paddingTop: 20 },
+  state: { gap: 4, paddingTop: 24, paddingBottom: 24, paddingHorizontal: pad },
+  stateTall: { paddingTop: 36, paddingBottom: 36 },
+  title: { flexDirection: "row", justifyContent: "center" },
+  notice: { marginTop: 12 },
+  fine: { marginTop: 14, marginHorizontal: pad },
 });

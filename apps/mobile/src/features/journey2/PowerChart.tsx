@@ -3,7 +3,7 @@ import { type GestureResponderEvent, StyleSheet, View } from "react-native";
 import Svg, { Line, Path, Text as SvgText } from "react-native-svg";
 
 import { timeLabel } from "../../lib/format.ts";
-import { color, font } from "../../theme/tokens.ts";
+import { color, font, radius } from "../../theme/tokens.ts";
 import { T } from "../../ui/T.tsx";
 
 export interface PowerSample {
@@ -86,7 +86,7 @@ export function PowerChart({
     >
       {sel === undefined ? null : (
         <View style={styles.tip} pointerEvents="none">
-          <T num style={styles.tipText}>
+          <T v="xs" tone="fg" num>
             {timeLabel(new Date(sel.at), timeZone)} · {(sel.kw ?? 0).toFixed(1)} kW
           </T>
         </View>
@@ -100,7 +100,7 @@ export function PowerChart({
               x2={X1}
               y1={y(k)}
               y2={y(k)}
-              stroke="#34363b"
+              stroke={color.line}
               strokeWidth={1}
             />
           ))}
@@ -120,7 +120,7 @@ export function PowerChart({
             <SvgText
               key={t.label + String(i)}
               transform={`translate(${String(X0 + (X1 - X0) * t.f)} 140)`}
-              textAnchor={i === 0 ? "start" : i === ticks.length - 1 ? "end" : "middle"}
+              textAnchor="middle"
               fontSize={11.5}
               fontFamily={font.regular}
               fill={color.fg2}
@@ -128,8 +128,8 @@ export function PowerChart({
               {t.label}
             </SvgText>
           ))}
-          <Path d={area} fill={color.accent} fillOpacity={0.12} />
-          <Path d={line} fill="none" stroke={color.accent} strokeWidth={2} strokeLinejoin="round" />
+          <Path d={area} fill={color.busy} fillOpacity={0.12} />
+          <Path d={line} fill="none" stroke={color.busy} strokeWidth={2} strokeLinejoin="round" />
           {sel === undefined ? null : (
             <Line
               x1={x(Date.parse(sel.at))}
@@ -154,10 +154,9 @@ const styles = StyleSheet.create({
     top: -28,
     right: 0,
     zIndex: 1,
-    backgroundColor: "#000000",
-    borderRadius: 6,
+    backgroundColor: color.card3,
+    borderRadius: radius.s,
     paddingHorizontal: 8,
     paddingVertical: 4,
   },
-  tipText: { fontFamily: font.regular, fontSize: 13, color: color.fg },
 });

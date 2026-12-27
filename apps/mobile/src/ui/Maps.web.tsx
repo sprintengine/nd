@@ -28,6 +28,7 @@ import {
   type ExactMapProps,
   framePadding,
   type LatLng,
+  NO_LIGHTS,
   type Padding,
   pinSetKey,
   type PriceMapProps,
@@ -124,7 +125,7 @@ function GlView({
   interactive,
   glow,
   marks,
-  credit,
+  creditStyle,
   creditLink,
   style,
 }: {
@@ -136,8 +137,8 @@ function GlView({
   readonly interactive: boolean;
   readonly glow: Glow;
   readonly marks: (at: Project) => ReactNode;
-  /** Where the credit sits, or false when the screen shows it beside the map. */
-  readonly credit: ViewStyle | boolean;
+  /** Where the credit sits, when not in the corner. */
+  readonly creditStyle?: ViewStyle;
   /** Whether the credit is a link; see MapCredit. */
   readonly creditLink: boolean;
   readonly style?: ViewStyle | undefined;
@@ -232,7 +233,8 @@ function GlView({
   // the sheet changing height never undoes the person's panning and zooming.
   useEffect(() => {
     const at = latest.current.size;
-    if (map === undefined || at === undefined || framed.current === frameKey) return;
+    if (map === undefined || at === undefined || frameKey === "") return;
+    if (framed.current === frameKey) return;
     framed.current = frameKey;
     const camera = cameraFor(latest.current.frame, at);
     if ("bounds" in camera)
@@ -259,14 +261,12 @@ function GlView({
               return { x, y };
             })}
       </View>
-      {credit === false ? null : (
-        <MapCredit link={creditLink} {...(credit === true ? {} : { style: credit })} />
-      )}
+      <MapCredit link={creditLink} {...(creditStyle === undefined ? {} : { style: creditStyle })} />
     </View>
   );
 }
 
-/** The map with each charger as a black rounded price label. */
+/** The map with each charger as its price on a black pill. */
 export function PriceMap({
   pins,
   selectedId,
@@ -277,7 +277,6 @@ export function PriceMap({
   style,
   topInset = 0,
   bottomInset = 0,
-  credit = true,
 }: PriceMapProps) {
   const frame = {
     bounds: boundsOf(region ?? regionFor(pins, you)),
@@ -293,7 +292,7 @@ export function PriceMap({
       keepClear={you}
       interactive={!still}
       style={style}
-      credit={credit ? { bottom: bottomInset + 4 } : false}
+      creditStyle={{ bottom: bottomInset + 4 }}
       creditLink={!still}
       marks={(at) => (
         <>
@@ -304,7 +303,7 @@ export function PriceMap({
           )}
           {ordered.map((pin) => {
             const sel = pin.id === selectedId;
-            const pill = <PricePill label={pin.label} model={pin.model} selected={sel} />;
+            const pill = <PricePill label={pin.label} light={pin.light} selected={sel} />;
             const place = centred(at(pin), SLOT, 44);
             return still || onSelect === undefined ? (
               <View
@@ -347,7 +346,14 @@ export function ExactMap({ location, label, height = 170, from }: ExactMapProps)
     () => [{ ...EXACT_SPOT, lat: location.lat, lng: location.lng }],
     [location.lat, location.lng],
   );
-  const glow = useGlow(spot, EXACT_SPOT.id, from, from === undefined ? undefined : location, true);
+  // On its own the pin says enough, and a light would hide the street that it stands in.
+  const glow = useGlow(
+    from === undefined ? NO_LIGHTS : spot,
+    EXACT_SPOT.id,
+    from,
+    from === undefined ? undefined : location,
+    true,
+  );
   const at = (p: LatLng | undefined) =>
     p === undefined ? "" : `${String(p.lat)},${String(p.lng)}`;
   return (
@@ -362,7 +368,6 @@ export function ExactMap({ location, label, height = 170, from }: ExactMapProps)
         frameKey={`${at(location)};${at(from)}`}
         keepClear={from}
         interactive={false}
-        credit
         creditLink
         marks={(project) => {
           const p = project(location);

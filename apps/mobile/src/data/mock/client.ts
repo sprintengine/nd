@@ -273,7 +273,7 @@ export function createMockClient(
           chargerId: aoife.id,
           role: "driver",
           status: "confirmed",
-          ...night(addDays(now(), 3, TZ), 22, 6),
+          ...night(addDays(now(), 3, TZ), aoife.fromHour, aoife.toHour),
         }),
       );
       for (const [daysAgo, slug, hours, kwh, outcome] of DRIVER_HISTORY) {
@@ -295,6 +295,10 @@ export function createMockClient(
     }
 
     if (next === "host") {
+      // One night a week is off. The bookings are counted from today, so the night
+      // off is too: two nights from now, a weekday on which none of them falls.
+      const off = wallClock(zonedTime(addDays(now(), 2, TZ), 12, 0, TZ), TZ).weekday || 7;
+      hostSettings.nights = [1, 2, 3, 4, 5, 6, 7].filter((weekday) => weekday !== off);
       const hc = HOST_CHARGER.id;
       const tonight = night(today(), 23, 7);
       const conor = rec({
@@ -328,7 +332,7 @@ export function createMockClient(
           chargerId: hc,
           role: "host",
           status: "confirmed",
-          ...night(addDays(now(), 4, TZ), 22, 6),
+          ...night(addDays(now(), 4, TZ), 23, 7),
           driverFirstName: "Niamh",
         }),
         rec({

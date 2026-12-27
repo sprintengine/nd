@@ -15,6 +15,8 @@ import {
 } from "../../../features/journey1/BookedMoment.tsx";
 import { useSearchCentre } from "../../../features/useSearchCentre.ts";
 import {
+  dayLabel,
+  dayShort,
   hoursLabel,
   money,
   nearLabel,
@@ -22,26 +24,27 @@ import {
   sameDay,
   timeLabel,
   walkMinutes,
+  weekdayLong,
 } from "../../../lib/format.ts";
 import { bookedEnd } from "../../../lib/motion-booked.ts";
-import { color, font, pad, radius } from "../../../theme/tokens.ts";
+import { pad } from "../../../theme/tokens.ts";
+import { Gap, SectionHeading } from "../../../ui/Bits.tsx";
 import { Button } from "../../../ui/Button.tsx";
-import { Icon } from "../../../ui/Icon.tsx";
-import { Group, Row } from "../../../ui/List.tsx";
-import { LoadFailed } from "../../../ui/LoadFailed.tsx";
+import { Card, Group, KV, Row } from "../../../ui/List.tsx";
+import { LoadState } from "../../../ui/LoadState.tsx";
 // No extension: Metro picks Maps.web.tsx for the web build.
 import { ExactMap } from "../../../ui/Maps";
 import { useClock, useForeground, useReducedMotion } from "../../../ui/motion/clock.ts";
 import { Screen } from "../../../ui/Screen.tsx";
 import { Sheet } from "../../../ui/Sheet.tsx";
+import { Steps } from "../../../ui/Steps.tsx";
 import { T } from "../../../ui/T.tsx";
-import { Tap } from "../../../ui/Tap.tsx";
 import { useToast } from "../../../ui/Toast.tsx";
 import { TopBar } from "../../../ui/TopBar.tsx";
 
 const MINUTE_MS = 60_000;
 
-/** The booked screen rises in five pieces: heading, text, address, next steps and the rest. */
+/** The booked screen rises in five pieces: heading, text, place, details and cancelling. */
 const PIECES = 5;
 
 /**
@@ -64,6 +67,8 @@ export default function Confirmed() {
   const toast = useToast();
   const now = useNow(15_000);
   const [cancelling, setCancelling] = useState(false);
+  /** The cancellation is on its way, so a second tap does nothing. */
+  const [sending, setSending] = useState(false);
   const { data, error, reload } = useData(
     async (c) => {
       const booking = await c.booking(id);
@@ -87,14 +92,14 @@ export default function Confirmed() {
   const badgeShown = useBadgeShown(clock, flying);
 
   const done = () => {
-    router.replace("/");
+    router.dismissTo("/");
   };
 
   if (data === undefined) {
     return (
       <Screen testID="screen-confirmed">
-        <TopBar noBack right={<DoneButton onPress={done} />} />
-        <LoadFailed error={error} onRetry={reload} />
+        <TopBar leave="close" onLeave={done} />
+        <LoadState error={error} onRetry={reload} />
       </Screen>
     );
   }
@@ -105,36 +110,57 @@ export default function Confirmed() {
   const requested = booking.status === "requested";
   const host = booking.hostFirstName;
   const range = rangeLabel(start, end, tz);
-  const when =
-    sameDay(start, now, tz) || start <= now ? `Tonight ${range}` : `${dayName(start, tz)} ${range}`;
+  const tonight = sameDay(start, now, tz) || start <= now;
   const amount = money(booking.quotedAmountCents, booking.currency);
   const minutes = (end.getTime() - start.getTime()) / MINUTE_MS;
   const cutoff = freeCancellationUntil(start, booking.cancellationCutoffMinutes);
   const freeToCancel = now < cutoff;
   const answerBy = requestExpiresAt(new Date(booking.createdAt), start);
+  const answerLabel = sameDay(answerBy, now, tz)
+    ? timeLabel(answerBy, tz)
+    : `${dayShort(answerBy, tz)} at ${timeLabel(answerBy, tz)}`;
   const arriveFrom = new Date(start.getTime() - ARRIVAL_LEAD_MINUTES * MINUTE_MS);
   const canArrive = now >= arriveFrom && now < end;
   const address = booking.address ?? "";
   const street = address.split(",")[0] ?? address;
-  const walk =
-    booking.location === null ? undefined : walkMinutes(distanceMeters(centre, booking.location));
+  const walk = walkMinutes(distanceMeters(centre, booking.location ?? listing.approximateLocation));
   const tethered = listing.connectorType === "tethered";
 
   const cancel = () => {
+    if (sending) return;
+    setSending(true);
     client.cancelBooking(booking.id).then(
       () => {
         setCancelling(false);
-        router.replace("/");
+        router.dismissTo("/");
       },
       (error: unknown) => {
-        toast(failureText(error, "Couldn't cancel. Try again in a moment."));
+        setSending(false);
+        toast(failureText(error, "Couldn't cancel. Try again in a moment."), "warn");
       },
     );
   };
 
   return (
-    <Screen testID="screen-confirmed">
-      <TopBar noBack right={<DoneButton onPress={done} />} />
+    <Screen
+      testID="screen-confirmed"
+      dock={
+        <Rise clock={clock} piece={4} on={moment}>
+          {canArrive && !requested ? (
+            <Button
+              label="I'm here"
+              icon="pin"
+              onPress={() => {
+                router.push(`/booking/${booking.id}/arrive`);
+              }}
+            />
+          ) : (
+            <Button label="Done" onPress={done} />
+          )}
+        </Rise>
+      }
+    >
+      {canArrive && !requested ? <TopBar leave="close" onLeave={done} /> : <Gap size={32} />}
       <View
         style={styles.hero}
         onLayout={(e) => {
@@ -142,148 +168,154 @@ export default function Confirmed() {
         }}
       >
         <Animated.View
-          style={[styles.slot, badgeShown]}
+          style={badgeShown}
           onLayout={(e) => {
             setSlotY(e.nativeEvent.layout.y + e.nativeEvent.layout.height / 2);
           }}
         >
           <BookedBadge requested={requested} />
         </Animated.View>
-        <Rise clock={clock} piece={0} on={moment}>
+        <Rise clock={clock} piece={0} on={moment} style={styles.title}>
           <T v="xl" center accessibilityRole="header">
             {requested ? "Request sent" : "You're booked"}
           </T>
         </Rise>
         <Rise clock={clock} piece={1} on={moment}>
-          <T v="s" center style={styles.heroS}>
+          <T center tone="fg2">
             {requested
-              ? `${when} at ${host}'s. ${amount} is held on your card until ${host} answers.`
-              : `${when} at ${host}'s. ${amount} is held on your card and charged after the session.`}
+              ? `${host} can answer until ${answerLabel}`
+              : `${host}'s charger is yours ${tonight ? "tonight" : `on ${weekdayLong(start, tz)}`}`}
           </T>
         </Rise>
       </View>
 
       <Rise clock={clock} piece={2} on={moment}>
         {requested || !booking.addressVisible || booking.location === null ? (
-          <Group style={styles.reqPlace}>
+          <Group>
             <Row
               icon="pin"
               label={nearLabel(listing.area)}
-              sub={`Exact address once ${host} approves`}
+              sub={`About ${String(walk)}\u00a0min walk`}
             />
           </Group>
         ) : (
-          <View style={styles.place}>
+          <Card>
             <ExactMap location={booking.location} label={street} from={centre} />
-            <View style={styles.placeIn}>
-              <T style={styles.addr}>{street}</T>
+            <View style={styles.place}>
+              <T v="h">{street}</T>
               <T v="s">
-                {[listing.area, walk === undefined ? null : `about a ${String(walk)} min walk`]
-                  .filter((part) => part !== null)
-                  .join(" · ")}
+                {listing.area === null ? "" : `${listing.area} · `}
+                {walk} min walk
               </T>
-              <View style={styles.placeBtns}>
+              <View style={styles.actions}>
                 <Button
                   label="Directions"
                   icon="directions"
                   kind="fill"
-                  style={styles.placeBtn}
+                  size="m"
+                  style={styles.action}
                   onPress={() => {
                     toast(`Directions to ${street} come in the next version`);
                   }}
                 />
                 <Button
-                  label="Add to calendar"
+                  label="Calendar"
                   icon="calendar"
                   kind="fill"
-                  style={styles.placeBtn}
+                  size="m"
+                  accessibilityLabel="Add to calendar"
+                  testID="Add to calendar"
+                  style={styles.action}
                   onPress={() => {
                     toast("Adding the booking to your calendar comes in the next version");
                   }}
                 />
               </View>
             </View>
-          </View>
+          </Card>
         )}
       </Rise>
 
       <Rise clock={clock} piece={3} on={moment}>
-        <View style={styles.steps}>
-          {[
-            ...(requested
+        <Gap size={12} />
+        <Card padded style={styles.details}>
+          <KV k="Date" v={dayLabel(start, tz)} />
+          <KV k="Time" v={`${range} (${hoursLabel(minutes)})`} />
+          <KV k="Held on your card" v={amount} />
+        </Card>
+
+        <SectionHeading title="What happens next" />
+        <Steps
+          items={
+            requested
               ? [
                   {
-                    b: `${host} answers by ${timeLabel(answerBy, tz)}`,
-                    s: "You get the address if they approve. If not, the hold is released.",
+                    title: `${host} looks at your request`,
+                    sub: "If it's a no, the hold is released",
+                    state: "now",
+                  },
+                  {
+                    title: "You get the exact address",
+                    sub: freeToCancel
+                      ? `Before ${timeLabel(cutoff, tz)} you can still cancel free`
+                      : "Free cancellation is over",
+                    state: "todo",
+                  },
+                  {
+                    title: "Park, plug in, charge",
+                    sub: `From ${timeLabel(start, tz)}`,
+                    state: "todo",
                   },
                 ]
-              : []),
-            {
-              b: "Tap I'm here when you arrive",
-              s: `From ${timeLabel(arriveFrom, tz)}, ${hoursLabel(ARRIVAL_LEAD_MINUTES)} before your slot`,
-            },
-            {
-              b: "Plug in and tap Start charging",
-              s: `${tethered ? `${host}'s cable is on the charger.` : "Bring your own Type 2 cable."} Early? It starts by itself at ${timeLabel(start, tz)}.`,
-            },
-            {
-              b: `Unplug by ${timeLabel(end, tz)}`,
-              s: `Then ${amount} is charged for the ${hoursLabel(minutes).replace(" h", " hours")}.`,
-            },
-          ].map((step, i) => (
-            <View key={step.b} style={styles.step}>
-              <View style={styles.stepN}>
-                <T style={styles.stepNText}>{i + 1}</T>
-              </View>
-              <View style={styles.flex}>
-                <T style={styles.stepB}>{step.b}</T>
-                <T v="s" style={styles.stepS}>
-                  {step.s}
-                </T>
-              </View>
-            </View>
-          ))}
-        </View>
+              : [
+                  {
+                    title: "Tap “I'm here” when you arrive",
+                    sub: `From ${timeLabel(arriveFrom, tz)}, ${hoursLabel(ARRIVAL_LEAD_MINUTES)} before your slot`,
+                  },
+                  {
+                    title: "Plug in and tap Start",
+                    sub: tethered
+                      ? `Early? It starts by itself at ${timeLabel(start, tz)}`
+                      : "Bring your own Type 2 cable",
+                  },
+                  {
+                    title: `Unplug by ${timeLabel(end, tz)}`,
+                    sub: "Your card is charged after the session",
+                  },
+                ]
+          }
+        />
       </Rise>
 
       <Rise clock={clock} piece={4} on={moment}>
-        {requested ? null : (
-          <View style={styles.here}>
-            <Button
-              label="I'm here"
-              icon="pin"
-              kind="fill"
-              disabled={!canArrive}
+        <Gap size={32} />
+        <Group>
+          <Row
+            icon="close"
+            label={requested ? "Withdraw request" : "Cancel booking"}
+            sub={
+              requested
+                ? `Free until ${host} answers`
+                : freeToCancel
+                  ? `Free until ${timeLabel(cutoff, tz)}`
+                  : "You would pay in full now"
+            }
+            onPress={() => {
+              setCancelling(true);
+            }}
+          />
+          {requested ? (
+            <Row
+              icon="map"
+              label="See other chargers"
+              sub="In case it's a no"
+              chevron
               onPress={() => {
-                router.push(`/booking/${booking.id}/arrive`);
+                router.push("/nearby");
               }}
             />
-            {canArrive ? null : (
-              <T v="xs" center style={styles.hereNote}>
-                Opens at {timeLabel(arriveFrom, tz)}, {hoursLabel(ARRIVAL_LEAD_MINUTES)} before your
-                slot
-              </T>
-            )}
-          </View>
-        )}
-
-        <Tap
-          accessibilityRole="button"
-          testID={requested ? "Withdraw request" : "Cancel booking"}
-          onPress={() => {
-            setCancelling(true);
-          }}
-          style={styles.cancel}
-        >
-          <T style={styles.cancelT}>{requested ? "Withdraw request" : "Cancel booking"}</T>
-          <T v="s" style={styles.cancelS}>
-            {requested
-              ? "The hold is released straight away"
-              : freeToCancel
-                ? `Free until ${timeLabel(cutoff, tz)} · after that the full price is charged`
-                : "It's after the free cancellation time, so the full price is charged"}
-          </T>
-        </Tap>
+          ) : null}
+        </Group>
       </Rise>
 
       {flying && heroY !== undefined && slotY !== undefined ? (
@@ -295,101 +327,39 @@ export default function Confirmed() {
         onClose={() => {
           setCancelling(false);
         }}
-        title={
-          requested
-            ? "Withdraw your request?"
-            : `Cancel ${sameDay(start, now, tz) ? "tonight's" : "this"} booking?`
-        }
+        title={requested ? "Withdraw your request?" : "Cancel this booking?"}
         text={
-          requested
-            ? `The ${amount} hold on your card is released straight away.`
-            : freeToCancel
-              ? `It's before ${timeLabel(cutoff, tz)}, so cancelling is free: the ${amount} hold on your card is released straight away.`
-              : `It's after ${timeLabel(cutoff, tz)}, so the full ${amount} is charged if you cancel.`
+          requested || freeToCancel
+            ? `It's free. The ${amount} hold on your card is released straight away.`
+            : `Free cancellation ended at ${timeLabel(cutoff, tz)}, so you pay the full ${amount}.`
         }
         testID="sheet-cancel"
       >
-        <View style={styles.stack}>
-          <Button
-            label={requested ? "Withdraw request" : "Cancel booking"}
-            kind="danger"
-            onPress={cancel}
-            testID="Confirm cancel"
-          />
-          <Button
-            label="Keep it"
-            kind="outline"
-            onPress={() => {
-              setCancelling(false);
-            }}
-          />
-        </View>
+        <Button
+          label={requested ? "Withdraw request" : "Cancel booking"}
+          kind="danger"
+          busy={sending}
+          onPress={cancel}
+          testID="Confirm cancel"
+        />
+        <Button
+          label={requested ? "Keep request" : "Keep booking"}
+          kind="ghost"
+          onPress={() => {
+            setCancelling(false);
+          }}
+        />
       </Sheet>
     </Screen>
   );
 }
 
-function dayName(date: Date, timeZone: string): string {
-  return new Intl.DateTimeFormat("en-IE", { weekday: "long", timeZone }).format(date);
-}
-
-function DoneButton({ onPress }: { readonly onPress: () => void }) {
-  return (
-    <Tap
-      accessibilityRole="button"
-      accessibilityLabel="Done"
-      testID="Done"
-      onPress={onPress}
-      hitSlop={4}
-      style={({ pressed }) => [styles.done, pressed && { backgroundColor: color.card }]}
-    >
-      <Icon name="close" />
-    </Tap>
-  );
-}
-
 const styles = StyleSheet.create({
-  flex: { flex: 1, minWidth: 0 },
-  done: {
-    width: 44,
-    height: 44,
-    borderRadius: radius.s,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  hero: { paddingTop: 8, paddingHorizontal: pad, alignItems: "center" },
-  slot: { marginTop: 6, marginBottom: 22 },
-  heroS: { marginTop: 10, maxWidth: 320 },
-  place: {
-    marginTop: 28,
-    marginHorizontal: 16,
-    borderRadius: radius.m,
-    backgroundColor: color.card,
-    overflow: "hidden",
-  },
-  placeIn: { paddingTop: 18, paddingBottom: 20, paddingHorizontal: 20 },
-  addr: { fontFamily: font.semibold, fontSize: 22, letterSpacing: -0.3, color: color.fg },
-  placeBtns: { marginTop: 18, gap: 10 },
-  placeBtn: { minHeight: 52, backgroundColor: color.card2 },
-  reqPlace: { marginTop: 28 },
-  steps: { paddingTop: 28, paddingHorizontal: pad },
-  step: { flexDirection: "row", gap: 16, paddingVertical: 12 },
-  stepN: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    borderWidth: 2,
-    borderColor: color.outline,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  stepNText: { fontFamily: font.semibold, fontSize: 14, color: color.fg2 },
-  stepB: { fontFamily: font.medium, fontSize: 17, lineHeight: 23, color: color.fg },
-  stepS: { marginTop: 2 },
-  here: { paddingTop: 8, paddingHorizontal: 16 },
-  hereNote: { marginTop: 8, color: color.fg3 },
-  cancel: { marginTop: 20, marginHorizontal: pad, paddingVertical: 12 },
-  cancelT: { fontFamily: font.semibold, fontSize: 17, color: color.bad },
-  cancelS: { fontSize: 14, marginTop: 2 },
-  stack: { gap: 12 },
+  hero: { paddingBottom: 28, paddingHorizontal: pad, alignItems: "center" },
+  title: { marginTop: 24, marginBottom: 6 },
+  place: { padding: 20, gap: 2 },
+  actions: { flexDirection: "row", gap: 10, marginTop: 16 },
+  // The padding inside gives way, so that both labels fit on a small phone.
+  action: { flex: 1, paddingHorizontal: 8 },
+  details: { paddingVertical: 12 },
 });

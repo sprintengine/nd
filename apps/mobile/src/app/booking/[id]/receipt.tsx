@@ -1,4 +1,3 @@
-import { REVIEW_WINDOW_DAYS } from "@nd/domain";
 import { router, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import { StyleSheet, View } from "react-native";
@@ -7,23 +6,21 @@ import { failureText } from "../../../data/api/errors.ts";
 import { useClient, useData } from "../../../data/DataProvider.tsx";
 import { loadBookingView, streetOf } from "../../../features/journey2/booking-view.ts";
 import { PowerChart } from "../../../features/journey2/PowerChart.tsx";
-import { dateLabel, hoursLabel, money, nightLabel, timeLabel } from "../../../lib/format.ts";
-import { color, font, pad, radius } from "../../../theme/tokens.ts";
-import { Avatar, Gap, Pill } from "../../../ui/Bits.tsx";
+import { hoursLabel, money, nightLabel, rangeLabel, timeLabel } from "../../../lib/format.ts";
+import { pad } from "../../../theme/tokens.ts";
+import { Gap, Tag } from "../../../ui/Bits.tsx";
 import { Button } from "../../../ui/Button.tsx";
 import { TextArea } from "../../../ui/Controls.tsx";
 import { CountUp } from "../../../ui/CountUp.tsx";
 import { DemoStrip } from "../../../ui/DemoStrip.tsx";
-import { Icon } from "../../../ui/Icon.tsx";
-import { Row } from "../../../ui/List.tsx";
-import { LoadFailed } from "../../../ui/LoadFailed.tsx";
+import { Card, Group, KV, Row } from "../../../ui/List.tsx";
+import { LoadState } from "../../../ui/LoadState.tsx";
 import { Screen } from "../../../ui/Screen.tsx";
 import { Sheet } from "../../../ui/Sheet.tsx";
+import { Steps } from "../../../ui/Steps.tsx";
 import { T } from "../../../ui/T.tsx";
 import { useToast } from "../../../ui/Toast.tsx";
-import { IconButton, TopBar } from "../../../ui/TopBar.tsx";
-
-const DAY = 86_400_000;
+import { TopBar } from "../../../ui/TopBar.tsx";
 
 /** The receipt: held at booking, then charged after the session (or released), with the session as evidence. */
 export default function ReceiptScreen() {
@@ -44,7 +41,7 @@ export default function ReceiptScreen() {
   if (data === undefined)
     return (
       <Screen testID="screen-receipt">
-        <LoadFailed error={error} onRetry={reload} />
+        <LoadState error={error} onRetry={reload} />
       </Screen>
     );
   const { booking, listing, receipt } = data;
@@ -52,10 +49,10 @@ export default function ReceiptScreen() {
   const cur = receipt.currency;
   const start = new Date(receipt.start);
   const end = new Date(receipt.end);
-  const released = receipt.paymentOutcome === "released";
+  const outcome = receipt.paymentOutcome;
   const host = booking.hostFirstName;
-  const card = receipt.card === null ? "your card" : `card •••• ${receipt.card.last4}`;
-  const hours = hoursLabel(receipt.bookedMinutes);
+  // Hard spaces, so that the number never breaks over two lines.
+  const card = receipt.card === null ? undefined : `••••\u00a0${receipt.card.last4}`;
   const session = receipt.session;
   const samples = session?.samples ?? [];
   const firstCharging = samples.findIndex((s) => (s.kw ?? 0) > 0);
@@ -65,8 +62,10 @@ export default function ReceiptScreen() {
   const startedAt = startedIso === null ? undefined : new Date(startedIso);
   const stoppedIso = session?.stoppedAt ?? null;
   const stoppedAt = stoppedIso === null ? undefined : new Date(stoppedIso);
-  const reviewBy = new Date(end.getTime() + REVIEW_WINDOW_DAYS * DAY);
-  const street = streetOf(booking.address);
+  const delivered = outcome !== "released" && samples.length > 0;
+  // A start that the charger never answered; the hold went back by itself.
+  const failed = outcome === "released" && session !== null;
+  const charger = [listing.model, streetOf(booking.address)].filter((p) => p !== undefined);
 
   const sendDispute = () => {
     if (reason.trim() === "") return;
@@ -76,10 +75,10 @@ export default function ReceiptScreen() {
       .then(() => {
         setDisputeOpen(false);
         setReason("");
-        toast("Sent. We'll look at the session record and get back to you by email.");
+        toast("Sent. We'll look at the session record and get back to you by email.", "check");
       })
       .catch((error: unknown) => {
-        toast(failureText(error, "That didn't send. Try again in a moment."));
+        toast(failureText(error, "That didn't send. Try again in a moment."), "warn");
       })
       .finally(() => {
         setSending(false);
@@ -87,145 +86,155 @@ export default function ReceiptScreen() {
   };
 
   return (
-    <Screen testID="screen-receipt">
-      <TopBar
-        title="Receipt"
-        noBack
-        right={
-          <IconButton
-            icon="close"
-            label="Close"
+    <Screen
+      testID="screen-receipt"
+      dock={
+        receipt.canReview && outcome !== "released" ? (
+          <Button
+            label={`Rate ${host}'s charger`}
+            testID="Rate charger"
             onPress={() => {
-              router.replace("/");
+              router.push(`/booking/${id}/rate`);
             }}
           />
-        }
+        ) : failed ? (
+          <Button
+            label="Find another charger"
+            icon="map"
+            onPress={() => {
+              router.push("/nearby");
+            }}
+          />
+        ) : undefined
+      }
+    >
+      <TopBar
+        title="Receipt"
+        leave="close"
+        onLeave={() => {
+          router.dismissTo("/");
+        }}
       />
       <View style={styles.hero}>
-        <T v="s">
-          {nightLabel(start, end, tz)} · {host}'s charger
-        </T>
+        <T tone="fg2">{host}'s charger</T>
         {/* It counts up but stays white: green is for money earned, not money paid. */}
         <CountUp
-          v="big"
-          style={styles.big}
+          v="display"
           testID="receipt-total"
           to={receipt.totalCents}
           format={(c) => money(c, cur)}
           delay={150}
         />
-        <T v="s" style={styles.how}>
-          {released
-            ? `Nothing charged. The ${money(receipt.heldCents, cur)} hold on ${card} has been released.`
-            : `Charged to ${card} for the ${hours} you booked.`}
-        </T>
-        <View style={styles.badge}>
-          <Pill>
-            <Icon name={released ? "retry" : "check"} size={16} />
-            <T style={styles.pillText}>{released ? "Hold released" : "Completed"}</T>
-          </Pill>
-        </View>
-      </View>
-
-      <Gap size={24} />
-      <View style={styles.sec}>
-        {/* One line says what the hold became: the price that was charged, or the release. */}
-        <Line
-          k={released ? "Hold released" : `${hours} × ${money(receipt.pricePerHourCents, cur)}`}
-          v={money(receipt.heldCents, cur)}
-        />
-        {receipt.refundedCents > 0 ? (
-          <Line k="Refunded" v={money(-receipt.refundedCents, cur)} />
-        ) : null}
-        <Line k="Total charged" v={money(receipt.totalCents, cur)} total />
-      </View>
-
-      <Gap />
-      {released || session === null || samples.length === 0 ? (
-        <View style={styles.noCharge}>
-          <T style={styles.noChargeTitle}>No energy delivered</T>
-          <T style={styles.noChargeText}>
-            {startedAt === undefined ? "" : `Start tried at ${timeLabel(startedAt, tz)}. `}
-            {host}'s charger didn't begin charging, so the booking ended with nothing charged.
+        {outcome === "charged" ? (
+          <View style={styles.paid}>
+            <Tag tone="good" icon="check">
+              Paid
+            </Tag>
+          </View>
+        ) : (
+          <T tone="fg2">
+            {outcome === "released"
+              ? "You pay nothing for this booking."
+              : outcome === "held"
+                ? "You're charged after the session."
+                : "Not charged yet. We'll be in touch."}
           </T>
-        </View>
-      ) : (
+        )}
+      </View>
+
+      {failed ? (
+        <Card padded style={styles.story}>
+          <Steps
+            items={[
+              {
+                title: "You tried to start",
+                ...(startedAt === undefined ? {} : { sub: `At ${timeLabel(startedAt, tz)}` }),
+              },
+              { title: "The charger didn't start", sub: "No energy went to your car" },
+              {
+                title: `${money(receipt.heldCents, cur)} hold released`,
+                sub: card === undefined ? "It's back on your card" : `Card ${card}`,
+              },
+            ]}
+          />
+        </Card>
+      ) : null}
+      <Card padded style={styles.sums}>
+        <KV k="Booked" v={nightLabel(start, end, tz)} />
+        <KV k="Time" v={rangeLabel(start, end, tz)} />
+        {outcome === "released" ? null : (
+          <KV
+            k="Price"
+            v={`${hoursLabel(receipt.bookedMinutes)} at ${money(receipt.pricePerHourCents, cur)}`}
+          />
+        )}
+        {outcome === "charged" || failed ? null : (
+          <KV
+            k={outcome === "released" ? "Hold released" : "Held on your card"}
+            v={money(receipt.heldCents, cur)}
+          />
+        )}
+        {receipt.refundedCents > 0 ? (
+          <>
+            <KV k="Charged" v={money(receipt.chargedCents, cur)} />
+            <KV k="Refunded" v={money(-receipt.refundedCents, cur)} />
+          </>
+        ) : null}
+        {card === undefined || failed ? null : <KV k="Card" v={card} />}
+      </Card>
+
+      {delivered ? (
         <>
-          <View style={styles.chart}>
-            <View style={styles.chartHd}>
-              <T style={styles.chartLabel}>Power, kW</T>
+          <Gap size={12} />
+          <Card padded>
+            <View style={styles.chartHead}>
+              <T v="b">Energy</T>
               <CountUp
-                style={styles.chartKwh}
+                v="h"
                 to={kwh}
                 format={(k) => `${k.toFixed(1)} kWh`}
                 delay={350}
                 step={0.1}
               />
             </View>
+            <T v="xs">Power in kW, through the night</T>
             <PowerChart samples={samples} start={start} end={end} timeZone={tz} />
-          </View>
-          <View style={[styles.sec, styles.secGap]}>
-            {startedAt === undefined ? null : <Line k="Started" v={timeLabel(startedAt, tz)} />}
-            {full === undefined ? null : <Line k="Car full" v={timeLabel(new Date(full.at), tz)} />}
-            {stoppedAt === undefined ? null : <Line k="Unplugged" v={timeLabel(stoppedAt, tz)} />}
-            <Line k="Energy delivered" v={`${kwh.toFixed(1)} kWh`} />
-            <Line
-              k="Charger"
-              v={[listing.model, street].filter((p) => p !== undefined).join(" · ")}
-            />
-          </View>
-        </>
-      )}
-      <T style={styles.foot}>
-        kWh is shown for your information. The price is for the time you booked.
-      </T>
-
-      {receipt.canReview && !released ? (
-        <>
-          <View style={styles.rateCard}>
-            <Avatar name={host} />
-            <View style={styles.flex}>
-              <T style={styles.rateTitle}>How was {host}'s charger?</T>
-              <T style={styles.rateSub}>You have until {dateLabel(reviewBy, tz)} to rate it</T>
-            </View>
-          </View>
-          <View style={styles.rateBtn}>
-            <Button
-              label="Rate your stay"
-              onPress={() => {
-                router.push(`/booking/${id}/rate`);
-              }}
-            />
-          </View>
+          </Card>
+          <Gap size={12} />
+          <Card padded style={styles.sums}>
+            {startedAt === undefined ? null : <KV k="Started" v={timeLabel(startedAt, tz)} />}
+            {full === undefined ? null : <KV k="Car full" v={timeLabel(new Date(full.at), tz)} />}
+            {stoppedAt === undefined ? null : <KV k="Unplugged" v={timeLabel(stoppedAt, tz)} />}
+            <KV k="Charger" v={charger.join(" · ")} />
+          </Card>
         </>
       ) : null}
 
-      <View style={styles.dispute}>
+      <Gap size={12} />
+      <Group>
         <Row
-          plain
-          icon="warn"
+          icon="help"
           label="Something wrong?"
-          sub="Open a dispute"
           chevron
           onPress={() => {
             setDisputeOpen(true);
           }}
         />
-      </View>
+      </Group>
 
       <DemoStrip
         caption="switch the outcome"
         options={[
           {
             label: "Completed",
-            active: !released,
+            active: outcome === "charged",
             onPress: (demo) => {
               demo.setReceiptOutcome(id, "charged");
             },
           },
           {
             label: "Charger failed",
-            active: released,
+            active: outcome === "released",
             onPress: (demo) => {
               demo.setReceiptOutcome(id, "released");
             },
@@ -238,119 +247,38 @@ export default function ReceiptScreen() {
         onClose={() => {
           setDisputeOpen(false);
         }}
-        title="Open a dispute"
-        text="Tell us what went wrong with this booking. We'll look at the session record and get back to you."
+        title="What went wrong?"
+        text="We'll look at the session record and get back to you by email."
         testID="sheet-dispute"
       >
-        <TextArea
-          value={reason}
-          onChange={setReason}
-          placeholder="What happened?"
-          maxLength={1000}
+        <TextArea label="What happened" value={reason} onChange={setReason} maxLength={1000} />
+        <Button
+          label="Send"
+          busy={sending}
+          disabled={reason.trim() === ""}
+          onPress={sendDispute}
+          testID="Send dispute"
+          style={styles.send}
         />
-        <View style={styles.sheetBtns}>
-          <Button
-            label="Send"
-            busy={sending}
-            disabled={reason.trim() === ""}
-            onPress={sendDispute}
-            testID="Send dispute"
-          />
-          <Button
-            label="Cancel"
-            kind="outline"
-            onPress={() => {
-              setDisputeOpen(false);
-            }}
-          />
-        </View>
+        <Button
+          label="Not now"
+          kind="ghost"
+          onPress={() => {
+            setDisputeOpen(false);
+          }}
+        />
       </Sheet>
     </Screen>
   );
 }
 
-function Line({
-  k,
-  v,
-  total = false,
-}: {
-  readonly k: string;
-  readonly v: string;
-  readonly total?: boolean;
-}) {
-  return (
-    <View style={[styles.kv, total && styles.kvTotal]}>
-      <T style={[styles.kvK, total && styles.kvTotalText]}>{k}</T>
-      <T num style={[styles.kvV, total && styles.kvTotalText]}>
-        {v}
-      </T>
-    </View>
-  );
-}
-
 const styles = StyleSheet.create({
-  flex: { flex: 1, minWidth: 0 },
-  hero: { paddingTop: 4, paddingHorizontal: pad },
-  big: { marginTop: 10 },
-  how: { marginTop: 8 },
-  badge: { flexDirection: "row", marginTop: 14 },
-  pillText: { fontFamily: font.medium, fontSize: 13, color: color.fg },
-  sec: { paddingHorizontal: pad },
-  secGap: { marginTop: 12 },
-  kv: { flexDirection: "row", justifyContent: "space-between", gap: 12, paddingVertical: 7 },
-  kvK: { flexShrink: 1, fontFamily: font.regular, fontSize: 16, lineHeight: 22, color: color.fg2 },
-  kvV: {
-    fontFamily: font.regular,
-    fontSize: 16,
-    lineHeight: 22,
-    color: color.fg,
-    textAlign: "right",
-  },
-  kvTotal: { marginTop: 6, paddingTop: 12, borderTopWidth: 1, borderTopColor: color.line },
-  kvTotalText: { fontFamily: font.semibold, fontSize: 18, color: color.fg },
-  chart: {
-    marginTop: 8,
-    marginHorizontal: 16,
-    paddingTop: 16,
-    paddingHorizontal: 16,
-    paddingBottom: 10,
-    borderRadius: radius.m,
-    backgroundColor: color.card,
-  },
-  chartHd: { flexDirection: "row", justifyContent: "space-between", alignItems: "baseline" },
-  chartLabel: { fontFamily: font.regular, fontSize: 15, color: color.fg2 },
-  chartKwh: { fontFamily: font.semibold, fontSize: 17, color: color.fg },
-  noCharge: {
-    marginTop: 8,
-    marginHorizontal: 16,
-    paddingVertical: 22,
-    paddingHorizontal: 20,
-    borderRadius: radius.m,
-    backgroundColor: color.card,
-  },
-  noChargeTitle: { fontFamily: font.semibold, fontSize: 17, color: color.fg, marginBottom: 4 },
-  noChargeText: { fontFamily: font.regular, fontSize: 15, lineHeight: 21, color: color.fg2 },
-  foot: {
-    paddingTop: 14,
-    paddingHorizontal: pad,
-    fontFamily: font.regular,
-    fontSize: 13,
-    lineHeight: 19,
-    color: color.fg3,
-  },
-  rateCard: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 14,
-    marginTop: 28,
-    marginHorizontal: 16,
-    paddingTop: 18,
-    paddingHorizontal: 18,
-    paddingBottom: 4,
-  },
-  rateTitle: { fontFamily: font.semibold, fontSize: 18, lineHeight: 23, color: color.fg },
-  rateSub: { fontFamily: font.regular, fontSize: 15, color: color.fg2, marginTop: 2 },
-  rateBtn: { paddingTop: 12, paddingHorizontal: 16 },
-  dispute: { marginTop: 8 },
-  sheetBtns: { gap: 12, marginTop: 16 },
+  hero: { paddingTop: 12, paddingBottom: 24, paddingHorizontal: pad, gap: 6 },
+  paid: { marginTop: 6 },
+  // The steps line up with the text of the card, without a margin of their own.
+  story: { paddingHorizontal: 0, marginBottom: 12 },
+  // The rows inside bring their own room above and below.
+  sums: { paddingVertical: 12 },
+  chartHead: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
+  send: { marginTop: 10 },
 });

@@ -11,7 +11,7 @@ import {
 import { StyleSheet, View } from "react-native";
 
 import { color } from "../theme/tokens.ts";
-import { LoadFailed } from "../ui/LoadFailed.tsx";
+import { LoadState } from "../ui/LoadState.tsx";
 import type { ApiClient } from "./api/client.ts";
 import type { NdClient } from "./client.ts";
 import { createMockClient } from "./mock/client.ts";
@@ -67,7 +67,7 @@ export function DataProvider({
     if (failure === undefined) return null;
     return (
       <View style={styles.page}>
-        <LoadFailed error={failure} onRetry={retry} />
+        <LoadState error={failure} onRetry={retry} />
       </View>
     );
   }

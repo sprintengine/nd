@@ -2,13 +2,13 @@ import type { ChargerSearchResult } from "@nd/domain";
 import { router } from "expo-router";
 import { StyleSheet, View } from "react-native";
 
-import { money, perHour, walkMinutes } from "../lib/format.ts";
-import { color, font, radius } from "../theme/tokens.ts";
+import { money, walkMinutes } from "../lib/format.ts";
+import { color, pad } from "../theme/tokens.ts";
 import { Rating } from "../ui/Bits.tsx";
+import { Button } from "../ui/Button.tsx";
 import { Icon } from "../ui/Icon.tsx";
-import { Group, Row } from "../ui/List.tsx";
+import { Card, Group, Row, RowValue } from "../ui/List.tsx";
 import { type MapPin, regionFor } from "../ui/map/pins.ts";
-import { MAP_LAND } from "../ui/map/style.ts";
 // No extension: Metro picks Maps.web.tsx for the web build.
 import { PriceMap } from "../ui/Maps";
 import { T } from "../ui/T.tsx";
@@ -32,56 +32,105 @@ export function pinsFor(chargers: readonly ChargerSearchResult[]): MapPin[] {
     name: c.hostFirstName,
     lat: c.approximateLocation.lat,
     lng: c.approximateLocation.lng,
-    label: perHour(c.pricePerHourCents, c.currency),
-    model: zappiModel(c.model),
+    label: money(c.pricePerHourCents, c.currency),
     light: c.instantBook ? "free" : "request",
     accessibilityLabel: `${c.hostFirstName}'s charger, ${money(c.pricePerHourCents, c.currency)} an hour, ${c.instantBook ? "books at once" : "the host approves each booking"}, approximate location`,
   }));
 }
 
-/** One charger in a list: the drawing, the host, rating and walk, the price per hour. */
-export function NearbyRow({ charger }: { readonly charger: ChargerSearchResult }) {
+/** The listing of a charger, open on the night that the driver is looking at. */
+export function chargerPath(id: string, night?: Date): string {
+  return night === undefined
+    ? `/charger/${id}`
+    : `/charger/${id}?night=${encodeURIComponent(night.toISOString())}`;
+}
+
+/** The rating, or "New", and how far the charger is on foot. */
+export function RatingWalk({ charger }: { readonly charger: ChargerSearchResult }) {
+  return (
+    <View style={styles.line}>
+      {charger.rating === null ? (
+        <T v="s" tone="fg">
+          New
+        </T>
+      ) : (
+        <Rating rating={charger.rating} />
+      )}
+      <T v="s"> · {walkMinutes(charger.approximateDistanceM)} min walk</T>
+    </View>
+  );
+}
+
+/**
+ * How the charger books, and the cable. The icon has the colour of the
+ * charger's light on the map: green when it books at once, amber when the host
+ * answers first.
+ */
+export function CableAndBooking({ charger }: { readonly charger: ChargerSearchResult }) {
+  return (
+    <View style={styles.line}>
+      <Icon
+        name={charger.instantBook ? "bolt" : "clock"}
+        size={14}
+        strokeWidth={2.2}
+        color={charger.instantBook ? color.accent : color.busy}
+      />
+      <T v="s" style={styles.booking}>
+        {charger.instantBook ? "Instant" : "On request"} · {cableLabel(charger.connectorType)}
+      </T>
+    </View>
+  );
+}
+
+/** One charger in a list: the drawing, the host, the rating and walk, and the price per hour. */
+export function ChargerRow({
+  charger,
+  night,
+}: {
+  readonly charger: ChargerSearchResult;
+  readonly night?: Date | undefined;
+}) {
+  const price = money(charger.pricePerHourCents, charger.currency);
   return (
     <Row
       testID={`charger-${charger.hostFirstName}`}
-      accessibilityLabel={`${charger.hostFirstName}, ${money(charger.pricePerHourCents)} per hour`}
+      accessibilityLabel={`${charger.hostFirstName}, ${price} per hour`}
       onPress={() => {
-        router.push(`/charger/${charger.id}`);
+        router.push(chargerPath(charger.id, night));
       }}
       lead={
-        <View style={styles.glyph}>
-          <Zappi
-            model={zappiModel(charger.model)}
-            finish={charger.finish}
-            size="sm"
-            tethered={charger.connectorType === "tethered"}
-          />
-        </View>
-      }
-      end={
-        <View style={styles.price}>
-          <T num style={styles.priceB}>
-            {money(charger.pricePerHourCents, charger.currency)}
-          </T>
-          <T style={styles.priceS}>per hour</T>
-        </View>
+        <Zappi
+          model={zappiModel(charger.model)}
+          finish={charger.finish}
+          size="sm"
+          tethered={charger.connectorType === "tethered"}
+        />
       }
     >
-      <T style={styles.label}>{charger.hostFirstName}</T>
-      <View style={styles.subRow}>
-        <Rating rating={charger.rating} size={14} />
-        <T style={styles.sub}> · {walkMinutes(charger.approximateDistanceM)} min walk</T>
+      {/* The last line runs under the price, so it fits the smallest phone. */}
+      <View style={styles.top}>
+        <View style={styles.host}>
+          <T v="b">{charger.hostFirstName}</T>
+          <RatingWalk charger={charger} />
+        </View>
+        <RowValue value={price} caption="per hour" />
       </View>
-      <T style={styles.sub}>{cableLabel(charger.connectorType)}</T>
+      <CableAndBooking charger={charger} />
     </Row>
   );
 }
 
-export function NearbyGroup({ chargers }: { readonly chargers: readonly ChargerSearchResult[] }) {
+export function NearbyGroup({
+  chargers,
+  night,
+}: {
+  readonly chargers: readonly ChargerSearchResult[];
+  readonly night?: Date | undefined;
+}) {
   return (
-    <Group style={styles.group}>
+    <Group style={styles.below}>
       {chargers.map((c) => (
-        <NearbyRow key={c.id} charger={c} />
+        <ChargerRow key={c.id} charger={c} night={night} />
       ))}
     </Group>
   );
@@ -92,68 +141,58 @@ export function NearbyGroup({ chargers }: { readonly chargers: readonly ChargerS
  * it opens the full map with all of them. Three labels fit the small card
  * without covering each other.
  */
-export function MapCard({ chargers }: { readonly chargers: readonly ChargerSearchResult[] }) {
+export function MapCard({
+  chargers,
+  offset = 0,
+}: {
+  readonly chargers: readonly ChargerSearchResult[];
+  /** The night that the full map opens on: 0 for tonight. */
+  readonly offset?: number;
+}) {
   const centre = useSearchCentre();
   const pins = pinsFor(chargers.slice(0, 3));
-  const region = regionFor(pins, centre);
   return (
-    <Tap
-      accessibilityRole="button"
-      accessibilityLabel="Map of chargers nearby"
-      testID="Map of chargers nearby"
-      onPress={() => {
-        router.push("/nearby");
-      }}
-      style={styles.mapcard}
-    >
-      <PriceMap pins={pins} still you={centre} region={region} />
-    </Tap>
+    <Card>
+      <Tap
+        accessibilityRole="button"
+        accessibilityLabel="Map of chargers nearby"
+        testID="Map of chargers nearby"
+        onPress={() => {
+          openMap(offset);
+        }}
+        style={styles.map}
+      >
+        <PriceMap pins={pins} still you={centre} region={regionFor(pins, centre)} />
+      </Tap>
+    </Card>
   );
 }
 
-export function SeeAll() {
+/** Opens the full map on a night: 0 for tonight, up to 6 days ahead. */
+export function openMap(offset = 0) {
+  router.push(offset === 0 ? "/nearby" : `/nearby?night=${String(offset)}`);
+}
+
+/** Under a list of chargers, on both homes. */
+export function SeeAll({ offset = 0 }: { readonly offset?: number }) {
   return (
-    <Tap
-      accessibilityRole="button"
-      testID="See all on the map"
+    <Button
+      kind="fill"
+      icon="map"
+      label="See all on the map"
       onPress={() => {
-        router.push("/nearby");
+        openMap(offset);
       }}
-      style={({ pressed }) => [styles.seeAll, pressed && { backgroundColor: color.card }]}
-    >
-      <Icon name="map" size={20} />
-      <T style={styles.seeAllText}>See all on the map</T>
-    </Tap>
+      style={{ ...styles.below, marginHorizontal: pad }}
+    />
   );
 }
 
 const styles = StyleSheet.create({
-  group: { marginTop: 12 },
-  glyph: { marginVertical: -6 },
-  label: { fontFamily: font.medium, fontSize: 18, lineHeight: 23, color: color.fg },
-  subRow: { flexDirection: "row", alignItems: "center", marginTop: 2 },
-  sub: { fontFamily: font.regular, fontSize: 14, lineHeight: 19, color: color.fg2 },
-  price: { alignItems: "flex-end" },
-  priceB: { fontFamily: font.semibold, fontSize: 19, letterSpacing: -0.2, color: color.fg },
-  priceS: { fontFamily: font.regular, fontSize: 13, color: color.fg2 },
-  mapcard: {
-    marginHorizontal: 16,
-    height: 164,
-    borderRadius: radius.m,
-    overflow: "hidden",
-    backgroundColor: MAP_LAND,
-  },
-  seeAll: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 8,
-    minHeight: 52,
-    marginTop: 12,
-    marginHorizontal: 16,
-    borderRadius: radius.s,
-    borderWidth: 2,
-    borderColor: color.outline,
-  },
-  seeAllText: { fontFamily: font.semibold, fontSize: 16, color: color.fg },
+  line: { flexDirection: "row", alignItems: "center" },
+  booking: { flexShrink: 1, marginLeft: 6 },
+  host: { flex: 1, minWidth: 0, gap: 2 },
+  top: { flexDirection: "row", gap: 12, marginBottom: 2 },
+  below: { marginTop: 12 },
+  map: { height: 176 },
 });

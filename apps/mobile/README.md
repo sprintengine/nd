@@ -9,9 +9,9 @@ Phase 1 ported every screen of the approved design to native components on demo 
 ```
 app.config.ts       Expo config: name, icon, splash, plugins; signing values come from the environment
 assets/             App icon, splash mark, fonts and their licences (SIL OFL 1.1)
-src/app/            Screens, one file per route (Expo Router)
+src/app/            Screens, one file per route (Expo Router); (tabs)/ holds the places on the bottom bar
 src/features/       Pieces shared by a few screens: the homes, the nearby list and map card
-src/theme/          Design tokens: colours, radii, spacing, font faces
+src/theme/          The design tokens of @nd/design as the app uses them, font faces, motion timings
 src/ui/             Design system: text, icons, buttons, rows, sheets, the map, the charger drawing
 src/data/           The data layer: NdClient, the API client, the mock, React bindings, shared rules
 src/lib/            Formatting of prices, times and durations
@@ -50,7 +50,7 @@ Xcode and CocoaPods write gigabytes. Point them elsewhere before building if you
 
 ## What CI proves
 
-The Mobile workflow (`.github/workflows/mobile.yml`) builds both native apps from a clean checkout. It runs when a change touches the app, `@nd/domain`, the lockfile, the workspace or the toolchain.
+The Mobile workflow (`.github/workflows/mobile.yml`) builds both native apps from a clean checkout. It runs when a change touches the app, `@nd/design`, `@nd/domain`, the lockfile, the workspace or the toolchain.
 
 - **Android:** `expo prebuild` generates the project and Gradle compiles a release APK for arm64, the architecture of almost every Android phone sold in recent years. The APK is kept as an artifact for seven days.
 - **iOS:** `expo prebuild` generates the project, `pod install` installs the pods, and `xcodebuild` compiles and links the Debug app for a generic iOS device without signing it. CI has no signing identity or Apple team, so it cannot produce an app that installs on a phone.
@@ -67,12 +67,14 @@ The APK is a release build, so it holds the app's JavaScript and runs on the pho
 
 ## Design
 
-The screens follow the approved mock-ups: near-black surfaces, big plain white type and one green accent, the colour of a charger's light when it is charging.
+The app and the landing page share one design system, whose tokens live in [`@nd/design`](../../packages/design/README.md): near-black surfaces, big plain white type and one green accent, the colour of a charger's light when it is charging.
 
-- **Type:** Inter throughout. Headings are semibold and set tight. `T` picks the face from its variant; components never set `fontWeight`.
-- **Tokens:** `src/theme/tokens.ts` holds the colours, radii and page padding from the mock-ups' kit.
+- **Type:** Inter throughout. Headings are semibold and set tight. `T` offers the nine sizes of the scale and picks the face from the variant. The linter refuses a font size, face, weight or colour code written into a screen.
+- **Tokens:** `src/theme/tokens.ts` passes on the colours, corners and spacing of `@nd/design`, and adds what only a phone needs. Change a value there, and the website changes too.
+- **Components:** screens are put together from `src/ui/`, and every component is on one page of the app at `nightdock://demo/components` (demo data only). Use what is there before adding a new one.
+- **Finding your way:** Home, Bookings, Earnings (for hosts) and Account sit on a bar at the bottom. Everything else opens over them. A screen's main button is docked at the foot, and there is one per screen.
 - **The charger:** `Zappi` draws the host's charger (v2.1 or GLO, white or black, with its light showing available, busy, offline or fault) as SVG, ported from the mock-ups.
-- **The map:** MapLibre on every platform, with no fee and no key ([ADR 0009](../../docs/adr/0009-maplibre-maps.md)). The phones use MapLibre Native through `@maplibre/maplibre-react-native` and the web build uses MapLibre GL JS, both drawing our own dark style (`src/ui/map/style.json`) over OpenStreetMap vector tiles. Each charger is a black rounded price label ("€2.40/h") at its approximate position, and the exact address comes only with a booking. The credit that the map data's licences require sits small and grey in a corner of each map, or beside a map too small to carry it.
+- **The map:** MapLibre on every platform, with no fee and no key ([ADR 0009](../../docs/adr/0009-maplibre-maps.md)). The phones use MapLibre Native through `@maplibre/maplibre-react-native` and the web build uses MapLibre GL JS, both drawing our own dark style (`src/ui/map/style.json`) over OpenStreetMap vector tiles. Each charger is a black rounded price label ("€2.40") at its approximate position, with a clock when the host answers each request, and the exact address comes only with a booking. The credit that the map data's licences require sits small and grey in a corner of each map.
 - **Map tiles:** the tiles and the label fonts (Noto Sans) come from OpenFreeMap's public servers, which need no key. `EXPO_PUBLIC_ND_MAP_TILES` points the app at another host with the same layout, such as our own, when the app is built. Every map request tells the tile host the device's IP address and the area on screen, so our own host is required before launch (see ADR 0009). If the tiles cannot load, the map stays a plain dark surface with the labels in place.
 - **Light and motion:** green is the light that a free charger gives off, and amber is the same light while a car charges. Green also marks money that a host has earned, so a receipt's total stays white. The timings, curves and lights are defined once in `src/theme/motion.ts`. The arithmetic of each effect is a plain function of time in `src/lib/motion*.ts`, with unit tests, which the animations also run on the UI thread with Reanimated. Each effect reads its own clock from `src/ui/motion/clock.ts`. Looping effects stop while their screen is behind another or the app is in the background, and under the phone's reduced-motion setting every effect holds still or simply fades in. The booking moment, with its burst of light, plays only when the book screen has just had a booking confirmed by the server.
 - **Haptics:** `src/ui/haptics.ts` names the few moments that the phone marks with a tap: a confirmed booking, a refused booking, a charge that starts or stops, and the host's emergency stop. Each plays once the server has confirmed it, never on an ordinary press, and does nothing on the web. `expo-haptics` is a native module, so a development build made before it was added must be rebuilt.
@@ -91,6 +93,8 @@ Three people, three homes:
 | `new`    | Nothing booked: search first         | `nightdock://demo/new`    |
 | `booked` | A booking at Aoife's charger tonight | `nightdock://demo/booked` |
 | `host`   | Hosting Larch Grove, Conor charging  | `nightdock://demo/host`   |
+
+Two more demo links open pages that no journey reaches: `nightdock://demo/components`, every shared component, and `nightdock://demo/sign-in`, the sign-in screen without a real account.
 
 ### What the screens show and where it comes from
 
@@ -136,10 +140,10 @@ The web build exists to check the screens without a phone. It is not a product, 
 
 ```sh
 pnpm --filter @nd/mobile web          # the app in a desktop browser, from Metro
-pnpm --filter @nd/mobile web:shots    # every screen and state at 390 × 844 and 360 × 740
+pnpm --filter @nd/mobile web:shots    # every screen and state, and the landing page
 ```
 
-`web:shots` exports the web build, serves it on a free local port and walks the journeys of `e2e/device/journeys.ts` in Playwright's Chromium (install it once with `pnpm exec playwright install chromium`). It saves `<width>-<journey>-<nn>-<screen>.png`, plus a `-full.png` of the whole scrolling page, to `ND_SHOTS_DIR` (default: a folder in the system temp dir). It also lists controls smaller than 44 points and text that runs off the screen. Set `ND_WEB_DIST` to the folder of an earlier export to skip exporting again, and `ND_JOURNEYS` to walk only some journeys. Screenshots are never committed.
+`web:shots` exports the web build, serves it on a free local port and walks the journeys of `e2e/device/journeys.ts` in Playwright's Chromium (install it once with `pnpm exec playwright install chromium`, or name one that you have in `ND_CHROMIUM`). It also builds the landing page and saves it at 390, 820 and 1440 px (the `landing` journey). It saves `<width>-<journey>-<nn>-<screen>.png`, plus a `-full.png` of the whole scrolling page, to `ND_SHOTS_DIR` (default: a new folder in the system temp dir, which it names at the end). It also lists controls smaller than 44 points and text that runs off the screen. Set `ND_WEB_DIST` to the folder of an earlier export to skip exporting again, and `ND_JOURNEYS` to walk only some journeys. It writes an `index.html` beside the pictures that shows them all by journey; with `ND_SHOTS_BEFORE` set to the folder of an earlier run, each picture stands next to its earlier self. Screenshots are never committed.
 
 ## Testing on a physical iPhone
 
@@ -175,6 +179,6 @@ pnpm --filter @nd/mobile device:walk
 | `ND_WDA_PREINSTALLED` | unset                   | `1` to reuse an installed WebDriverAgent instead of rebuilding it |
 | `ND_METRO_URL`        | unset                   | For a development build: the Metro URL to load the bundle from    |
 | `ND_APPIUM_URL`       | `http://127.0.0.1:4723` | The Appium server                                                 |
-| `ND_JOURNEYS`         | all                     | Comma list of `driver`, `night`, `host`, `setup`                  |
+| `ND_JOURNEYS`         | all                     | Comma list of `driver`, `night`, `host`, `setup`, `system`        |
 
 Screenshots are named `<journey>-<nn>-<screen>.png`. A journey that fails saves `<journey>-failed.png` and the walk carries on with the next one. The steps are in `e2e/device/journeys.ts`; they find screens by their `screen-<name>` test id and controls by their test id, which defaults to the visible label.

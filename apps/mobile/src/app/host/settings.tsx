@@ -1,24 +1,28 @@
 import type { HostCharger } from "@nd/domain";
+import * as Clipboard from "expo-clipboard";
 import { router } from "expo-router";
-import { useState } from "react";
-import { StyleSheet, View } from "react-native";
+import { useRef, useState } from "react";
+import { AccessibilityInfo, StyleSheet, View } from "react-native";
 
 import { failureText } from "../../data/api/errors.ts";
 import { useClient, useData, useNow } from "../../data/DataProvider.tsx";
 import { streetOf } from "../../features/journey2/booking-view.ts";
-import { toHostCents } from "../../features/journey3/host.tsx";
-import { agoLabel, money, timeLabel } from "../../lib/format.ts";
-import { color, font, pad } from "../../theme/tokens.ts";
-import { Gap } from "../../ui/Bits.tsx";
+import { silentMinutes, toHostCents } from "../../features/journey3/host.tsx";
+import { SilentNotice } from "../../features/journey3/SilentNotice.tsx";
+import { money, timeLabel } from "../../lib/format.ts";
+import { color, pad, radius } from "../../theme/tokens.ts";
+import { Gap, SectionHeading } from "../../ui/Bits.tsx";
 import { Button } from "../../ui/Button.tsx";
 import { Stepper, Toggle } from "../../ui/Controls.tsx";
 import { DemoStrip } from "../../ui/DemoStrip.tsx";
 import { Icon } from "../../ui/Icon.tsx";
-import { Group, KV, Row } from "../../ui/List.tsx";
-import { LoadFailed } from "../../ui/LoadFailed.tsx";
+import { Card, Group, KV, Row, RowValue } from "../../ui/List.tsx";
+import { LoadState } from "../../ui/LoadState.tsx";
+import { Notice } from "../../ui/Notice.tsx";
+import { Outcome } from "../../ui/Outcome.tsx";
 import { Screen } from "../../ui/Screen.tsx";
 import { Sheet } from "../../ui/Sheet.tsx";
-import { T } from "../../ui/T.tsx";
+import { T, type Tone } from "../../ui/T.tsx";
 import { Tap } from "../../ui/Tap.tsx";
 import { useToast } from "../../ui/Toast.tsx";
 import { TopBar } from "../../ui/TopBar.tsx";
@@ -34,12 +38,11 @@ const DAYS = [
   { weekday: 7, letter: "S", name: "Sunday" },
 ] as const;
 
-const STALE_MINUTES = 10;
 const PRICE_STEP = 10;
 
 function nightsLabel(nights: readonly number[]): string {
   if (nights.length === 7) return "Every night";
-  if (nights.length === 0) return "No nights: not taking bookings";
+  if (nights.length === 0) return "No nights, so nobody can book";
   if (nights.length === 6) {
     const missing = DAYS.find((d) => !nights.includes(d.weekday));
     return `Every night except ${missing?.name ?? ""}`;
@@ -73,17 +76,30 @@ function usePendingStep(loaded: number | undefined) {
 const hourOf = (hhmm: string) => Number(hhmm.slice(0, 2));
 const hhmm = (h: number) => `${String(((h % 24) + 24) % 24).padStart(2, "0")}:00`;
 
-/** The host's charger: price, nights and hours, approval, and the charger itself. */
+/** "8 h, ending the next morning": what a start and an end come to. */
+function spanLabel(from: number, to: number): string {
+  const length = (to - from + 24) % 24;
+  const next = to <= from ? (to < 12 ? ", ending the next morning" : ", ending the next day") : "";
+  return `${String(length)}\u00a0h${next}`;
+}
+
+/** The sheet that is open over the settings. */
+type Open = "hours" | "cancellation" | "connection";
+
+/** The host's charger: price, nights and hours, bookings, and its connection. */
 export default function ChargerSettings() {
   const client = useClient();
   const toast = useToast();
   const now = useNow(15_000);
-  const [hoursOpen, setHoursOpen] = useState(false);
-  const [detailsOpen, setDetailsOpen] = useState(false);
+  const [open, setOpen] = useState<Open | undefined>();
+  // The sheet that is open when a save is answered, which can be another than when it was sent.
+  const sheet = useRef(open);
+  // Why the last save from a sheet failed: a toast would show under the sheet.
+  const [problem, setProblem] = useState<string | undefined>();
   const { data, error, reload } = useData(async (c) => {
     const dash = await c.hostDashboard();
     const card = dash.chargers[0];
-    if (card === undefined) return undefined;
+    if (card === undefined) return null;
     const charger = await c.hostCharger(card.id);
     const live = dash.tonight.find((b) => b.status === "active" || b.status === "arrived");
     const session = live === undefined ? undefined : await c.session(live.id);
@@ -95,7 +111,30 @@ export default function ChargerSettings() {
   if (data === undefined)
     return (
       <Screen testID="screen-settings">
-        <LoadFailed error={error} onRetry={reload} />
+        <TopBar title="Charger settings" />
+        <LoadState error={error} onRetry={reload} />
+      </Screen>
+    );
+  if (data === null)
+    return (
+      <Screen
+        testID="screen-settings"
+        dock={
+          <Button
+            label="Share your charger"
+            onPress={() => {
+              router.replace("/host/connect");
+            }}
+          />
+        }
+      >
+        <TopBar title="Charger settings" />
+        <Gap size={96} />
+        <Outcome
+          icon="plug"
+          title="No charger yet"
+          text="Share yours, and set its price and nights here."
+        />
       </Screen>
     );
   const { tz, card, charger: ch, live, session } = data;
@@ -106,15 +145,29 @@ export default function ChargerSettings() {
   const cutoff = (cutoffStep.value ?? ch.cancellationCutoffMinutes) / 60;
   const seenAt = session?.lastSeenAt ?? ch.lastHeartbeatAt;
   const seen = seenAt === null ? undefined : new Date(seenAt);
-  const stale = seen !== undefined && now.getTime() - seen.getTime() > STALE_MINUTES * 60_000;
+  const stale = silentMinutes(seenAt, now) !== undefined;
   const charging = card.pill === "charging";
+  // Nothing about a charger that has gone quiet is certain, so nothing here says it is.
+  const silent = stale || ch.status === "offline";
+  const status = statusOf(ch, silent, charging);
 
-  /** Saves a change; says why in a toast when it fails. Resolves to whether it saved. */
+  const show = (next: Open | undefined) => {
+    sheet.current = next;
+    setProblem(undefined);
+    setOpen(next);
+  };
+
+  /** Saves a change; says why when it fails, where it can be seen. Resolves to whether it saved. */
   const save = (patch: Parameters<typeof client.updateCharger>[1]) =>
     client.updateCharger(ch.id, patch).then(
-      () => true,
+      () => {
+        setProblem(undefined);
+        return true;
+      },
       (error: unknown) => {
-        toast(failureText(error, "Couldn't save that. Try again in a moment."));
+        const text = failureText(error, "Couldn't save that. Try again in a moment.");
+        if (sheet.current === undefined) toast(text, "warn");
+        else setProblem(text);
         return false;
       },
     );
@@ -124,37 +177,74 @@ export default function ChargerSettings() {
     void save({ availability: next.map((weekday) => ({ weekday, start, end })) });
   };
 
+  const close = () => {
+    show(undefined);
+  };
+  const failed =
+    problem === undefined ? null : (
+      <Notice tone="bad" style={styles.inSheet} testID="save-problem">
+        {problem}
+      </Notice>
+    );
+
   return (
     <Screen testID="screen-settings">
       <TopBar title="Charger settings" />
       <View style={styles.hero}>
         <View style={styles.flex}>
-          <T v="l">{streetOf(ch.address) ?? "Your charger"}</T>
-          <T
-            style={[
-              styles.light,
-              { color: stale ? color.fg2 : charging ? color.busy : color.accent },
-            ]}
-          >
-            {charging && live !== undefined
-              ? `Charging · ${live.driverFirstName} until ${timeLabel(new Date(live.end), tz)}`
-              : statusLine(ch)}
+          <T v="l" accessibilityRole="header">
+            {streetOf(ch.address) ?? "Your charger"}
           </T>
-          {stale ? <T style={styles.where}>Last heard from {agoLabel(seen, now)}</T> : null}
+          <T v="b" tone={status.tone} style={styles.status}>
+            {status.label}
+          </T>
+          {charging && live !== undefined ? (
+            <T v="s">
+              {live.driverFirstName}, until {timeLabel(new Date(live.end), tz)}
+            </T>
+          ) : status.sub === undefined ? null : (
+            <T v="s">{status.sub}</T>
+          )}
         </View>
-        <Zappi
-          model="v2"
-          finish={ch.finish}
-          state={stale ? "offline" : charging ? "busy" : "available"}
-          size="md"
-        />
+        <View style={silent ? styles.dimmed : undefined}>
+          <Zappi
+            model={ch.model.toLowerCase().includes("glo") ? "glo" : "v2"}
+            finish={ch.finish}
+            state={
+              silent
+                ? "offline"
+                : ch.status === "faulted"
+                  ? "fault"
+                  : charging
+                    ? "busy"
+                    : ch.status === "onboarding"
+                      ? "offline"
+                      : "available"
+            }
+            tethered={ch.connectorType === "tethered"}
+          />
+        </View>
       </View>
 
-      <Gap size={24} />
+      {silent ? (
+        <View style={styles.notice}>
+          <SilentNotice
+            minutes={
+              seen === undefined ? undefined : Math.floor((now.getTime() - seen.getTime()) / 60_000)
+            }
+            onCheck={reload}
+          />
+        </View>
+      ) : ch.status === "faulted" ? (
+        <Notice tone="bad" title="Your Zappi reports a fault" style={styles.notice}>
+          Its display says what is wrong.
+        </Notice>
+      ) : null}
+
+      <SectionHeading title="Price" />
       <Group>
         <Row
-          label="Price per hour"
-          labelSize={17}
+          label="Per hour"
           end={
             <Stepper
               label="price"
@@ -170,71 +260,72 @@ export default function ChargerSettings() {
             />
           }
         />
-        <View style={styles.hint}>
-          <KV
-            k="An 8 h night pays you, after the card fee of 1.5% and €0.25"
-            v={money(toHostCents(price * 8), ch.currency)}
-          />
-        </View>
+        <Row
+          label="8 hours pays you"
+          sub="After the card fee"
+          end={<RowValue value={money(toHostCents(price * 8), ch.currency)} tone="accent" />}
+        />
       </Group>
 
-      <Gap />
+      <SectionHeading title="When it's shared" />
+      <View style={styles.days} accessibilityLabel="Nights offered">
+        {DAYS.map((d) => {
+          const on = nights.includes(d.weekday);
+          return (
+            <Tap
+              key={d.weekday}
+              accessibilityRole="checkbox"
+              accessibilityLabel={d.name}
+              accessibilityState={{ checked: on }}
+              testID={d.name}
+              onPress={() => {
+                setNights(
+                  on ? nights.filter((n) => n !== d.weekday) : [...nights, d.weekday].sort(),
+                );
+              }}
+              style={styles.day}
+            >
+              <View style={[styles.circle, on && styles.dayOn]}>
+                <T v="s" w="semibold" tone={on ? "ink" : "fg2"}>
+                  {d.letter}
+                </T>
+              </View>
+            </Tap>
+          );
+        })}
+      </View>
+      <T v="s" style={styles.nights} testID="nights-sub">
+        {nightsLabel(nights)}
+      </T>
       <Group>
         <Row
           label="Hours"
-          labelSize={17}
-          end={
-            <T num style={styles.endV}>
-              {from}–{to}
-            </T>
-          }
+          end={<RowValue value={`${from}–${to}`} />}
           chevron
           onPress={() => {
-            setHoursOpen(true);
+            show("hours");
           }}
         />
-        <View style={styles.wrap}>
-          <View style={styles.wrapBody}>
-            <T style={styles.label}>Nights</T>
-            <T style={styles.sub} testID="nights-sub">
-              {nightsLabel(nights)}
-            </T>
-          </View>
-          <View
-            style={styles.days}
-            accessibilityRole="radiogroup"
-            accessibilityLabel="Nights offered"
-          >
-            {DAYS.map((d) => {
-              const on = nights.includes(d.weekday);
-              return (
-                <Tap
-                  key={d.weekday}
-                  accessibilityRole="button"
-                  accessibilityLabel={d.name}
-                  accessibilityState={{ selected: on }}
-                  testID={d.name}
-                  onPress={() => {
-                    setNights(
-                      on ? nights.filter((n) => n !== d.weekday) : [...nights, d.weekday].sort(),
-                    );
-                  }}
-                  style={[styles.day, on && styles.dayOn]}
-                >
-                  <T style={[styles.dayT, on && styles.dayTOn]}>{d.letter}</T>
-                </Tap>
-              );
-            })}
-          </View>
-        </View>
+        <Row
+          label="Taking bookings"
+          sub={ch.acceptingBookings ? "Drivers can find it" : "Paused, hidden from drivers"}
+          end={
+            <Toggle
+              label="Taking bookings"
+              value={ch.acceptingBookings}
+              onChange={(acceptingBookings) => {
+                void save({ acceptingBookings });
+              }}
+            />
+          }
+        />
       </Group>
 
-      <Gap />
+      <SectionHeading title="Bookings" />
       <Group>
         <Row
-          label="Approve each booking"
-          labelSize={17}
-          sub={ch.instantBook ? "Drivers book straight away" : "You answer within 24 h"}
+          label="Approve each one"
+          sub={ch.instantBook ? "Drivers book straight away" : "You answer within 24 hours"}
           end={
             <Toggle
               label="Approve each booking"
@@ -247,44 +338,23 @@ export default function ChargerSettings() {
         />
         <Row
           label="Free cancellation"
-          labelSize={17}
-          sub="Before the start"
-          end={
-            <Stepper
-              label="cancellation time"
-              value={`${String(cutoff)} h`}
-              minusDisabled={cutoffStep.busy || cutoff <= 1}
-              plusDisabled={cutoffStep.busy || cutoff >= 24}
-              onMinus={() => {
-                cutoffStep.step((cutoff - 1) * 60, saveCutoff);
-              }}
-              onPlus={() => {
-                cutoffStep.step((cutoff + 1) * 60, saveCutoff);
-              }}
-            />
-          }
+          sub={`Until ${String(cutoff)} h before the start`}
+          chevron
+          onPress={() => {
+            show("cancellation");
+          }}
         />
       </Group>
 
-      <Gap />
+      <SectionHeading title="Charger" />
       <Group>
-        <View style={styles.details}>
-          <Detail k="Model" v={`myenergi ${ch.model}`} />
-          <Detail k="Serial" v={ch.serial} />
-          <Detail k="Firmware" v={ch.firmware ?? "Unknown"} />
-          <Detail k="Cable" v={ch.connectorType === "tethered" ? "Tethered" : "Untethered"} />
-          <Detail
-            k="Connection"
-            v={ch.status === "online" ? "OCPP, connected" : `OCPP, ${ch.status}`}
-            last
-          />
-        </View>
         <Row
+          icon="plug"
           label="Connection details"
-          labelSize={17}
+          sub="Serial number and firmware"
           chevron
           onPress={() => {
-            setDetailsOpen(true);
+            show("connection");
           }}
         />
       </Group>
@@ -305,15 +375,13 @@ export default function ChargerSettings() {
       )}
 
       <Sheet
-        open={hoursOpen}
-        onClose={() => {
-          setHoursOpen(false);
-        }}
+        open={open === "hours"}
+        onClose={close}
         title="Hours"
-        text="Drivers can book any hours inside this window. Many hosts offer their cheap night rate."
+        text="Drivers can book any time between these. Many hosts offer their cheap night rate."
         testID="sheet-hours"
       >
-        <View style={styles.sheetRows}>
+        <Group style={styles.inSheet}>
           <HourRow
             label="From"
             value={from}
@@ -330,33 +398,78 @@ export default function ChargerSettings() {
             }}
             disabledAt={hourOf(from)}
           />
-        </View>
-        <Button
-          label="Done"
-          onPress={() => {
-            setHoursOpen(false);
-          }}
-        />
+        </Group>
+        <T v="s" style={styles.span}>
+          {spanLabel(hourOf(from), hourOf(to))}
+        </T>
+        {failed}
+        <Button label="Done" onPress={close} />
       </Sheet>
 
       <Sheet
-        open={detailsOpen}
-        onClose={() => {
-          setDetailsOpen(false);
-        }}
+        open={open === "cancellation"}
+        onClose={close}
+        title="Free cancellation"
+        text="After this, a driver who cancels pays in full. Bookings already made keep the time they were made with."
+        testID="sheet-cancellation"
+      >
+        <Group style={styles.inSheet}>
+          <Row
+            label="Until"
+            end={
+              <Stepper
+                label="cancellation time"
+                value={`${String(cutoff)} h before`}
+                minusDisabled={cutoffStep.busy || cutoff <= 1}
+                plusDisabled={cutoffStep.busy || cutoff >= 24}
+                onMinus={() => {
+                  cutoffStep.step((cutoff - 1) * 60, saveCutoff);
+                }}
+                onPlus={() => {
+                  cutoffStep.step((cutoff + 1) * 60, saveCutoff);
+                }}
+              />
+            }
+          />
+        </Group>
+        {failed}
+        <Button label="Done" onPress={close} />
+      </Sheet>
+
+      <Sheet
+        open={open === "connection"}
+        onClose={close}
         title="Connection details"
-        text="These are in your Zappi’s OCPP settings in the myenergi app. The password was shown once, when you connected. To set a new one, connect the charger again."
         testID="sheet-connection"
       >
-        <View style={styles.sheetRows}>
-          <KV k="ChargeboxID" v={ch.chargeboxId} />
-          <KV k="Status" v={ch.status === "online" ? "Connected" : ch.status} />
-        </View>
+        <Card style={styles.inSheet}>
+          <View style={styles.facts}>
+            <KV
+              k="Status"
+              v={
+                <View style={styles.connection}>
+                  <View style={[styles.dot, { backgroundColor: color[status.light] }]} />
+                  <T v="s" tone="fg">
+                    {status.connection}
+                  </T>
+                </View>
+              }
+            />
+            <KV k="Model" v={`myenergi ${ch.model}`} />
+            <KV k="Cable" v={ch.connectorType === "tethered" ? "Tethered" : "Untethered"} />
+            <KV k="Serial number" v={ch.serial} />
+            <KV k="Firmware" v={ch.firmware ?? "Unknown"} />
+            <CopyRow k="ChargeboxID" v={ch.chargeboxId} />
+          </View>
+        </Card>
+        <T v="s" style={styles.password}>
+          We showed the password once, when you connected. To get a new one, connect again.
+        </T>
         <Button
           label="Connect again"
-          kind="outline"
+          kind="fill"
           onPress={() => {
-            setDetailsOpen(false);
+            close();
             router.push("/host/connect");
           }}
         />
@@ -365,37 +478,84 @@ export default function ChargerSettings() {
   );
 }
 
-function statusLine(ch: HostCharger): string {
+interface Status {
+  readonly label: string;
+  readonly tone: Tone;
+  readonly sub?: string;
+  /** The same on the connection sheet, about the connection alone. */
+  readonly connection: string;
+  /** The dot beside it. */
+  readonly light: "accent" | "warn" | "bad" | "fg3";
+}
+
+function statusOf(ch: HostCharger, silent: boolean, charging: boolean): Status {
+  if (silent)
+    return {
+      label: charging ? "Last known: charging" : "Offline",
+      tone: "fg2",
+      connection: "Not heard from",
+      light: "warn",
+    };
   switch (ch.status) {
     case "online":
-      return ch.acceptingBookings
-        ? "Available, and locked until a booking starts"
-        : "Not taking bookings";
     case "offline":
-      return "Offline";
+      if (charging)
+        return { label: "Charging", tone: "busy", connection: "Connected", light: "accent" };
+      return ch.acceptingBookings
+        ? {
+            label: "Available",
+            tone: "accent",
+            sub: "Locked until a booking starts",
+            connection: "Connected",
+            light: "accent",
+          }
+        : { label: "Not taking bookings", tone: "fg2", connection: "Connected", light: "accent" };
     case "faulted":
-      return "Fault reported";
+      return { label: "Fault", tone: "bad", connection: "Connected, with a fault", light: "bad" };
     case "onboarding":
-      return "Connecting";
+      return {
+        label: "Connecting",
+        tone: "fg2",
+        sub: "Waiting for its first message",
+        connection: "Not connected yet",
+        light: "fg3",
+      };
   }
 }
 
-function Detail({
-  k,
-  v,
-  last = false,
-}: {
-  readonly k: string;
-  readonly v: string;
-  readonly last?: boolean;
-}) {
+/** A value to copy, laid out as the facts above it. A tick says it was copied, as a toast would be under the sheet. */
+function CopyRow({ k, v }: { readonly k: string; readonly v: string }) {
+  const [copied, setCopied] = useState(false);
   return (
-    <View style={[styles.detail, !last && styles.detailLine]}>
-      <T style={styles.detailK}>{k}</T>
-      <T num style={styles.detailV}>
-        {v}
-      </T>
-    </View>
+    <Tap
+      spring={false}
+      accessibilityRole="button"
+      accessibilityLabel={`Copy ${k}, ${v}`}
+      testID={`Copy ${k}`}
+      onPress={() => {
+        void Clipboard.setStringAsync(v).then(() => {
+          setCopied(true);
+          AccessibilityInfo.announceForAccessibility(`${k} copied`);
+        });
+      }}
+      style={styles.copy}
+    >
+      <KV
+        k={k}
+        v={
+          <View style={styles.connection}>
+            <T v="xs" tone="fg" mono>
+              {v}
+            </T>
+            <Icon
+              name={copied ? "check" : "copy"}
+              size={18}
+              color={copied ? color.accent : color.fg2}
+            />
+          </View>
+        }
+      />
+    </Tap>
   );
 }
 
@@ -412,74 +572,53 @@ function HourRow({
 }) {
   const h = hourOf(value);
   return (
-    <View style={styles.hourRow}>
-      <View style={styles.hourL}>
-        <Icon name="clock" color={color.fg2} />
-        <T style={styles.label}>{label}</T>
-      </View>
-      <Stepper
-        label={`${label.toLowerCase()} time`}
-        value={value}
-        minusDisabled={(h + 23) % 24 === disabledAt}
-        plusDisabled={(h + 1) % 24 === disabledAt}
-        onMinus={() => {
-          onChange(h - 1);
-        }}
-        onPlus={() => {
-          onChange(h + 1);
-        }}
-      />
-    </View>
+    <Row
+      label={label}
+      end={
+        <Stepper
+          label={`${label.toLowerCase()} time`}
+          names={{ minus: `Earlier ${label.toLowerCase()}`, plus: `Later ${label.toLowerCase()}` }}
+          value={value}
+          minusDisabled={(h + 23) % 24 === disabledAt}
+          plusDisabled={(h + 1) % 24 === disabledAt}
+          onMinus={() => {
+            onChange(h - 1);
+          }}
+          onPlus={() => {
+            onChange(h + 1);
+          }}
+        />
+      }
+    />
   );
 }
 
 const styles = StyleSheet.create({
   flex: { flex: 1, minWidth: 0 },
-  hero: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 16,
-    paddingLeft: pad,
-    paddingRight: 16,
-    paddingBottom: 4,
-  },
-  light: { marginTop: 6, fontFamily: font.medium, fontSize: 15 },
-  where: { marginTop: 2, fontFamily: font.regular, fontSize: 14, color: color.fg2 },
-  hint: { paddingTop: 4, paddingBottom: 14, paddingHorizontal: 20 },
-  endV: { fontFamily: font.regular, fontSize: 15, color: color.fg },
-  wrap: { paddingVertical: 18, paddingHorizontal: 8, gap: 14 },
-  wrapBody: { paddingHorizontal: 12 },
-  label: { fontFamily: font.medium, fontSize: 17, lineHeight: 22, color: color.fg },
-  sub: { fontFamily: font.regular, fontSize: 14, lineHeight: 19, color: color.fg2, marginTop: 2 },
-  days: { flexDirection: "row", justifyContent: "space-between", paddingHorizontal: 12 },
-  day: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
+  hero: { flexDirection: "row", alignItems: "center", gap: 12, marginLeft: pad, marginRight: 12 },
+  status: { marginTop: 8 },
+  dimmed: { opacity: 0.5 },
+  notice: { marginTop: 16 },
+  // The nights share the width, at least 44 pt each to tap, with the circles clear of each other.
+  days: { flexDirection: "row", marginHorizontal: pad - 3 },
+  day: { flex: 1, height: 44, alignItems: "center", justifyContent: "center" },
+  circle: {
+    width: 40,
+    height: 40,
+    borderRadius: radius.full,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: color.card2,
+    borderWidth: 1.5,
+    borderColor: color.outline,
   },
-  dayOn: { backgroundColor: color.fg },
-  dayT: { fontFamily: font.semibold, fontSize: 15, color: color.fg3 },
-  dayTOn: { color: "#000000" },
-  details: { paddingVertical: 6, paddingHorizontal: 20 },
-  detail: { flexDirection: "row", justifyContent: "space-between", gap: 12, paddingVertical: 12 },
-  detailLine: { borderBottomWidth: 1, borderBottomColor: color.line },
-  detailK: { fontFamily: font.regular, fontSize: 15, color: color.fg2 },
-  detailV: {
-    fontFamily: font.regular,
-    fontSize: 15,
-    color: color.fg,
-    textAlign: "right",
-    flexShrink: 1,
-  },
-  sheetRows: { marginBottom: 20, gap: 4 },
-  hourRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingVertical: 8,
-  },
-  hourL: { flexDirection: "row", alignItems: "center", gap: 12 },
+  dayOn: { backgroundColor: color.fg, borderColor: color.fg },
+  nights: { marginTop: 12, marginBottom: 20, marginHorizontal: pad },
+  // The sheet has the margin already.
+  inSheet: { marginHorizontal: 0, marginBottom: 10 },
+  copy: { minHeight: 44, justifyContent: "center" },
+  connection: { flexDirection: "row", alignItems: "center", gap: 8 },
+  dot: { width: 8, height: 8, borderRadius: radius.full },
+  facts: { paddingVertical: 10, paddingHorizontal: 20 },
+  span: { marginTop: -4, marginBottom: 10 },
+  password: { marginBottom: 10 },
 });

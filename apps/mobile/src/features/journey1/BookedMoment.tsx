@@ -90,7 +90,7 @@ export function BookedBadge({ requested }: { readonly requested: boolean }) {
       <View style={[styles.ring, { backgroundColor: glow(light, requested ? 0.1 : 0.12) }]} />
       <View style={[styles.badge, requested && styles.badgeWait]}>
         {requested ? (
-          <Icon name="clock" size={36} strokeWidth={2.4} color={color.busy} />
+          <Icon name="clock" size={36} strokeWidth={2.4} color={color.ink} />
         ) : (
           <Svg width={36} height={36} viewBox="0 0 24 24">
             <Path
@@ -280,7 +280,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  badgeWait: { backgroundColor: "#2a2217" },
+  badgeWait: { backgroundColor: color.busy },
   fx: { position: "absolute", top: 0, left: 0, right: 0 },
   flash: { position: "absolute", width: FLASH, height: FLASH },
   flying: { position: "absolute", top: 0, width: BIG, height: BIG },

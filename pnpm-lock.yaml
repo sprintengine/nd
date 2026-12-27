@@ -397,6 +397,9 @@ importers:
       '@nd/config':
         specifier: workspace:*
         version: link:../../packages/config
+      '@nd/design':
+        specifier: workspace:*
+        version: link:../../packages/design
       '@types/node':
         specifier: 'catalog:'
         version: 26.6.10
@@ -424,6 +427,9 @@ importers:
       '@maplibre/maplibre-react-native':
         specifier: 'catalog:'
         version: 11.5.2(@types/geojson@7946.0.16)(@types/react@19.3.3)(expo@58.1.0)(react-native@0.88.1(@babel/core@7.29.16)(@react-native/metro-config@0.88.1(@babel/core@7.29.16))(@types/react@19.3.3)(react@19.3.0))(react@19.3.0)
+      '@nd/design':
+        specifier: workspace:*
+        version: link:../../packages/design
       '@nd/domain':
         specifier: workspace:*
         version: link:../../packages/domain
@@ -659,6 +665,27 @@ importers:
       drizzle-kit:
         specifier: 'catalog:'
         version: 0.31.11
+      eslint:
+        specifier: 'catalog:'
+        version: 10.15.0(jiti@2.7.0)
+      typescript:
+        specifier: 'catalog:'
+        version: 7.0.2
+      vitest:
+        specifier: 'catalog:'
+        version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.10)(@vitest/coverage-v8@5.1.2)(vite@8.3.8(@types/node@26.6.10)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.15)(yaml@2.9.1))
+
+  packages/design:
+    devDependencies:
+      '@nd/config':
+        specifier: workspace:*
+        version: link:../config
+      '@types/node':
+        specifier: 'catalog:'
+        version: 26.6.10
+      '@vitest/coverage-v8':
+        specifier: 'catalog:'
+        version: 5.1.2(vitest@5.1.2)
       eslint:
         specifier: 'catalog:'
         version: 10.15.0(jiti@2.7.0)
