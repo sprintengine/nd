@@ -189,6 +189,6 @@ services:
 
   # Stripe's official mock of its API (github.com/stripe/stripe-mock).
   stripe-mock:
-    image: stripe/stripe-mock:v0.206.0@sha256:aeb96b83e87a893d2ac005e363ac01ffa6e59a5ad85b49c155dfc9129de02e78
+    image: stripe/stripe-mock:v0.208.0@sha256:ecaee43a151c7313ada1c02db1ef299da6b0d1cee8f0b9414a8ac1df980c5dbf
     ports:
       - "127.0.0.1:${E2E_STRIPE_PORT:-12111}:12111"
