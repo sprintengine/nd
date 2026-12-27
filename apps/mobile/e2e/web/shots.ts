@@ -18,7 +18,7 @@
  * (e2e/device/journeys.ts), so both walks visit the same screens.
  */
 import { spawnSync } from "node:child_process";
-import { createReadStream } from "node:fs";
+import { createReadStream, mkdtempSync } from "node:fs";
 import { mkdir, readdir, stat, writeFile } from "node:fs/promises";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -34,8 +34,10 @@ import { galleryHtml } from "./gallery.ts";
 const env = process.env as Partial<Record<string, string>>;
 
 const appDir = resolve(import.meta.dirname, "../..");
-const shotsDir = env.ND_SHOTS_DIR ?? join(tmpdir(), "nightdock-web-shots");
-const distDir = env.ND_WEB_DIST ?? join(tmpdir(), "nightdock-web-dist");
+// A fresh folder for each run, private to this user: the temp dir is shared, and
+// a name that others could guess is one that they could put a link at.
+const shotsDir = env.ND_SHOTS_DIR ?? mkdtempSync(join(tmpdir(), "nightdock-web-shots-"));
+const distDir = env.ND_WEB_DIST ?? mkdtempSync(join(tmpdir(), "nightdock-web-dist-"));
 const only = env.ND_JOURNEYS?.split(",").map((j) => j.trim());
 /** A Chromium that is already installed, for machines without Playwright's own download. */
 const chromiumPath = env.ND_CHROMIUM;
