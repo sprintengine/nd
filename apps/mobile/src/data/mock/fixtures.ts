@@ -202,7 +202,7 @@ export const HOST_CHARGER = {
   maxKw: 7.4,
   connectorType: "tethered",
   pricePerHourCents: 250,
-  /** Every night except Friday (ISO weekday 5), 23:00–07:00. */
+  /** 23:00–07:00, every night but one. The demo moves the night off to where no booking falls. */
   nights: [1, 2, 3, 4, 6, 7] as readonly number[],
   from: "23:00",
   to: "07:00",
@@ -280,7 +280,7 @@ export const HOST_HISTORY: readonly (readonly [
   [7, "Eoin", 6, 24.0, "ok"],
   [9, "Darragh", 6, 33.8, "ok"],
   [10, "Ruth", 8, 0, "failed"],
-  [12, "Tomás", 7, 0, "noshow"],
+  [11, "Tomás", 7, 0, "noshow"],
   [13, "Ciara", 8, 30.0, "ok"],
   [17, "Siobhán", 7, 24.6, "ok"],
   [21, "Ciara", 8, 38.2, "ok"],

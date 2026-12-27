@@ -2,7 +2,7 @@ import { StyleSheet, View } from "react-native";
 
 import type { DemoControls } from "../data/client.ts";
 import { useClient } from "../data/DataProvider.tsx";
-import { color, font, pad } from "../theme/tokens.ts";
+import { color, pad } from "../theme/tokens.ts";
 import { Chip } from "./Controls.tsx";
 import { T } from "./T.tsx";
 
@@ -28,7 +28,9 @@ export function DemoStrip({
   if (demo === undefined) return null;
   return (
     <View style={styles.wrap} testID="demo-strip">
-      <T style={styles.cap}>Demo only, not part of the app: {caption}</T>
+      <T v="xs" tone="fg3">
+        Demo only, not part of the app: {caption}
+      </T>
       <View style={styles.chips}>
         {options.map((o) => (
           <Chip
@@ -53,15 +55,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: pad,
     borderTopWidth: 1,
     borderStyle: "dashed",
-    borderTopColor: "#34363b",
-  },
-  cap: {
-    fontFamily: font.medium,
-    fontSize: 12,
-    letterSpacing: 0.7,
-    textTransform: "uppercase",
-    color: color.fg3,
-    marginBottom: 10,
+    borderTopColor: color.outline,
+    gap: 10,
   },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
 });

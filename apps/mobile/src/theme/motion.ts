@@ -1,3 +1,5 @@
+import { light } from "@nd/design";
+
 /**
  * Light and motion, defined once. Green is the light that a free charger gives
  * off, and amber is the same light while a car charges or while a driver waits
@@ -6,14 +8,7 @@
  * reduced-motion setting while its light stays.
  */
 
-/**
- * The two lights, as hex and as red, green and blue for gradients that fade
- * them out. The colour tokens take the accent and the busy colour from here.
- */
-export const light = {
-  green: { hex: "#3ddc97", rgb: [61, 220, 151] },
-  amber: { hex: "#f2a33a", rgb: [242, 163, 58] },
-} as const;
+export { light };
 
 export type Light = keyof typeof light;
 

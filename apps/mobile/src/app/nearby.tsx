@@ -1,25 +1,33 @@
 import { type ChargerSearchResult, quote } from "@nd/domain";
 import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { useCallback, useState } from "react";
-import { BackHandler, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
+import { BackHandler, ScrollView, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { failureText } from "../data/api/errors.ts";
 import { useClient, useData } from "../data/DataProvider.tsx";
 import { nightFrom } from "../data/select.ts";
-import { FloatButton } from "../features/journey1/parts.tsx";
 import { deviceLocation, LocationError } from "../features/location.ts";
-import { cableLabel, pinsFor, zappiModel } from "../features/nearby.tsx";
+import {
+  CableAndBooking,
+  chargerPath,
+  ChargerRow,
+  pinsFor,
+  RatingWalk,
+  zappiModel,
+} from "../features/nearby.tsx";
 import { useSearchCentre } from "../features/useSearchCentre.ts";
-import { dayShort, hoursLabel, money, rangeLabel, walkMinutes } from "../lib/format.ts";
-import { color, font, pad, radius } from "../theme/tokens.ts";
-import { Rating } from "../ui/Bits.tsx";
-import { Chip } from "../ui/Controls.tsx";
+import { dayLabel, dayShort, hoursLabel, money, rangeLabel } from "../lib/format.ts";
+import { color, pad, radius, smooth } from "../theme/tokens.ts";
+import { Button } from "../ui/Button.tsx";
+import { Chip, Chips, RadioList } from "../ui/Controls.tsx";
 import { Icon } from "../ui/Icon.tsx";
-import { LoadFailed } from "../ui/LoadFailed.tsx";
+import { Hairline, KV, RowValue } from "../ui/List.tsx";
+import { LoadState } from "../ui/LoadState.tsx";
 // No extension: Metro picks Maps.web.tsx for the web build.
 import { PriceMap } from "../ui/Maps";
 import { Screen } from "../ui/Screen.tsx";
+import { Sheet } from "../ui/Sheet.tsx";
 import { SkeletonRow } from "../ui/Skeleton.tsx";
 import { T } from "../ui/T.tsx";
 import { Tap } from "../ui/Tap.tsx";
@@ -28,7 +36,7 @@ import { back, IconButton } from "../ui/TopBar.tsx";
 import { Zappi } from "../ui/Zappi.tsx";
 
 const FILTERS = [
-  { key: "instant", label: "Instant book", test: (c: ChargerSearchResult) => c.instantBook },
+  { key: "instant", label: "Instant", test: (c: ChargerSearchResult) => c.instantBook },
   {
     key: "tethered",
     label: "Tethered",
@@ -36,26 +44,29 @@ const FILTERS = [
   },
   {
     key: "cheap",
-    label: "Under €2.50/h",
+    label: "Under €2.50",
     test: (c: ChargerSearchResult) => c.pricePerHourCents < 250,
   },
 ] as const;
 type FilterKey = (typeof FILTERS)[number]["key"];
 
-/** The full map of chargers free for a night, with the list (or one charger) in a sheet. */
+const NIGHTS = [0, 1, 2, 3, 4, 5, 6] as const;
+
+/** The full map of chargers free for a night, with the list (or one charger) in a panel. */
 export default function Nearby() {
   // The map is where the app asks for the device's location, the first time it opens.
   const centre = useSearchCentre({ ask: true });
   const params = useLocalSearchParams<{ night?: string }>();
-  const offset = Math.max(0, Math.min(6, Number(params.night ?? "0") || 0));
+  const [offset, setOffset] = useState(() =>
+    Math.max(0, Math.min(6, Number(params.night ?? "0") || 0)),
+  );
   const insets = useSafeAreaInsets();
-  // On small phones the night and hours need all the room between the buttons.
-  const narrow = useWindowDimensions().width < 380;
   const toast = useToast();
   const client = useClient();
   const [on, setOn] = useState<readonly FilterKey[]>([]);
   const [picked, setPicked] = useState<string | undefined>();
-  const [sheetHeight, setSheetHeight] = useState(0);
+  const [choosingNight, setChoosingNight] = useState(false);
+  const [panelHeight, setPanelHeight] = useState(0);
 
   // Android's back button closes the charger's card before it leaves the map,
   // the way it closes a sheet. It listens only while the map is the screen in
@@ -73,365 +84,277 @@ export default function Nearby() {
     }, [picked]),
   );
 
-  const { data, error, reload } = useData(
-    async (client) => {
-      const night = nightFrom(client.now(), offset);
-      const chargers = await client.searchChargers({
+  const {
+    data: loaded,
+    error,
+    reload,
+  } = useData(
+    async (c) => {
+      const { start, end } = nightFrom(c.now(), offset);
+      const chargers = await c.searchChargers({
         lat: centre.lat,
         lng: centre.lng,
-        from: night.start.toISOString(),
-        to: night.end.toISOString(),
+        from: start.toISOString(),
+        to: end.toISOString(),
       });
-      return { night, chargers };
+      return { offset, chargers };
     },
     [offset, centre],
   );
 
-  const all = data?.chargers ?? [];
-  const shown = all.filter((c) =>
+  // A search for another night says nothing about this one.
+  const data = loaded?.offset === offset ? loaded.chargers : undefined;
+
+  const shown = (data ?? []).filter((c) =>
     on.every((key) => FILTERS.find((f) => f.key === key)?.test(c) ?? true),
   );
-  const chosen = all.find((c) => c.id === picked);
-  const range = data === undefined ? "23:00–07:00" : rangeLabel(data.night.start, data.night.end);
-  const nightName = offset === 0 || data === undefined ? "Tonight" : dayShort(data.night.start);
-  const minutes =
-    data === undefined ? 480 : (data.night.end.getTime() - data.night.start.getTime()) / 60_000;
+  const chosen = data?.find((c) => c.id === picked);
+  const night = nightFrom(client.now(), offset);
+  const nightName = offset === 0 ? "Tonight" : dayShort(night.start);
+  // The listing opens on its first free night by itself.
+  const listingNight = offset === 0 ? undefined : night.start;
   const top = insets.top + 12;
+
+  const locate = () => {
+    deviceLocation(client).then(
+      () => {
+        toast("Centred on you", "locate");
+      },
+      (error: unknown) => {
+        toast(
+          error instanceof LocationError
+            ? error.message
+            : failureText(error, "Couldn't find where you are."),
+        );
+      },
+    );
+  };
 
   return (
     <Screen fixed testID="screen-nearby">
       <View style={StyleSheet.absoluteFill}>
-        {/* The map frames the pins once, so it waits until it knows the sheet's height. */}
-        {data === undefined || sheetHeight === 0 ? null : (
+        {/* The map frames the pins once, so it waits until it knows the panel's height. */}
+        {loaded === undefined || panelHeight === 0 ? null : (
           <PriceMap
             pins={pinsFor(shown)}
             selectedId={picked}
             onSelect={setPicked}
             you={centre}
             topInset={top + 52}
-            bottomInset={sheetHeight}
+            bottomInset={panelHeight}
           />
         )}
       </View>
 
-      <FloatButton
-        icon="back"
-        label="Back"
-        onPress={() => {
-          back("/");
-        }}
-        style={{ ...styles.floatAt, top, left: 16 }}
-      />
-      <Tap
-        accessibilityRole="button"
-        accessibilityLabel="Change night and hours"
-        testID="Change night and hours"
-        onPress={() => {
-          toast("Pick a night up to 6 days ahead, and the hours");
-        }}
-        style={[styles.floatTitle, narrow && styles.floatTitleNarrow, { top }]}
-      >
-        {narrow ? null : <Icon name="moon" size={18} color={color.fg2} />}
-        <T style={[styles.floatTitleText, narrow && styles.floatTitleTextNarrow]} numberOfLines={1}>
-          {nightName} · {range}
-        </T>
-      </Tap>
-      <FloatButton
-        icon="locate"
-        label="Show my location"
-        onPress={() => {
-          deviceLocation(client).then(
-            () => {
-              toast("Centred on you");
-            },
-            (error: unknown) => {
-              toast(
-                error instanceof LocationError
-                  ? error.message
-                  : failureText(error, "Couldn't find where you are."),
-              );
-            },
-          );
-        }}
-        style={{ ...styles.floatAt, top, right: 16 }}
-      />
+      <View style={[styles.top, { top }]} pointerEvents="box-none">
+        <IconButton
+          solid
+          icon="back"
+          label="Back"
+          onPress={() => {
+            back("/");
+          }}
+        />
+        <Tap
+          accessibilityRole="button"
+          accessibilityLabel={`${nightName}, ${rangeLabel(night.start, night.end)}, change night`}
+          testID="Change night"
+          onPress={() => {
+            setChoosingNight(true);
+          }}
+          style={styles.night}
+        >
+          <T v="s" w="semibold" tone="fg" num numberOfLines={1}>
+            {nightName} · {rangeLabel(night.start, night.end)}
+          </T>
+          <Icon name="chevronDown" size={18} color={color.fg2} />
+        </Tap>
+        <IconButton solid icon="locate" label="Show my location" onPress={locate} />
+      </View>
 
       <View
         style={[
-          styles.sheet,
-          chosen === undefined ? styles.sheetList : null,
-          { paddingBottom: chosen === undefined ? 0 : insets.bottom + 20 },
+          styles.panel,
+          smooth,
+          chosen === undefined ? styles.panelList : { paddingBottom: insets.bottom + 20 },
         ]}
         onLayout={(e) => {
-          setSheetHeight(e.nativeEvent.layout.height);
+          setPanelHeight(e.nativeEvent.layout.height);
         }}
       >
-        <View style={styles.grabber} />
-        {/* The map's own back button leaves the screen, so only the preview has a close. */}
-        {chosen === undefined ? null : (
-          <View style={styles.close}>
-            <IconButton
-              icon="close"
-              label="Back to the list"
-              onPress={() => {
-                setPicked(undefined);
-              }}
-            />
-          </View>
-        )}
         {chosen === undefined ? (
           <>
-            <View style={styles.head}>
-              <T v="l" accessibilityRole="header">
-                Chargers nearby
-              </T>
+            <T v="l" accessibilityRole="header" style={styles.head}>
+              {data === undefined
+                ? error === undefined
+                  ? "Finding chargers"
+                  : "Chargers nearby"
+                : `${String(shown.length)} charger${shown.length === 1 ? "" : "s"} free`}
+            </T>
+            <View style={styles.filters}>
+              <Chips>
+                {FILTERS.map((f) => (
+                  <Chip
+                    key={f.key}
+                    label={f.label}
+                    pressed={on.includes(f.key)}
+                    onPress={() => {
+                      setOn((now) =>
+                        now.includes(f.key) ? now.filter((k) => k !== f.key) : [...now, f.key],
+                      );
+                    }}
+                  />
+                ))}
+              </Chips>
+            </View>
+            <Hairline />
+            <ScrollView contentContainerStyle={{ paddingBottom: insets.bottom + 12 }}>
+              {shown.map((c, i) => (
+                <View key={c.id}>
+                  {i === 0 ? null : <Hairline inset />}
+                  <ChargerRow charger={c} night={listingNight} />
+                </View>
+              ))}
+              {data !== undefined ? null : error === undefined ? (
+                NIGHTS.slice(0, 3).map((i) => <SkeletonRow key={i} />)
+              ) : (
+                <LoadState error={error} onRetry={reload} />
+              )}
               {data === undefined ? null : (
-                <T v="s" style={styles.headSub}>
-                  {shown.length} free for the whole night
+                <T v="xs" style={styles.foot}>
+                  {shown.length === 0
+                    ? "No chargers match. Remove a filter or pick another night."
+                    : "Places on the map are approximate until you book."}
                 </T>
               )}
-            </View>
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              style={styles.chipsWrap}
-              contentContainerStyle={styles.chips}
-            >
-              {FILTERS.map((f) => (
-                <Chip
-                  key={f.key}
-                  label={f.label}
-                  pressed={on.includes(f.key)}
-                  onPress={() => {
-                    setOn((now) =>
-                      now.includes(f.key) ? now.filter((k) => k !== f.key) : [...now, f.key],
-                    );
-                  }}
-                />
-              ))}
-            </ScrollView>
-            <ScrollView
-              style={styles.list}
-              contentContainerStyle={{ paddingBottom: insets.bottom + 12 }}
-            >
-              {shown.map((c, i) => (
-                <ListRow
-                  key={c.id}
-                  charger={c}
-                  first={i === 0}
-                  onPress={() => {
-                    router.push(`/charger/${c.id}`);
-                  }}
-                />
-              ))}
-              {data === undefined && error === undefined
-                ? [0, 1, 2].map((i) => <SkeletonRow key={i} />)
-                : null}
-              {data === undefined ? <LoadFailed error={error} onRetry={reload} /> : null}
-              {shown.length === 0 && data !== undefined ? (
-                <T v="s" style={styles.empty}>
-                  No chargers match all of these. Try removing a filter.
-                </T>
-              ) : null}
-              <T v="xs" style={styles.foot}>
-                Pins are approximate. You get the exact address when you book.
-              </T>
             </ScrollView>
           </>
         ) : (
-          <Tap
-            spring={false}
-            accessibilityRole="button"
-            accessibilityLabel={`View ${chosen.hostFirstName}'s charger`}
-            testID="View charger"
-            onPress={() => {
-              router.push(`/charger/${chosen.id}`);
-            }}
-            style={({ pressed }) => [styles.peek, pressed && styles.peekPressed]}
-          >
-            <View style={styles.pkTop}>
-              <View style={styles.pkZappi}>
-                <Zappi
-                  model={zappiModel(chosen.model)}
-                  finish={chosen.finish}
-                  size="sm"
-                  tethered={chosen.connectorType === "tethered"}
+          <View style={styles.chosen}>
+            <View style={styles.who}>
+              <Zappi
+                model={zappiModel(chosen.model)}
+                finish={chosen.finish}
+                size="sm"
+                tethered={chosen.connectorType === "tethered"}
+              />
+              <View style={styles.whoText}>
+                <T v="h" accessibilityRole="header">
+                  {chosen.hostFirstName}'s charger
+                </T>
+                <RatingWalk charger={chosen} />
+                <CableAndBooking charger={chosen} />
+              </View>
+              <View style={styles.close}>
+                <IconButton
+                  icon="close"
+                  label="Back to the list"
+                  color={color.fg2}
+                  onPress={() => {
+                    setPicked(undefined);
+                  }}
                 />
               </View>
-              <View style={styles.flex}>
-                <T style={styles.pkName}>{chosen.hostFirstName}'s charger</T>
-                <View style={styles.pkRating}>
-                  <Rating rating={chosen.rating} />
+            </View>
+            <KV
+              total
+              k={
+                <View>
+                  <T v="b">{offset === 0 ? "Tonight" : nightName}</T>
                   <T v="s">
-                    {" "}
-                    · {chosen.reviewCount} reviews{chosen.isNew ? " so far" : ""}
+                    {hoursLabel((night.end.getTime() - night.start.getTime()) / 60_000)} at{" "}
+                    {money(chosen.pricePerHourCents, chosen.currency)}
                   </T>
                 </View>
-              </View>
-            </View>
-            <View style={styles.pkPrice}>
-              <T num style={styles.pkRate}>
-                {money(chosen.pricePerHourCents, chosen.currency)}
-              </T>
-              <T style={styles.pkPer}>per hour</T>
-              <View style={styles.pkGo}>
-                <Icon name="chevron" size={22} color={color.fg2} />
-              </View>
-            </View>
-            <T v="s" style={styles.pkLine}>
-              {money(
-                quote(
-                  data?.night ?? { start: new Date(0), end: new Date(0) },
-                  chosen.pricePerHourCents,
-                ),
-                chosen.currency,
-              )}{" "}
-              for {hoursLabel(minutes)} {offset === 0 ? "tonight" : nightName} ·{" "}
-              {cableLabel(chosen.connectorType)} · {walkMinutes(chosen.approximateDistanceM)} min
-              walk
-            </T>
-          </Tap>
+              }
+              v={
+                <RowValue
+                  value={money(quote(night, chosen.pricePerHourCents), chosen.currency)}
+                  caption="total"
+                />
+              }
+            />
+            <Button
+              label="View charger"
+              accessibilityLabel={`View ${chosen.hostFirstName}'s charger`}
+              onPress={() => {
+                router.push(chargerPath(chosen.id, listingNight));
+              }}
+              style={styles.view}
+            />
+          </View>
         )}
       </View>
+
+      <Sheet
+        open={choosingNight}
+        onClose={() => {
+          setChoosingNight(false);
+        }}
+        title="Which night?"
+      >
+        <RadioList
+          options={NIGHTS.map((i) => ({
+            key: String(i),
+            label: i === 0 ? "Tonight" : dayLabel(nightFrom(client.now(), i).start),
+          }))}
+          value={String(offset)}
+          onChange={(key) => {
+            setOffset(Number(key));
+            setPicked(undefined);
+            setChoosingNight(false);
+          }}
+        />
+      </Sheet>
     </Screen>
   );
 }
 
-function ListRow({
-  charger,
-  first,
-  onPress,
-}: {
-  readonly charger: ChargerSearchResult;
-  readonly first: boolean;
-  readonly onPress: () => void;
-}) {
-  return (
-    <Tap
-      spring={false}
-      accessibilityRole="button"
-      accessibilityLabel={`${charger.hostFirstName}, ${money(charger.pricePerHourCents)} per hour`}
-      testID={`charger-${charger.hostFirstName}`}
-      onPress={onPress}
-      style={({ pressed }) => [
-        styles.row,
-        !first && styles.rowDivided,
-        pressed && styles.rowPressed,
-      ]}
-    >
-      <View style={styles.rowZappi}>
-        <Zappi
-          model={zappiModel(charger.model)}
-          finish={charger.finish}
-          size="sm"
-          tethered={charger.connectorType === "tethered"}
-        />
-      </View>
-      <View style={styles.flex}>
-        <T style={styles.rowLabel}>{charger.hostFirstName}</T>
-        <View style={styles.rowSubLine}>
-          <Rating rating={charger.rating} size={14} />
-          <T style={styles.rowSub}> · {walkMinutes(charger.approximateDistanceM)} min walk</T>
-        </View>
-        <T style={styles.rowSub}>
-          {charger.instantBook ? <T style={styles.rowLit}>Instant book</T> : "Request"} ·{" "}
-          {cableLabel(charger.connectorType)}
-        </T>
-      </View>
-      <View style={styles.price}>
-        <T num style={styles.priceB}>
-          {money(charger.pricePerHourCents, charger.currency)}
-        </T>
-        <T style={styles.priceS}>per hour</T>
-      </View>
-    </Tap>
-  );
-}
-
 const styles = StyleSheet.create({
-  flex: { flex: 1, minWidth: 0 },
-  floatAt: { position: "absolute" },
-  // Between the two 52 pt buttons, 16 pt from the edges, with 8 pt either side.
-  floatTitle: {
+  top: {
     position: "absolute",
-    left: 76,
-    right: 76,
+    left: pad,
+    right: pad,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 4,
+  },
+  night: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    gap: 10,
-    height: 52,
-    paddingHorizontal: 16,
-    borderRadius: radius.s,
-    backgroundColor: "#000000",
-    boxShadow: "0 6px 20px rgba(0,0,0,0.35)",
+    gap: 4,
+    flexShrink: 1,
+    height: 48,
+    paddingLeft: 16,
+    paddingRight: 10,
+    borderRadius: radius.full,
+    borderWidth: 1,
+    borderColor: color.edge,
+    backgroundColor: color.card,
+    boxShadow: "0 6px 20px rgba(0,0,0,0.4)",
   },
-  floatTitleNarrow: { paddingHorizontal: 10 },
-  floatTitleText: { fontFamily: font.semibold, fontSize: 16, color: color.fg, flexShrink: 1 },
-  floatTitleTextNarrow: { fontSize: 15 },
-  sheet: {
+  panel: {
     position: "absolute",
     left: 0,
     right: 0,
     bottom: 0,
+    overflow: "hidden",
     backgroundColor: color.sheet,
-    borderTopLeftRadius: radius.l,
-    borderTopRightRadius: radius.l,
-    paddingTop: 14,
-    paddingHorizontal: pad,
+    borderTopLeftRadius: radius.xl,
+    borderTopRightRadius: radius.xl,
+    borderTopWidth: 1,
+    borderColor: color.edge,
     boxShadow: "0 -10px 40px rgba(0,0,0,0.4)",
   },
-  sheetList: { maxHeight: "50%" },
-  grabber: {
-    width: 64,
-    height: 5,
-    borderRadius: 3,
-    backgroundColor: color.outlineStrong,
-    alignSelf: "center",
-    marginBottom: 18,
-  },
-  close: { position: "absolute", top: 22, right: 16, zIndex: 1 },
-  head: { paddingRight: 44 },
-  headSub: { marginTop: 4 },
-  // The list gives way when the sheet reaches its height limit; the chips never do.
-  chipsWrap: { flexGrow: 0, flexShrink: 0, marginHorizontal: -pad, marginTop: 14 },
-  chips: { gap: 8, paddingHorizontal: pad, paddingBottom: 12 },
-  list: { marginHorizontal: -pad, borderTopWidth: 1, borderTopColor: color.line },
-  row: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 14,
-    minHeight: 84,
-    paddingVertical: 12,
-    paddingHorizontal: pad,
-  },
-  rowDivided: { borderTopWidth: 1, borderTopColor: color.line },
-  rowPressed: { backgroundColor: color.card },
-  rowZappi: { marginVertical: -6 },
-  rowLabel: { fontFamily: font.medium, fontSize: 18, lineHeight: 23, color: color.fg },
-  rowSubLine: { flexDirection: "row", alignItems: "center", marginTop: 2 },
-  rowSub: { fontFamily: font.regular, fontSize: 14, lineHeight: 19, color: color.fg2 },
-  rowLit: { fontFamily: font.regular, fontSize: 14, lineHeight: 19, color: color.accent },
-  price: { alignItems: "flex-end" },
-  priceB: { fontFamily: font.semibold, fontSize: 19, letterSpacing: -0.2, color: color.fg },
-  priceS: { fontFamily: font.regular, fontSize: 13, color: color.fg2 },
-  empty: { paddingVertical: 24, paddingHorizontal: pad },
-  foot: { paddingTop: 12, paddingBottom: 8, paddingHorizontal: pad, color: color.fg3 },
-  peek: { marginHorizontal: -12, paddingHorizontal: 12, paddingTop: 4, borderRadius: radius.m },
-  peekPressed: { backgroundColor: color.card },
-  pkTop: { flexDirection: "row", alignItems: "center", gap: 14, paddingRight: 44 },
-  pkZappi: { marginVertical: -6 },
-  pkName: {
-    fontFamily: font.semibold,
-    fontSize: 22,
-    lineHeight: 28,
-    letterSpacing: -0.4,
-    color: color.fg,
-  },
-  pkRating: { flexDirection: "row", alignItems: "center", marginTop: 2 },
-  pkPrice: { flexDirection: "row", alignItems: "baseline", gap: 6, marginTop: 16 },
-  pkRate: { fontFamily: font.semibold, fontSize: 30, letterSpacing: -0.6, color: color.fg },
-  pkPer: { fontFamily: font.regular, fontSize: 16, color: color.fg2 },
-  pkGo: { marginLeft: "auto", alignSelf: "center" },
-  pkLine: { marginTop: 8, marginBottom: 12 },
+  panelList: { height: "47%" },
+  head: { paddingTop: 24, paddingHorizontal: pad },
+  filters: { paddingVertical: 16 },
+  foot: { paddingTop: 16, paddingHorizontal: pad },
+  chosen: { paddingTop: 20, paddingHorizontal: pad },
+  who: { flexDirection: "row", alignItems: "center", gap: 16, marginBottom: 16 },
+  whoText: { flex: 1, minWidth: 0, gap: 2 },
+  close: { alignSelf: "flex-start", marginRight: -10, marginTop: -8 },
+  view: { marginTop: 20 },
 });

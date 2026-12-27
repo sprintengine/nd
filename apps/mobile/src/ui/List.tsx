@@ -1,13 +1,33 @@
 import { Children, isValidElement, type ReactNode } from "react";
 import { StyleSheet, View, type ViewStyle } from "react-native";
 
-import { color, pad, radius } from "../theme/tokens.ts";
+import { color, pad, radius, smooth } from "../theme/tokens.ts";
 import { Icon } from "./Icon.tsx";
 import type { IconName } from "./icons.ts";
-import { T } from "./T.tsx";
+import { T, type Tone } from "./T.tsx";
 import { Tap } from "./Tap.tsx";
 
-/** A rounded card holding rows, with hairlines between them. */
+/** The surface that content sits on: one colour, one corner and one hairline edge everywhere. */
+export function Card({
+  children,
+  style,
+  padded = false,
+  testID,
+}: {
+  readonly children: ReactNode;
+  readonly style?: ViewStyle | undefined;
+  /** Room inside, for content that is not rows. */
+  readonly padded?: boolean;
+  readonly testID?: string;
+}) {
+  return (
+    <View style={[styles.card, smooth, padded && styles.padded, style]} testID={testID}>
+      {children}
+    </View>
+  );
+}
+
+/** A card holding rows, with hairlines between them. */
 export function Group({
   children,
   style,
@@ -17,14 +37,20 @@ export function Group({
 }) {
   const rows = Children.toArray(children).filter(isValidElement);
   return (
-    <View style={[styles.group, style]}>
+    <Card style={style}>
       {rows.map((row, i) => (
-        <View key={row.key ?? i} style={i > 0 ? styles.divided : undefined}>
+        <View key={row.key ?? i}>
+          {i > 0 ? <Hairline inset /> : null}
           {row}
         </View>
       ))}
-    </View>
+    </Card>
   );
+}
+
+/** A line one pixel tall; `inset` starts it where a card's text starts. */
+export function Hairline({ inset = false }: { readonly inset?: boolean }) {
+  return <View style={[styles.hairline, inset && styles.inset]} />;
 }
 
 export interface RowProps {
@@ -34,20 +60,18 @@ export interface RowProps {
   readonly icon?: IconName;
   /** Anything before the text instead of an icon (an avatar, a charger). */
   readonly lead?: ReactNode;
-  /** Right-hand side: a value, a price, a toggle. */
+  /** Right-hand side: a value, a price, a toggle. A string is grey text; use RowValue for figures. */
   readonly end?: ReactNode;
   readonly chevron?: boolean;
   readonly onPress?: () => void;
-  /** Rows straight on the page rather than in a card. */
-  readonly plain?: boolean;
-  readonly quiet?: boolean;
-  readonly labelSize?: number;
+  /** `bad` for an action that takes something away. */
+  readonly tone?: "bad";
   readonly children?: ReactNode;
   readonly testID?: string;
   readonly accessibilityLabel?: string;
 }
 
-/** A list row: lead, label and sub lines, end and an optional chevron. */
+/** A row in a Group: lead, label and sub lines, end and an optional chevron. */
 export function Row({
   label,
   sub,
@@ -57,40 +81,34 @@ export function Row({
   end,
   chevron = false,
   onPress,
-  plain = false,
-  quiet = false,
-  labelSize,
+  tone,
   children,
   testID,
   accessibilityLabel,
 }: RowProps) {
   const body = (
     <>
-      {lead ?? (icon === undefined ? null : <Icon name={icon} color={color.fg2} />)}
+      {lead ??
+        (icon === undefined ? null : (
+          <Icon name={icon} color={tone === "bad" ? color.bad : color.fg2} />
+        ))}
       <View style={styles.body}>
         {label === undefined ? null : (
-          <T
-            style={[
-              plain ? styles.labelPlain : styles.label,
-              quiet && styles.quiet,
-              labelSize === undefined ? null : { fontSize: labelSize, lineHeight: labelSize * 1.3 },
-            ]}
-          >
+          <T v="b" {...(tone === undefined ? {} : { tone })}>
             {label}
           </T>
         )}
-        {typeof sub === "string" ? <T style={styles.sub}>{sub}</T> : sub}
-        {typeof sub2 === "string" ? <T style={styles.sub}>{sub2}</T> : sub2}
+        {typeof sub === "string" ? <T v="s">{sub}</T> : sub}
+        {typeof sub2 === "string" ? <T v="s">{sub2}</T> : sub2}
         {children}
       </View>
-      {typeof end === "string" ? <T style={styles.end}>{end}</T> : end}
-      {chevron ? <Icon name="chevron" size={20} color={color.fg3} /> : null}
+      {typeof end === "string" ? <T v="s">{end}</T> : end}
+      {chevron ? <Icon name="chevron" size={18} color={color.fg3} /> : null}
     </>
   );
-  const style = [styles.row, plain ? styles.rowPlain : styles.rowGroup];
   if (onPress === undefined) {
     return (
-      <View style={style} testID={testID}>
+      <View style={styles.row} testID={testID}>
         {body}
       </View>
     );
@@ -102,103 +120,103 @@ export function Row({
       accessibilityLabel={accessibilityLabel ?? label}
       onPress={onPress}
       testID={testID ?? label}
-      style={({ pressed }) => [...style, pressed && styles.pressed]}
+      style={({ pressed }) => [styles.row, pressed && styles.pressed]}
     >
       {body}
     </Tap>
   );
 }
 
-/** Two-column key and value, as on receipts and price breakdowns. */
-export function KV({
-  k,
-  v,
-  strong = false,
-  large = false,
+/** A figure at the end of a row, with a caption under it: a price per hour, the energy so far. */
+export function RowValue({
+  value,
+  caption,
   tone,
 }: {
-  readonly k: ReactNode;
-  readonly v: ReactNode;
-  readonly strong?: boolean;
-  /** 17 pt rows, for a short price breakdown that stands on its own. */
-  readonly large?: boolean;
-  readonly tone?: "accent" | "bad" | "fg2";
+  readonly value: ReactNode;
+  readonly caption?: string;
+  readonly tone?: Tone;
 }) {
-  const vColor = tone === undefined ? color.fg : color[tone];
   return (
-    <View style={[styles.kv, large && styles.kvLarge]}>
-      {typeof k === "string" ? (
-        <T style={[styles.kvK, large && styles.kvLargeText, strong && styles.kvStrongK]}>{k}</T>
-      ) : (
-        k
-      )}
-      {typeof v === "string" ? (
-        <T
-          num
-          style={[
-            styles.kvV,
-            large && styles.kvLargeText,
-            { color: vColor },
-            strong && styles.kvStrongV,
-          ]}
-        >
-          {v}
-        </T>
-      ) : (
-        v
-      )}
+    <View style={styles.value}>
+      <T v="b" w="semibold" num {...(tone === undefined ? {} : { tone })}>
+        {value}
+      </T>
+      {caption === undefined ? null : <T v="xs">{caption}</T>}
     </View>
   );
 }
 
+/**
+ * A name and its value on one line, as on receipts, price breakdowns and
+ * details. A `total` closes a breakdown: a hairline above it, and larger.
+ */
+export function KV({
+  k,
+  v,
+  total = false,
+  tone,
+}: {
+  readonly k: ReactNode;
+  readonly v: ReactNode;
+  readonly total?: boolean;
+  readonly tone?: Tone;
+}) {
+  return (
+    <>
+      {total ? <View style={[styles.hairline, styles.sumLine]} /> : null}
+      <View style={[styles.kv, total && styles.kvTotal]}>
+        {typeof k === "string" ? (
+          <T v={total ? "b" : "s"} style={styles.kvK}>
+            {k}
+          </T>
+        ) : (
+          k
+        )}
+        {typeof v === "string" ? (
+          <T v={total ? "h" : "s"} num tone={tone ?? "fg"}>
+            {v}
+          </T>
+        ) : (
+          v
+        )}
+      </View>
+    </>
+  );
+}
+
 const styles = StyleSheet.create({
-  group: {
-    marginHorizontal: 16,
+  card: {
+    marginHorizontal: pad,
     backgroundColor: color.card,
-    borderRadius: radius.m,
+    borderRadius: radius.l,
+    borderWidth: 1,
+    borderColor: color.edge,
     overflow: "hidden",
   },
-  divided: { borderTopWidth: StyleSheet.hairlineWidth * 2, borderTopColor: color.line },
-  row: { flexDirection: "row", alignItems: "center", minHeight: 72 },
-  rowGroup: { gap: 16, paddingVertical: 18, paddingHorizontal: 20 },
-  rowPlain: { gap: 20, paddingVertical: 16, paddingHorizontal: pad, minHeight: 68 },
+  padded: { padding: 20 },
+  hairline: { height: 1, backgroundColor: color.line },
+  inset: { marginLeft: 20 },
+  row: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 16,
+    minHeight: 60,
+    paddingVertical: 14,
+    paddingHorizontal: 20,
+  },
   pressed: { backgroundColor: color.card2 },
-  body: { flex: 1, minWidth: 0 },
-  label: {
-    fontFamily: "Inter-Medium",
-    fontSize: 18,
-    lineHeight: 23,
-    letterSpacing: -0.15,
-    color: color.fg,
+  body: { flex: 1, minWidth: 0, gap: 2 },
+  value: { alignItems: "flex-end" },
+  kv: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    paddingVertical: 8,
+    gap: 16,
   },
-  labelPlain: {
-    fontFamily: "Inter-Medium",
-    fontSize: 20,
-    lineHeight: 25,
-    letterSpacing: -0.2,
-    color: color.fg,
-  },
-  quiet: { fontSize: 17, lineHeight: 22, color: color.fg2 },
-  sub: {
-    fontFamily: "Inter-Regular",
-    fontSize: 15,
-    lineHeight: 20,
-    color: color.fg2,
-    marginTop: 2,
-  },
-  end: { fontFamily: "Inter-Regular", fontSize: 15, color: color.fg2, textAlign: "right" },
-  kv: { flexDirection: "row", justifyContent: "space-between", paddingVertical: 6, gap: 12 },
-  kvK: {
-    fontFamily: "Inter-Regular",
-    fontSize: 15,
-    lineHeight: 21,
-    color: color.fg2,
-    flexShrink: 1,
-  },
-  kvV: { fontFamily: "Inter-Regular", fontSize: 15, lineHeight: 21, color: color.fg },
-  kvLarge: { paddingVertical: 7 },
-  kvLargeText: { fontSize: 17, lineHeight: 23 },
-  kvStrongK: { color: color.fg, fontFamily: "Inter-SemiBold", fontSize: 17 },
-  kvStrongV: { fontFamily: "Inter-SemiBold", fontSize: 17 },
-  hr: { height: StyleSheet.hairlineWidth * 2, backgroundColor: color.line },
+  // As much room under the line as over it.
+  sumLine: { marginTop: 8 },
+  kvTotal: { paddingTop: 16, paddingBottom: 0 },
+  kvK: { flexShrink: 1 },
 });

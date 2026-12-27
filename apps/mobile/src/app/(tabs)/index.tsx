@@ -1,12 +1,12 @@
 import { ActivityIndicator, StyleSheet, View } from "react-native";
 
-import { useData } from "../data/DataProvider.tsx";
-import { homeKind } from "../data/select.ts";
-import { HomeDriver } from "../features/homes/HomeDriver.tsx";
-import { HomeNew } from "../features/homes/HomeNew.tsx";
-import { HostHome } from "../features/homes/HostHome.tsx";
-import { color } from "../theme/tokens.ts";
-import { LoadFailed } from "../ui/LoadFailed.tsx";
+import { useData } from "../../data/DataProvider.tsx";
+import { homeKind } from "../../data/select.ts";
+import { HomeDriver } from "../../features/homes/HomeDriver.tsx";
+import { HomeNew } from "../../features/homes/HomeNew.tsx";
+import { HostHome } from "../../features/homes/HostHome.tsx";
+import { color } from "../../theme/tokens.ts";
+import { LoadState } from "../../ui/LoadState.tsx";
 
 /** One home, chosen by who the person is: a host, a driver with a booking soon, or someone new. */
 export default function Home() {
@@ -21,7 +21,7 @@ export default function Home() {
           {error === undefined ? (
             <ActivityIndicator color={color.fg2} />
           ) : (
-            <LoadFailed error={error} onRetry={reload} />
+            <LoadState error={error} onRetry={reload} />
           )}
         </View>
       );

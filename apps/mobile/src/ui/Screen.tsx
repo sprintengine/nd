@@ -9,7 +9,7 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { color } from "../theme/tokens.ts";
+import { color, pad } from "../theme/tokens.ts";
 import { Fade } from "./Fade.tsx";
 
 export interface ScreenProps {
@@ -52,7 +52,7 @@ export function Screen({ children, black = false, dock, fixed = false, testID }:
             style={styles.root}
             contentContainerStyle={{
               paddingTop: insets.top,
-              paddingBottom: dock === undefined ? insets.bottom + 24 : dockHeight + 8,
+              paddingBottom: dock === undefined ? insets.bottom + 32 : dockHeight + 8,
             }}
             contentInsetAdjustmentBehavior="never"
             keyboardShouldPersistTaps="handled"
@@ -71,7 +71,7 @@ export function Screen({ children, black = false, dock, fixed = false, testID }:
             <Fade
               stops={[
                 [0, bg, 0],
-                [0.26, bg],
+                [0.3, bg],
               ]}
             />
             {dock}
@@ -109,7 +109,8 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     bottom: 0,
-    paddingTop: 20,
-    paddingHorizontal: 16,
+    paddingTop: 36,
+    paddingHorizontal: pad,
+    gap: 10,
   },
 });

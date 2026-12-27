@@ -15,7 +15,7 @@ The map in the design is quiet: a dark street plan in the app's own colours, wit
 - **MapLibre on iOS, Android and the web.** The phones use MapLibre Native through `@maplibre/maplibre-react-native` and its Expo config plugin. The web build uses MapLibre GL JS. Both are open source (BSD) and take no key and no fee.
 - **Our own style, shipped in the app.** One style document (`apps/mobile/src/ui/map/style.json`) draws the map in the app's tokens on every platform. It has no points of interest, and its labels use Noto Sans glyphs from the tile host.
 - **Open vector tiles, behind one setting.** The tiles are OpenStreetMap data in the OpenMapTiles schema. They come from OpenFreeMap's public servers for now. `EXPO_PUBLIC_ND_MAP_TILES` names the tile host when the app is built, so a host of our own replaces it without a code change.
-- **The licences' credit on every map.** OpenStreetMap's data (ODbL) and the OpenMapTiles schema (CC BY) must be credited where the map is shown. Each map carries a small grey credit that links to OpenStreetMap's copyright page. A map too small to hold it shows the credit beside it.
+- **The licences' credit on every map.** OpenStreetMap's data (ODbL) and the OpenMapTiles schema (CC BY) must be credited where the map is shown. Each map carries a small grey credit that links to OpenStreetMap's copyright page. (Until the redesign of December 2026, a map too small to hold it showed the credit beside it. No map is that small now.)
 
 ## Consequences
 

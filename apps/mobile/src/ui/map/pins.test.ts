@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { boundsOf, framePadding, glyphXml, pinSetKey, regionFor, selectedLast } from "./pins.ts";
+import { boundsOf, framePadding, pinSetKey, regionFor, selectedLast } from "./pins.ts";
 
 describe("regionFor", () => {
   it("centres on the pins and you, and spans them all", () => {
@@ -57,22 +57,15 @@ describe("pinSetKey", () => {
 describe("framePadding", () => {
   it("keeps room for a whole label around the pins on a big map", () => {
     expect(framePadding({ width: 390, height: 844 }, { top: 100, bottom: 300 })).toEqual({
-      top: 136,
-      bottom: 346,
-      left: 64,
-      right: 64,
+      top: 124,
+      bottom: 334,
+      left: 46,
+      right: 46,
     });
   });
 
   it("keeps a smaller margin on a small map", () => {
     const padding = framePadding({ width: 110, height: 80 }, { top: 0, bottom: 0 });
     expect(padding).toEqual({ top: 16, bottom: 26, left: 22, right: 22 });
-  });
-});
-
-describe("glyphXml", () => {
-  it("draws each model's outline in the given colour", () => {
-    expect(glyphXml("v2", "#fff")).toContain('stroke="#fff"');
-    expect(glyphXml("glo", "#000")).toContain("<circle");
   });
 });

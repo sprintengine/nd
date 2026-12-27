@@ -5,6 +5,7 @@ import Animated, { makeMutable, useAnimatedStyle, useFrameCallback } from "react
 import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
 
 import { shimmer } from "../lib/motion.ts";
+import { color, pad } from "../theme/tokens.ts";
 import { frozenMoment, useForeground, useReducedMotion } from "./motion/clock.ts";
 
 /**
@@ -76,11 +77,12 @@ export function Skeleton({ style }: { readonly style?: ViewStyle }) {
       {width === 0 ? null : (
         <Animated.View style={[StyleSheet.absoluteFill, band]}>
           <Svg width={width} height="100%" preserveAspectRatio="none" viewBox="0 0 1 1">
+            {/* The band is slanted, so it fades out well inside its box, corners included. */}
             <Defs>
               <LinearGradient id={id} x1="0" y1="0" x2="1" y2="0.18">
-                <Stop offset="0" stopColor="#34363b" stopOpacity={0} />
-                <Stop offset="0.5" stopColor="#34363b" stopOpacity={1} />
-                <Stop offset="1" stopColor="#34363b" stopOpacity={0} />
+                <Stop offset="0.2" stopColor="#2b2d32" stopOpacity={0} />
+                <Stop offset="0.55" stopColor="#2b2d32" stopOpacity={1} />
+                <Stop offset="0.9" stopColor="#2b2d32" stopOpacity={0} />
               </LinearGradient>
             </Defs>
             <Rect width="1" height="1" fill={`url(#${id})`} />
@@ -106,15 +108,15 @@ export function SkeletonRow() {
 }
 
 const styles = StyleSheet.create({
-  bone: { backgroundColor: "#25262a", overflow: "hidden", borderRadius: 6 },
-  still: { backgroundColor: "#2a2b2f" },
+  bone: { backgroundColor: color.card, overflow: "hidden", borderRadius: 6 },
+  still: { backgroundColor: color.card2 },
   row: {
     flexDirection: "row",
     alignItems: "center",
     gap: 14,
     minHeight: 84,
     paddingVertical: 12,
-    paddingHorizontal: 24,
+    paddingHorizontal: pad,
   },
   thumb: { width: 44, height: 56, borderRadius: 10 },
   lines: { flex: 1, gap: 8 },

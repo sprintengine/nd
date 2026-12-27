@@ -2,7 +2,7 @@ import { router } from "expo-router";
 import type { ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
 
-import { color, radius } from "../theme/tokens.ts";
+import { color, pad, radius } from "../theme/tokens.ts";
 import { Icon } from "./Icon.tsx";
 import type { IconName } from "./icons.ts";
 import { T } from "./T.tsx";
@@ -14,8 +14,10 @@ export interface TopBarProps {
   /** Where Back goes when there is no history (a deep link). */
   readonly fallback?: string;
   readonly right?: ReactNode;
-  /** Hide the back arrow (homes). */
-  readonly noBack?: boolean;
+  /** What is on the left: a back arrow, a × for a page that opened over another, or nothing on a tab. */
+  readonly leave?: "back" | "close" | "none";
+  /** Leave some other way than going back. */
+  readonly onLeave?: () => void;
 }
 
 export function back(fallback = "/") {
@@ -23,22 +25,32 @@ export function back(fallback = "/") {
   else router.replace(fallback);
 }
 
-/** The bar on pushed screens: back arrow, centred title, optional action. */
-export function TopBar({ title, fallback = "/", right, noBack = false }: TopBarProps) {
+/** The bar on top of a screen: a way out, a centred title and an optional action. */
+export function TopBar({ title, fallback = "/", right, leave = "back", onLeave }: TopBarProps) {
   return (
     <View style={styles.bar}>
       <View style={styles.side}>
-        {noBack ? null : (
+        {leave === "none" ? null : (
           <IconButton
-            icon="back"
-            label="Back"
-            onPress={() => {
-              back(fallback);
-            }}
+            icon={leave}
+            label={leave === "back" ? "Back" : "Close"}
+            onPress={
+              onLeave ??
+              (() => {
+                back(fallback);
+              })
+            }
           />
         )}
       </View>
-      <T v="m" style={styles.title} numberOfLines={1} accessibilityRole="header">
+      <T
+        v="b"
+        w="semibold"
+        center
+        style={styles.title}
+        numberOfLines={1}
+        accessibilityRole="header"
+      >
         {title ?? ""}
       </T>
       <View style={[styles.side, styles.right]}>{right}</View>
@@ -51,11 +63,31 @@ export interface IconButtonProps {
   readonly label: string;
   readonly onPress: () => void;
   readonly color?: string;
+  readonly solid?: boolean;
   readonly testID?: string;
 }
 
-/** A 44 pt square icon button. */
-export function IconButton({ icon, label, onPress, color: tint, testID }: IconButtonProps) {
+/** A tab's own bar: its name, large, and an optional action. */
+export function TabTitle({ title, right }: { readonly title: string; readonly right?: ReactNode }) {
+  return (
+    <View style={styles.tabTitle}>
+      <T v="xl" accessibilityRole="header" style={styles.title}>
+        {title}
+      </T>
+      {right}
+    </View>
+  );
+}
+
+/** A 44 pt round icon button. `solid` stands on a picture or a map. */
+export function IconButton({
+  icon,
+  label,
+  onPress,
+  color: tint,
+  solid = false,
+  testID,
+}: IconButtonProps) {
   return (
     <Tap
       accessibilityRole="button"
@@ -63,7 +95,7 @@ export function IconButton({ icon, label, onPress, color: tint, testID }: IconBu
       onPress={onPress}
       hitSlop={4}
       testID={testID ?? label}
-      style={({ pressed }) => [styles.iconBtn, pressed && styles.pressed]}
+      style={({ pressed }) => [styles.iconBtn, solid && styles.solid, pressed && styles.pressed]}
     >
       <Icon name={icon} color={tint ?? color.fg} />
     </Tap>
@@ -81,19 +113,30 @@ const styles = StyleSheet.create({
   // Each side holds one 44 pt button, so the title gets the rest of the width.
   side: { width: 52, flexDirection: "row" },
   right: { justifyContent: "flex-end" },
-  title: {
-    flex: 1,
-    textAlign: "center",
-    fontFamily: "Inter-SemiBold",
-    fontSize: 18,
-    letterSpacing: -0.2,
+  title: { flex: 1 },
+  tabTitle: {
+    flexDirection: "row",
+    alignItems: "center",
+    minHeight: 60,
+    paddingTop: 12,
+    paddingBottom: 8,
+    paddingLeft: pad,
+    paddingRight: 12,
   },
   iconBtn: {
     width: 44,
     height: 44,
-    borderRadius: radius.s,
+    borderRadius: radius.full,
     alignItems: "center",
     justifyContent: "center",
   },
-  pressed: { backgroundColor: color.card },
+  solid: {
+    width: 48,
+    height: 48,
+    backgroundColor: color.card,
+    borderWidth: 1,
+    borderColor: color.edge,
+    boxShadow: "0 6px 20px rgba(0,0,0,0.4)",
+  },
+  pressed: { backgroundColor: color.card2 },
 });

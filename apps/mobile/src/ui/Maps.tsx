@@ -22,6 +22,7 @@ import {
   type ExactMapProps,
   framePadding,
   type LatLng,
+  NO_LIGHTS,
   pinSetKey,
   type PriceMapProps,
   regionFor,
@@ -133,7 +134,7 @@ function Glow({
   );
 }
 
-/** The map with each charger as a black rounded price label. */
+/** The map with each charger as its price on a black pill. */
 export function PriceMap({
   pins,
   selectedId,
@@ -144,7 +145,6 @@ export function PriceMap({
   style,
   topInset = 0,
   bottomInset = 0,
-  credit = true,
 }: PriceMapProps) {
   // The margin around the pins depends on the map's size, so the map waits for it.
   const [size, setSize] = useState<{ width: number; height: number }>();
@@ -170,7 +170,7 @@ export function PriceMap({
   const key = pinSetKey(pins);
   const framed = useRef(key);
   useEffect(() => {
-    if (padding === undefined || framed.current === key) return;
+    if (padding === undefined || key === "" || framed.current === key) return;
     framed.current = key;
     camera.current?.fitBounds(bounds, { padding, duration: 300, easing: "ease" });
   }, [key, bounds, padding]);
@@ -225,14 +225,14 @@ export function PriceMap({
                   accessibilityState={{ selected: sel }}
                   testID={`pin-${pin.name}`}
                 >
-                  <PricePill label={pin.label} model={pin.model} selected={sel} />
+                  <PricePill label={pin.label} light={pin.light} selected={sel} />
                 </View>
               </Marker>
             );
           })}
         </Map>
       )}
-      {credit ? <MapCredit style={{ bottom: bottomInset + 4 }} link={!still} /> : null}
+      <MapCredit style={{ bottom: bottomInset + 4 }} link={!still} />
     </View>
   );
 }
@@ -247,7 +247,14 @@ export function ExactMap({ location, label, height = 170, from }: ExactMapProps)
     () => [{ ...EXACT_SPOT, lat: location.lat, lng: location.lng }],
     [location.lat, location.lng],
   );
-  const glow = useGlow(spot, EXACT_SPOT.id, from, from === undefined ? undefined : location, true);
+  // On its own the pin says enough, and a light would hide the street that it stands in.
+  const glow = useGlow(
+    from === undefined ? NO_LIGHTS : spot,
+    EXACT_SPOT.id,
+    from,
+    from === undefined ? undefined : location,
+    true,
+  );
   // The names of areas keep clear of the dot that the driver sets out from.
   const [lat, lng] = [from?.lat, from?.lng];
   const look = useMemo(

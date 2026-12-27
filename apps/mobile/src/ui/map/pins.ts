@@ -2,7 +2,7 @@ import type { ViewStyle } from "react-native";
 
 /**
  * What the native map (Maps.tsx) and the browser's map (Maps.web.tsx) share:
- * the pins, the props, the framing and the little charger glyph.
+ * the pins, the props and the framing.
  */
 
 export interface LatLng {
@@ -23,9 +23,8 @@ export interface MapPin extends LatLng {
   readonly id: string;
   /** The host's first name, which names the pin for tests ("pin-Aoife"). */
   readonly name: string;
-  /** "€2.40/h" */
+  /** The price per hour, "€2.40". */
   readonly label: string;
-  readonly model: "v2" | "glo";
   /**
    * The light that the charger gives off on the map: green for one that books
    * at once, amber for one that waits for the host's approval.
@@ -46,8 +45,6 @@ export interface PriceMapProps {
   /** Room taken by overlays at the top and bottom, so pins are framed between them. */
   readonly topInset?: number;
   readonly bottomInset?: number;
-  /** False when the map is too small for its credit and the screen shows it beside the map. */
-  readonly credit?: boolean;
 }
 
 export interface ExactMapProps {
@@ -61,16 +58,6 @@ export interface ExactMapProps {
    * a dotted line of light between them, as the crow flies.
    */
   readonly from?: LatLng | undefined;
-}
-
-const GLYPH = {
-  v2: '<path d="M0 4.6A4.5 4.5 0 0 1 9 4.6V9.6L4.5 12L0 9.6Z"/><path d="M4.5 4.2v3"/>',
-  glo: '<rect x="0.8" y="0" width="7.4" height="12" rx="3.7"/><circle cx="4.5" cy="7.6" r="1.6"/>',
-} as const;
-
-/** The tiny charger drawn at the start of a price label, 10 × 13. */
-export function glyphXml(model: "v2" | "glo", stroke: string): string {
-  return `<svg viewBox="-0.8 -0.8 10.6 13.6" fill="none" stroke="${stroke}" stroke-width="1.3" stroke-linejoin="round" stroke-linecap="round">${GLYPH[model]}</svg>`;
 }
 
 /** The region that holds every pin; the map adds the margin (framePadding). */
@@ -115,7 +102,8 @@ export function boundsOf(region: Region): Bounds {
 
 /**
  * Names the set of pins: the same text for the same chargers, whatever their
- * order. A map frames its pins again only when this changes.
+ * order. A map frames its pins again only when this changes, and stays where it
+ * is while there are none, as when another night loads.
  */
 export function pinSetKey(pins: readonly { readonly id: string }[]): string {
   return pins
@@ -135,14 +123,15 @@ export interface Padding {
  * The margin that a map of this size keeps around its pins, so that a whole
  * price label fits at the edge with room to spare, and clear of the credit at
  * the bottom. Overlays at the top and bottom, such as the sheet over the full
- * map, add their height. Small maps keep a smaller margin.
+ * map, add their height. The margin is no wider than that, because every point
+ * of it pushes the labels closer together. Small maps keep a smaller margin.
  */
 export function framePadding(
   size: { readonly width: number; readonly height: number },
   inset: { readonly top: number; readonly bottom: number },
 ): Padding {
-  const x = Math.min(64, size.width / 5);
-  const y = Math.min(36, Math.max(size.height - inset.top - inset.bottom, 0) / 5);
+  const x = Math.min(46, size.width / 5);
+  const y = Math.min(24, Math.max(size.height - inset.top - inset.bottom, 0) / 5);
   return { top: inset.top + y, bottom: inset.bottom + y + CREDIT_ROOM, left: x, right: x };
 }
 
@@ -151,6 +140,9 @@ const CREDIT_ROOM = 10;
 
 /** The booked charger's spot as a light on the map: green, with the selected charger's ring. */
 export const EXACT_SPOT = { id: "spot", light: "free" } as const;
+
+/** No lights on the map, always the same list. */
+export const NO_LIGHTS: readonly (LatLng & typeof EXACT_SPOT)[] = [];
 
 /**
  * The margin that the booked charger's map keeps around the two ends of the

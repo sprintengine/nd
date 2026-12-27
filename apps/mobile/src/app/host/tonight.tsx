@@ -5,44 +5,47 @@ import { StyleSheet, View } from "react-native";
 
 import { failureText } from "../../data/api/errors.ts";
 import { useClient, useData, useNow } from "../../data/DataProvider.tsx";
+import { bookedMinutes } from "../../features/journey2/booking-view.ts";
 import { ScaledZappi } from "../../features/journey2/ScaledZappi.tsx";
-import { DriverLine, toHostCents } from "../../features/journey3/host.tsx";
 import {
-  agoLabel,
-  durationLabel,
-  hoursLabel,
-  money,
-  rangeLabel,
-  timeLabel,
-} from "../../lib/format.ts";
-import { color, font, pad } from "../../theme/tokens.ts";
+  BookingProgress,
+  DriverLine,
+  RoundIcon,
+  silentMinutes,
+  toHostCents,
+} from "../../features/journey3/host.tsx";
+import { SilentNotice } from "../../features/journey3/SilentNotice.tsx";
+import { durationLabel, hoursLabel, money, timeLabel } from "../../lib/format.ts";
+import { pad } from "../../theme/tokens.ts";
+import { Avatar } from "../../ui/Bits.tsx";
 import { Button } from "../../ui/Button.tsx";
 import { DemoStrip } from "../../ui/DemoStrip.tsx";
+import { Stats } from "../../ui/Figures.tsx";
 import { haptic } from "../../ui/haptics.ts";
-import { Icon } from "../../ui/Icon.tsx";
-import type { IconName } from "../../ui/icons.ts";
 import { lightOf, useBreath, Wash } from "../../ui/Lamp.tsx";
-import { Group, Row } from "../../ui/List.tsx";
-import { LoadFailed } from "../../ui/LoadFailed.tsx";
+import { Card, Group, Row, RowValue } from "../../ui/List.tsx";
+import { LoadState } from "../../ui/LoadState.tsx";
 import { Screen } from "../../ui/Screen.tsx";
 import { Sheet } from "../../ui/Sheet.tsx";
-import { T } from "../../ui/T.tsx";
-import { Tap } from "../../ui/Tap.tsx";
+import { Span, T } from "../../ui/T.tsx";
 import { useToast } from "../../ui/Toast.tsx";
 import { TopBar } from "../../ui/TopBar.tsx";
 import type { ZappiState } from "../../ui/zappi-art.ts";
 
-const STALE_MINUTES = 10;
+const CHARGING = ["charging", "suspended_ev", "suspended_evse"];
+
+const stoppedByHost = (b: Booking) => b.status === "cancelled" && b.cancelledBy === "host";
+
+/** Minutes without a word from the charger, while a booking is on. */
+const silentFor = (b: Booking, s: SessionState, now: Date) =>
+  stoppedByHost(b) || isOver(b) ? undefined : silentMinutes(s.lastSeenAt, now);
+
+const isOver = (b: Booking) => b.status === "completed" || b.status === "no_show";
 
 /** The charger's light tonight: off once stopped or not heard from, amber while charging. */
 function heroState(b: Booking, s: SessionState, now: Date): ZappiState {
-  const stopped = b.status === "cancelled" && b.cancelledBy === "host";
-  const lastSeen = s.lastSeenAt === null ? undefined : Date.parse(s.lastSeenAt);
-  const stale =
-    !stopped && lastSeen !== undefined && now.getTime() - lastSeen > STALE_MINUTES * 60_000;
-  const charging =
-    s.status === "charging" || s.status === "suspended_ev" || s.status === "suspended_evse";
-  return stopped || stale ? "offline" : charging ? "busy" : "available";
+  if (stoppedByHost(b) || silentFor(b, s, now) !== undefined) return "offline";
+  return CHARGING.includes(s.status) ? "busy" : "available";
 }
 
 /** Who is charging on the host's charger tonight, and the emergency stop. */
@@ -92,28 +95,34 @@ export default function Tonight() {
   if (data === undefined)
     return (
       <Screen black testID="screen-tonight">
-        <LoadFailed error={error} onRetry={reload} />
+        <LoadState error={error} onRetry={reload} />
       </Screen>
     );
   const { tz, charger, booking: b, session: s } = data;
+
+  const hero = (state: ZappiState, dimmed = false) => (
+    <View style={[styles.hero, dimmed && styles.dimmed]}>
+      <ScaledZappi
+        width={dimmed ? 140 : 196}
+        model="v2"
+        finish={charger?.finish ?? "white"}
+        state={state}
+        lamp={glow}
+      />
+    </View>
+  );
 
   if (b === undefined) {
     return (
       <Screen black testID="screen-tonight">
         <Wash light="green" strength={glow} />
         <TopBar title="Tonight" />
-        <View style={styles.render}>
-          <ScaledZappi
-            width={206}
-            model="v2"
-            finish={charger?.finish ?? "white"}
-            state="available"
-            lamp={glow}
-          />
-        </View>
+        {hero("available")}
         <View style={styles.head}>
-          <T v="xl">Nothing booked tonight</T>
-          <T style={styles.line}>Your Zappi stays locked until a driver’s booking starts.</T>
+          <T v="xl" accessibilityRole="header">
+            Nothing booked tonight
+          </T>
+          <T tone="fg2">Your Zappi stays locked until a booking starts.</T>
         </View>
       </Screen>
     );
@@ -122,28 +131,14 @@ export default function Tonight() {
   const name = b.driverFirstName ?? "Your driver";
   const start = new Date(b.start);
   const end = new Date(b.end);
-  const stopped = b.status === "cancelled" && b.cancelledBy === "host";
-  const finished = b.status === "completed" || b.status === "no_show";
-  const lastSeen = s.lastSeenAt === null ? undefined : new Date(s.lastSeenAt);
-  const stale =
-    !stopped &&
-    lastSeen !== undefined &&
-    now.getTime() - lastSeen.getTime() > STALE_MINUTES * 60_000;
-  const charging =
-    s.status === "charging" || s.status === "suspended_ev" || s.status === "suspended_evse";
-  const minutes = Math.round((end.getTime() - start.getTime()) / 60_000);
-  const progress = Math.min(
-    1,
-    Math.max(0, (now.getTime() - start.getTime()) / (end.getTime() - start.getTime())),
-  );
-  const leftSeconds = Math.max(0, Math.floor((end.getTime() - now.getTime()) / 1000));
-  const stoppedAt =
-    s.stoppedAt === null
-      ? b.cancelledAt === null
-        ? now
-        : new Date(b.cancelledAt)
-      : new Date(s.stoppedAt);
-  const ends = timeLabel(end, tz);
+  const stopped = stoppedByHost(b);
+  const over = isOver(b);
+  const silent = silentFor(b, s, now);
+  const charging = CHARGING.includes(s.status);
+  const waiting = !stopped && !over && !charging;
+  const left = Math.max(0, Math.floor((end.getTime() - now.getTime()) / 1000));
+  const stoppedAt = new Date(s.stoppedAt ?? b.cancelledAt ?? now);
+  const kwh = (s.kwh ?? 0).toFixed(1);
 
   const stop = async () => {
     if (charger === undefined) return;
@@ -153,152 +148,164 @@ export default function Tonight() {
       haptic("emergencyStop");
       setConfirm(false);
     } catch (error) {
-      toast(failureText(error, "Couldn't stop the charger. Try again in a moment."));
+      toast(failureText(error, "Couldn't stop the charger. Try again in a moment."), "warn");
     } finally {
       setStopping(false);
     }
   };
 
+  const title = stopped
+    ? "Charging stopped"
+    : over
+      ? `${name}'s booking is over`
+      : silent !== undefined
+        ? `${name} ${charging ? "was charging" : "is booked in"}`
+        : charging
+          ? `${name} is charging`
+          : now < start
+            ? `${name} comes at ${timeLabel(start, tz)}`
+            : `${name} hasn't started yet`;
+
+  const stopRow = (
+    <Group>
+      <Row
+        lead={<RoundIcon name="emergency" bad />}
+        tone="bad"
+        label="Emergency stop"
+        sub={
+          silent === undefined
+            ? "Only if something is wrong"
+            : "If it fails, switch off at the isolator"
+        }
+        chevron
+        onPress={() => {
+          setConfirm(true);
+        }}
+      />
+    </Group>
+  );
+
   return (
     <Screen black testID="screen-tonight">
       {lit === undefined ? null : <Wash light={lit} strength={glow} />}
       <TopBar title="Tonight" />
-      <View style={styles.render}>
-        <ScaledZappi
-          width={206}
-          model="v2"
-          finish={charger?.finish ?? "white"}
-          state={heroState(b, s, now)}
-          lamp={glow}
-        />
-      </View>
+      {hero(heroState(b, s, now), silent !== undefined)}
       <View style={styles.head}>
-        <T v="xl">
-          {stopped
-            ? "Charging stopped"
-            : charging && !stale
-              ? `${name} is charging`
-              : `${name} tonight`}
+        <T v="xl" accessibilityRole="header">
+          {title}
         </T>
         {stopped ? (
-          <T style={styles.line}>
-            Stopped at {timeLabel(stoppedAt, tz)} · {name} has been told and isn’t charged
+          <T tone="fg2">
+            You stopped it at {timeLabel(stoppedAt, tz)}. {name} knows and isn&apos;t charged.
           </T>
-        ) : stale ? (
-          <T style={styles.line} testID="stale-line">
-            Last heard from your Zappi {agoLabel(lastSeen, now)}
-          </T>
-        ) : charging ? null : (
-          // While charging, the heading says so and the figures below say until when.
-          <T style={styles.line}>
-            <T style={{ color: color.fg2 }}>{finished ? "Finished" : "Booked"}</T>
-            {` · booked until ${ends}`}
-          </T>
-        )}
+        ) : null}
       </View>
 
-      <View style={styles.stats}>
-        <View style={styles.stat1}>
-          <T num style={styles.v}>
-            {(s.kwh ?? 0).toFixed(1)}
-          </T>
-          <T style={styles.u}>kWh so far</T>
-        </View>
-        <View style={styles.stat2}>
-          <T num style={styles.v}>
-            {stopped ? "0.0" : (s.kw ?? 0).toFixed(1)}
-          </T>
-          <T style={styles.u}>kW now</T>
-        </View>
-        <View style={styles.stat3}>
-          <T num style={styles.v}>
-            {ends}
-          </T>
-          <T style={styles.u}>
-            {stopped || finished ? "booked until" : `ends · ${durationLabel(leftSeconds)} left`}
-          </T>
-        </View>
-      </View>
+      <View style={styles.cards}>
+        {silent === undefined ? null : <SilentNotice minutes={silent} onCheck={reload} />}
+        {/* Close at hand while the charger is silent, when it matters most. */}
+        {silent === undefined || stopped || over ? null : stopRow}
 
-      <View
-        style={styles.tbar}
-        accessibilityLabel={`${String(Math.round(progress * 100))}% of the booking has passed`}
-      >
-        <View style={styles.bar}>
-          <View
-            style={[
-              styles.fill,
-              { width: `${String(progress * 100)}%` },
-              (stopped || finished) && { backgroundColor: color.fg3 },
-            ]}
+        <Card>
+          {waiting ? null : (
+            <View style={styles.stats}>
+              <Stats
+                items={[
+                  silent === undefined
+                    ? { value: kwh, label: over || stopped ? "kWh" : "kWh so far" }
+                    : { value: <Span tone="fg3">{kwh}</Span>, label: "kWh, last known" },
+                  ...(silent === undefined && !stopped && !over
+                    ? [{ value: (s.kw ?? 0).toFixed(1), label: "kW now" }]
+                    : []),
+                  stopped || over
+                    ? { value: hoursLabel(bookedMinutes(b)), label: "booked" }
+                    : { value: durationLabel(left), label: "left" },
+                ]}
+              />
+            </View>
+          )}
+          <View style={[styles.progress, waiting && styles.alone]}>
+            <BookingProgress
+              start={start}
+              end={end}
+              now={now}
+              tz={tz}
+              live={charging && silent === undefined && !stopped && !over}
+            />
+          </View>
+        </Card>
+
+        <Group>
+          <Row
+            lead={<Avatar name={name} />}
+            label={name}
+            sub={<DriverLine driver={b.driver} />}
+            end={
+              <RowValue
+                value={money(stopped ? 0 : toHostCents(b.quotedAmountCents), b.currency)}
+                caption="to you"
+                {...(stopped ? { tone: "fg2" as const } : {})}
+              />
+            }
           />
-        </View>
-        <View style={styles.ticks}>
-          <T style={styles.tick}>{timeLabel(start, tz)}</T>
-          <T num style={styles.tick}>
-            {ends}
-          </T>
-        </View>
-      </View>
-
-      <Group>
-        <Row icon="calendar" label={`${name} · ${rangeLabel(start, end, tz)}`}>
-          <T style={styles.sub}>
-            {stopped
-              ? `Stopped early · ${name} isn’t charged for tonight`
-              : `${money(b.quotedAmountCents, b.currency)} for ${hoursLabel(minutes)} · ${money(toHostCents(b.quotedAmountCents), b.currency)} to you`}
-          </T>
-          <DriverLine driver={b.driver} />
-        </Row>
-        <Row icon="lock" label={`Locks at ${ends}`} sub="One-time unlock, for tonight only" />
-      </Group>
-
-      {stopped || finished ? null : (
-        <Group style={styles.gap}>
-          <DangerRow
-            icon="emergency"
-            label="Emergency stop"
-            sub="Stop charging now"
-            onPress={() => {
-              setConfirm(true);
-            }}
-          />
+          {b.vehiclePlate === null ? null : (
+            <Row lead={<RoundIcon name="plug" />} label={b.vehiclePlate} sub={`${name}'s car`} />
+          )}
         </Group>
-      )}
 
-      <View style={styles.gapSmall}>
-        <Row
-          plain
-          icon="star"
-          label={`Rate ${name}`}
-          labelSize={18}
-          sub={
-            finished
-              ? "The session has ended"
-              : stopped
-                ? "Opens once the booking ends"
-                : `Opens when the session ends at ${ends}`
-          }
-          chevron
-          {...(finished
-            ? {
-                onPress: () => {
-                  router.push(`/host/rate/${b.id}`);
-                },
+        {over ? (
+          <Group>
+            <Row
+              lead={<RoundIcon name="star" />}
+              label={`Rate ${name}`}
+              sub="Other hosts see it"
+              end={
+                <Button
+                  label="Rate"
+                  kind="fill"
+                  size="m"
+                  accessibilityLabel={`Rate ${name}`}
+                  onPress={() => {
+                    router.push(`/host/rate/${b.id}`);
+                  }}
+                />
               }
-            : {})}
-        />
+            />
+          </Group>
+        ) : stopped ? (
+          <Group>
+            <Row
+              lead={<RoundIcon name="calendar" />}
+              label="Your other bookings stand"
+              sub="Cancel them if it isn't safe"
+              chevron
+              onPress={() => {
+                router.dismissTo("/bookings");
+              }}
+            />
+            <Row
+              lead={<RoundIcon name="help" />}
+              label="Get help"
+              chevron
+              onPress={() => {
+                router.push("/help");
+              }}
+            />
+          </Group>
+        ) : silent === undefined ? (
+          stopRow
+        ) : null}
       </View>
 
-      {stopped || finished ? null : (
+      {stopped || over ? null : (
         <DemoStrip
           caption="preview"
           options={[
             {
               label: "Not heard from for 14 min",
-              active: stale,
+              active: silent !== undefined,
               onPress: (demo) => {
-                demo.setSession(b.id, stale ? "charging" : "stale");
+                demo.setSession(b.id, silent === undefined ? "stale" : "charging");
               },
             },
           ]}
@@ -310,116 +317,42 @@ export default function Tonight() {
         onClose={() => {
           setConfirm(false);
         }}
-        title="Stop charging now?"
-        text="Use this only if something is wrong, such as a damaged cable, a burning smell or trouble with your home’s power."
+        title="Emergency stop"
+        text={
+          silent === undefined
+            ? `Charging stops at once and we tell ${name}. You aren't paid for tonight.`
+            : "The stop may not get through, because we can't reach your Zappi. If it isn't safe, switch it off at the charger's isolator. You aren't paid for tonight."
+        }
         testID="sheet-emergency-stop"
       >
-        <View style={styles.steps}>
-          <Step icon="emergency" text={`Your Zappi stops charging ${name}’s car straight away.`} />
-          <Step icon="chat" text={`We tell ${name} at once that you stopped the session.`} />
-          <Step
-            icon="card"
-            text={`It counts as cancelling: the ${money(b.quotedAmountCents, b.currency)} hold on ${name}’s card is released, so you aren’t paid for tonight.`}
-          />
-        </View>
-        <View style={styles.stack}>
-          <Button
-            label="Stop charging"
-            kind="danger"
-            busy={stopping}
-            onPress={() => {
-              void stop();
-            }}
-          />
-          <Button
-            label="Keep charging"
-            kind="outline"
-            onPress={() => {
-              setConfirm(false);
-            }}
-          />
-        </View>
+        <Button
+          label="Stop charging"
+          kind="danger"
+          busy={stopping}
+          onPress={() => {
+            void stop();
+          }}
+        />
+        <Button
+          label="Keep charging"
+          kind="ghost"
+          onPress={() => {
+            setConfirm(false);
+          }}
+        />
       </Sheet>
     </Screen>
   );
 }
 
-function Step({ icon, text }: { readonly icon: IconName; readonly text: string }) {
-  return (
-    <View style={styles.step}>
-      <Icon name={icon} size={20} />
-      <T style={styles.stepT}>{text}</T>
-    </View>
-  );
-}
-
-function DangerRow({
-  icon,
-  label,
-  sub,
-  onPress,
-}: {
-  readonly icon: IconName;
-  readonly label: string;
-  readonly sub: string;
-  readonly onPress: () => void;
-}) {
-  return (
-    <Tap
-      spring={false}
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      testID={label}
-      onPress={onPress}
-      style={({ pressed }) => [styles.dRow, pressed && { backgroundColor: color.card2 }]}
-    >
-      <Icon name={icon} color={color.bad} />
-      <View style={styles.flex}>
-        <T style={styles.dLabel}>{label}</T>
-        <T style={styles.sub}>{sub}</T>
-      </View>
-      <Icon name="chevron" size={20} color={color.bad} />
-    </Tap>
-  );
-}
-
 const styles = StyleSheet.create({
-  flex: { flex: 1, minWidth: 0 },
   // Below the top bar, so that the charger's light falls behind it.
-  render: { alignItems: "center", zIndex: -1 },
-  head: { paddingHorizontal: pad },
-  line: { marginTop: 8, fontFamily: font.regular, fontSize: 15, lineHeight: 21, color: color.fg2 },
-  stats: { flexDirection: "row", gap: 8, paddingTop: 28, paddingBottom: 8, paddingHorizontal: pad },
-  stat1: { flex: 1 },
-  stat2: { flex: 0.8 },
-  stat3: { flex: 1.45 },
-  v: {
-    fontFamily: font.semibold,
-    fontSize: 32,
-    lineHeight: 34,
-    letterSpacing: -0.6,
-    color: color.fg,
-  },
-  u: { fontFamily: font.regular, fontSize: 13, color: color.fg2, marginTop: 8 },
-  tbar: { paddingTop: 16, paddingBottom: 28, paddingHorizontal: pad },
-  bar: { height: 4, borderRadius: 2, backgroundColor: "#2a2b2f", overflow: "hidden" },
-  fill: { height: 4, borderRadius: 2, backgroundColor: color.fg },
-  ticks: { flexDirection: "row", justifyContent: "space-between", marginTop: 10 },
-  tick: { fontFamily: font.regular, fontSize: 13, color: color.fg2 },
-  sub: { fontFamily: font.regular, fontSize: 15, lineHeight: 20, color: color.fg2, marginTop: 2 },
-  gap: { marginTop: 12 },
-  gapSmall: { marginTop: 8 },
-  dRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 16,
-    minHeight: 72,
-    paddingVertical: 18,
-    paddingHorizontal: 20,
-  },
-  dLabel: { fontFamily: font.medium, fontSize: 18, lineHeight: 23, color: color.bad },
-  steps: { gap: 12, marginBottom: 24 },
-  step: { flexDirection: "row", gap: 12 },
-  stepT: { flex: 1, fontFamily: font.regular, fontSize: 15, lineHeight: 22, color: color.fg2 },
-  stack: { gap: 12 },
+  hero: { alignItems: "center", zIndex: -1 },
+  head: { paddingHorizontal: pad, paddingTop: 12, paddingBottom: 24, gap: 6 },
+  cards: { gap: 12 },
+  // The outer figures end where the bar under them does.
+  stats: { paddingHorizontal: 14 },
+  dimmed: { opacity: 0.5 },
+  progress: { paddingHorizontal: 20, paddingBottom: 18 },
+  alone: { paddingTop: 20 },
 });
