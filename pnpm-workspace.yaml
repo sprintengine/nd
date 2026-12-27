@@ -15,7 +15,7 @@ catalog:
   "@fastify/helmet": 13.2.0
   "@fastify/rate-limit": 11.3.0
   "@fastify/swagger": 9.9.5
-  "@fastify/websocket": 11.3.7
+  "@fastify/websocket": 11.3.8
   "@maplibre/maplibre-gl-style-spec": 24.10.0
   "@maplibre/maplibre-react-native": 11.5.2
   "@types/node": 26.6.10
@@ -27,7 +27,7 @@ catalog:
   better-auth: 1.7.28
   drizzle-kit: 0.31.11
   drizzle-orm: 0.45.4
-  eslint: 10.15.0
+  eslint: 10.17.0
   eslint-config-prettier: 10.1.8
   eslint-plugin-react-hooks: 7.1.1
   eslint-plugin-simple-import-sort: 14.0.0
@@ -46,20 +46,20 @@ catalog:
   expo-status-bar: 58.0.5
   expo-system-ui: 58.0.7
   expo-web-browser: 58.1.0
-  fastify: 5.12.8
+  fastify: 5.12.10
   fastify-type-provider-zod: 7.0.0
-  firebase-admin: 14.5.1
-  globals: 17.14.0
-  knip: 6.48.0
-  lefthook: 2.2.3
-  maplibre-gl: 5.24.1
-  nodemailer: 10.6.1
+  firebase-admin: 14.7.0
+  globals: 17.15.0
+  knip: 6.57.0
+  lefthook: 2.3.3
+  maplibre-gl: 5.24.2
+  nodemailer: 10.6.8
   openapi-types: 12.1.3
   pg: 8.23.1
-  pg-boss: 12.40.0
+  pg-boss: 12.43.0
   pino: 10.4.0
-  playwright: 1.65.1
-  prettier: 3.10.1
+  playwright: 1.66.1
+  prettier: 3.10.3
   react: 19.3.0
   react-dom: 19.3.0
   react-native: 0.88.1
@@ -69,16 +69,16 @@ catalog:
   react-native-svg: 15.16.0
   react-native-web: 0.21.4
   react-native-worklets: 0.13.0
-  stripe: 23.2.0
-  syncpack: 15.3.4
-  turbo: 2.11.13
-  typescript: 7.0.2
-  typescript-eslint: 8.74.0
-  undici: 8.13.1
+  stripe: 23.4.0
+  syncpack: 15.6.0
+  turbo: 2.11.17
+  typescript: 7.1.2
+  typescript-eslint: 8.76.0
+  undici: 8.14.1
   vitest: 5.1.2
   web-push: 4.0.0
   webdriverio: 10.2.0
-  ws: 8.23.0
+  ws: 8.23.4
   zod: 4.6.7
 
 catalogs:
