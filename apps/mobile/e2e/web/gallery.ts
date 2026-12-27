@@ -14,14 +14,17 @@ interface Shot {
 
 /** Reads <size>-<journey>-<nn>-<screen>.png names; a -full picture stands in for its shorter one. */
 function parse(files: readonly string[]): Shot[] {
-  return files
-    .filter((f) => f.endsWith(".png") && !f.endsWith("-full.png") && !f.endsWith("-failed.png"))
-    .map((f) => {
-      const [size = "", journey = "", , ...screen] = f.slice(0, -4).split("-");
-      const full = f.replace(/\.png$/, "-full.png");
-      return { file: files.includes(full) ? full : f, size, journey, screen: screen.join("-") };
-    })
-    .sort((a, b) => a.file.localeCompare(b.file));
+  return (
+    files
+      // A walk that broke off leaves a picture without a number, which is not a screen.
+      .filter((f) => /^\d+-[a-z]+-\d+-.+\.png$/.test(f) && !f.endsWith("-full.png"))
+      .map((f) => {
+        const [size = "", journey = "", , ...screen] = f.slice(0, -4).split("-");
+        const full = f.replace(/\.png$/, "-full.png");
+        return { file: files.includes(full) ? full : f, size, journey, screen: screen.join("-") };
+      })
+      .sort((a, b) => a.file.localeCompare(b.file))
+  );
 }
 
 /**
