@@ -53,6 +53,13 @@ updates:
           - version-update:semver-major
           - version-update:semver-minor
           - version-update:semver-patch
+      # MapLibre GL 6 loads its worker from a file beside its own module, which
+      # Expo's web bundle does not have, and the style spec's types have to
+      # match it. The web build only checks screens, so 5 does the job.
+      - dependency-name: maplibre-gl
+        update-types: [version-update:semver-major]
+      - dependency-name: "@maplibre/maplibre-gl-style-spec"
+        update-types: [version-update:semver-major]
     groups:
       npm-development:
         dependency-type: development
@@ -91,6 +98,11 @@ updates:
     commit-message:
       prefix: chore
       include: scope
+    ignore:
+      # A new Postgres major cannot read the old one's data directory: it needs
+      # a dump and restore on the server, planned by a person.
+      - dependency-name: postgis/postgis
+        update-types: [version-update:semver-major]
     groups:
       docker-compose:
         patterns: ["*"]
