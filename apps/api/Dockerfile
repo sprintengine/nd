@@ -37,7 +37,7 @@ RUN --mount=type=cache,id=nd-pnpm-store,target=/pnpm/store \
 FROM build AS web
 RUN mkdir -p /web
 
-FROM gcr.io/distroless/nodejs26-debian13:nonroot@sha256:856db4bb580bcae43603aeba041fb63ed778add6d65a48a09dcdf6005a271b2c AS runtime
+FROM gcr.io/distroless/nodejs26-debian13:nonroot@sha256:1999add58ac3e8267655ac284abb7a518edd4bc39c2d41fa77beb50844421661 AS runtime
 
 ARG VERSION=dev
 ARG REVISION=unknown
