@@ -2,7 +2,6 @@ import type { ChargePointAction, InboundHandlers } from "@nd/ocpp-core";
 
 import {
   applyBootConfig,
-  type ConfigTarget,
   type ConfigWriteBudget,
   HEARTBEAT_INTERVAL_SECONDS,
 } from "./boot-config.ts";
@@ -43,7 +42,7 @@ export function chargePointHandlers(context: HandlerContext): InboundHandlers<Ch
       return;
     }
     configuring = true;
-    applyBootConfig(connection as ConfigTarget, {
+    applyBootConfig(connection, {
       store,
       budget,
       logger,

@@ -58,9 +58,9 @@ async function paymentOf(
   const byIntent = await findPaymentByIntent(services.db, intentId);
   if (byIntent !== undefined) return byIntent;
   if (bookingId === undefined) return undefined;
-  const payment = (await findBookingDetail(services.db, bookingId))?.payment ?? null;
+  const payment = (await findBookingDetail(services.db, bookingId))?.payment;
   // Only adopt the intent for a payment that does not have one yet.
-  return payment !== null && payment.stripePaymentIntentId === null ? payment : undefined;
+  return payment?.stripePaymentIntentId === null ? payment : undefined;
 }
 
 /** Booking statuses whose slot has been used (or forfeited): a hold lost now was owed a capture. */

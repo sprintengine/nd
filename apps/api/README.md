@@ -145,7 +145,7 @@ A definition with a `cron` (five fields, UTC) is also scheduled; pg-boss keeps o
 
 ```sh
 pnpm --filter @nd/api test                 # unit tests with coverage; no database
-docker run -d --name stripe-mock -p 127.0.0.1:12111:12111 stripe/stripe-mock:v0.206.0
+docker run -d --name stripe-mock -p 127.0.0.1:12111:12111 stripe/stripe-mock:v0.208.0
 DATABASE_URL=postgres://nd:nd@localhost:54320/nd pnpm --filter @nd/api test:integration
 ```
 
