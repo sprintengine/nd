@@ -13,6 +13,53 @@ updates:
     commit-message:
       prefix: chore
       include: scope
+    # Each Expo SDK works with one exact set of these, and a newer one can
+    # break the native builds. Update them together, to the versions that
+    # `expo install --check` lists. The types below are version updates;
+    # security alerts are raised for these packages either way.
+    ignore:
+      - dependency-name: expo
+        update-types:
+          - version-update:semver-major
+          - version-update:semver-minor
+          - version-update:semver-patch
+      - dependency-name: "expo-*"
+        update-types:
+          - version-update:semver-major
+          - version-update:semver-minor
+          - version-update:semver-patch
+      - dependency-name: "@expo/*"
+        update-types:
+          - version-update:semver-major
+          - version-update:semver-minor
+          - version-update:semver-patch
+      - dependency-name: react
+        update-types:
+          - version-update:semver-major
+          - version-update:semver-minor
+          - version-update:semver-patch
+      - dependency-name: react-dom
+        update-types:
+          - version-update:semver-major
+          - version-update:semver-minor
+          - version-update:semver-patch
+      - dependency-name: react-native
+        update-types:
+          - version-update:semver-major
+          - version-update:semver-minor
+          - version-update:semver-patch
+      - dependency-name: "react-native-*"
+        update-types:
+          - version-update:semver-major
+          - version-update:semver-minor
+          - version-update:semver-patch
+      # MapLibre GL 6 loads its worker from a file beside its own module, which
+      # Expo's web bundle does not have, and the style spec's types have to
+      # match it. The web build only checks screens, so 5 does the job.
+      - dependency-name: maplibre-gl
+        update-types: [version-update:semver-major]
+      - dependency-name: "@maplibre/maplibre-gl-style-spec"
+        update-types: [version-update:semver-major]
     groups:
       npm-development:
         dependency-type: development
@@ -51,6 +98,11 @@ updates:
     commit-message:
       prefix: chore
       include: scope
+    ignore:
+      # A new Postgres major cannot read the old one's data directory: it needs
+      # a dump and restore on the server, planned by a person.
+      - dependency-name: postgis/postgis
+        update-types: [version-update:semver-major]
     groups:
       docker-compose:
         patterns: ["*"]
