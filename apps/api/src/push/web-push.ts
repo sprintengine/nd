@@ -1,5 +1,5 @@
 import { isWebPushEndpoint } from "@nd/domain";
-import webPush from "web-push";
+import { sendNotification } from "web-push";
 
 import type { PushDevice, PushMessage, PushOutcome, PushSender } from "./push.ts";
 
@@ -51,10 +51,7 @@ function outcomeOf(error: unknown): PushOutcome {
 }
 
 /** Sends to web push subscriptions. */
-export function webPushSender(
-  vapid: VapidKeys,
-  send: WebPushSend = webPush.sendNotification,
-): PushSender {
+export function webPushSender(vapid: VapidKeys, send: WebPushSend = sendNotification): PushSender {
   const options = {
     vapidDetails: {
       subject: vapid.subject,
